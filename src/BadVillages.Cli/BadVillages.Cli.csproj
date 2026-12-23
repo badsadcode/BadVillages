@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>badvillages</AssemblyName></PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
+    <ProjectReference Include="../BadVillages.Rendering/BadVillages.Rendering.csproj" />
+  </ItemGroup>
+</Project>

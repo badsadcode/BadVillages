@@ -22,6 +22,8 @@ public static class MapPainter
             }
         foreach (var i in plan.Instances)
             if (plan.Catalog.Models[i.Model].Kind == ModelKind.Nature) Fill(new Obb(new Vector2(i.Position.X, i.Position.Z), new Vector2(1.6f * i.Scale.X), 0.6f), _ => leaf);
+        foreach (var pier in plan.Piers)
+            foreach (var part in pier.Head is { } head ? new[] { pier.Area, head } : [pier.Area]) Fill(part.Grow(0.4f), _ => new Vector3(0.62f, 0.54f, 0.42f));
         foreach (var b in plan.Bridges) Fill(b.Area.Grow(0.5f), q => MathF.Abs(q.X) > b.Area.Half.X - 0.4f ? new Vector3(0.2f, 0.16f, 0.12f) : new Vector3(0.62f, 0.54f, 0.42f));
         if (plan.Rampart is { } wall)
         {

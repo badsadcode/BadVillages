@@ -20,6 +20,12 @@ internal sealed class Occupancy(Terrain terrain)
         }
     }
 
+    /// <summary>Takes every place that <paramref name="wanted"/> says yes to.</summary>
+    public void Take(Func<Vector2, bool> wanted) => Parallel.For(0, _side, z =>
+    {
+        for (int x = 0; x < _side; x++) if (wanted(new Vector2(x + 0.5f, z + 0.5f) * Cell - new Vector2(terrain.Size / 2))) _taken[z * _side + x] = true;
+    });
+
     public void Take(Polygon area, float margin)
     {
         Vector2 min = area.Points.Aggregate(Vector2.Min) - new Vector2(margin), max = area.Points.Aggregate(Vector2.Max) + new Vector2(margin);

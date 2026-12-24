@@ -17,7 +17,7 @@ public sealed partial class Planner
         if (_plan.Rampart is { } drawn) { LevelWall(drawn); return; }
         if (_plan.Sketch.Wall is not null) return;
         var core = new Outline(_recipe.Size);
-        var plots = _plan.Plots.Where(p => p.Kind is not (PlotKind.Windmill or PlotKind.Watermill)).ToList();
+        var plots = _plan.Plots.Where(p => p.Kind is not (PlotKind.Windmill or PlotKind.Watermill or PlotKind.Hut)).ToList();
         foreach (var plot in plots) core.Add(plot.Area);
         if (plots.Count == 0) return;
         void Take(Vector2 p, float radius) { if (_terrain.Inside(p, 14)) core.Add(p, radius); }
@@ -49,6 +49,16 @@ public sealed partial class Planner
                 foreach (var p in trouble.Where(p => _terrain.Inside(p, 8))) tried.Add(p, 5 + attempt * 0.5f);
             }
         }
+        // Beside the sea there may be no way around. Then the shore stays open, as in many a harbour town.
+        var open = new List<Vector2>();
+        foreach (float margin in _sea is null ? (float[])[] : [6, 9])
+            if (core.Trace(margin) is { Count: > 2 } ring && Fit(ring, open, true) is { Runs.Count: > 2 } wall)
+            {
+                _plan.Rampart = wall;
+                LevelWall(wall);
+                _plan.Notes.Add("The city wall has gaps on the side of the sea.");
+                return;
+            }
         _plan.Notes.Add("No room for a city wall. More land or fewer homes would help.");
     }
 

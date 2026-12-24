@@ -31,6 +31,7 @@ public class VillageTests
             }
         for (ulong seed = 1; seed <= 6; seed++) yield return ["medieval", seed, "market stream"];
         foreach (object[] row in StreamRecipes()) yield return row;
+        foreach (object[] row in SeaRecipes()) yield return row;
     }
 
     /// <summary>The others differ in sizes and looks only, so they get by with fewer villages.</summary>
@@ -48,6 +49,16 @@ public class VillageTests
         for (ulong seed = 1; seed <= 16; seed++) yield return ["medieval", seed, "scribble stream"];
     }
 
+    public static IEnumerable<object[]> SeaRecipes()
+    {
+        foreach (var style in BuildingStyle.All)
+            for (ulong seed = 1; seed <= 4; seed++) yield return [style.Id, seed, "shore"];
+        foreach (var kind in new[] { "shore steep", "shore dense", "shore small", "shore large", "shore flat", "shore stream", "town shore", "hamlet shore", "town market sea", "street sea", "crossroads stream sea", "ring sea", "longgreen stream sea" })
+            for (ulong seed = 1; seed <= 4; seed++) yield return ["slavic", seed, kind];
+        for (ulong seed = 1; seed <= 16; seed++) yield return ["medieval", seed, "scribble stream sea"];
+        for (ulong seed = 1; seed <= 8; seed++) yield return ["viking", seed, "scribble island"];
+    }
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, ulong, string), VillagePlan> Plans = new();
 
     /// <summary>Several tests look at the same villages, and none of them changes one.</summary>
@@ -56,6 +67,17 @@ public class VillageTests
     private static VillageRecipe Recipe(string style, ulong seed, string kind)
     {
         var r = new VillageRecipe { Style = style, Seed = seed };
+        if (kind.EndsWith(" sea", StringComparison.Ordinal))
+        {
+            r = Recipe(style, seed, kind[..^4]);
+            var rng = new Rng(seed * 191);
+            // From one side to the other, over whatever is there.
+            float turn = rng.Range(0, MathF.Tau), far = rng.Range(-20, 60);
+            var coast = Enumerable.Range(0, 6).Select(i => Vector2.Transform(new Vector2(-150 + i * 60, far + rng.Signed() * 18), Matrix3x2.CreateRotation(turn)));
+            return r.Sketch is { } lines ? r with { Sketch = lines.With(new SketchShape(SketchKind.Coast, coast)) } : r with { Sea = true };
+        }
+        if (kind == "scribble island")
+            return Recipe(style, seed, "scribble") with { Sketch = Scribble(seed).With(new SketchShape(SketchKind.Coast, Enumerable.Range(0, 11).Select(i => new Vector2(MathF.Cos(i % 10 * MathF.Tau / 10), MathF.Sin(i % 10 * MathF.Tau / 10)) * (60 + 14 * Noise.Hash(i % 10, (int)seed, 5))))) };
         if (Enum.TryParse<Settlement>(kind.Split(' ')[0], true, out var place))
         {
             r = VillageRecipe.Usual(place) with { Style = style, Seed = seed };
@@ -104,7 +126,9 @@ public class VillageTests
     public void BuildingsStandFreeAndMeetTheGround(string style, ulong seed, string kind)
     {
         var plan = Plan(style, seed, kind);
-        Assert.True(plan.Homes >= (kind.StartsWith("scribble", StringComparison.Ordinal) ? 1 : 2), $"only {plan.Homes} homes");
+        // Scribbled roads on a small island may leave no room at all, as long as the notes say so.
+        if (kind == "scribble island") Assert.True(plan.Homes > 0 || plan.Notes.Any(n => n.Contains("homes fit", StringComparison.Ordinal)), "no homes and no word about it");
+        else Assert.True(plan.Homes >= (kind.StartsWith("scribble", StringComparison.Ordinal) ? 1 : 2), $"only {plan.Homes} homes");
         for (int i = 0; i < plan.Buildings.Count; i++)
             for (int j = i + 1; j < plan.Buildings.Count; j++)
                 Assert.False(plan.Buildings[i].Footprint.Grow(plan.Buildings[i].Plan.Clearance / 2).Overlaps(plan.Buildings[j].Footprint.Grow(plan.Buildings[j].Plan.Clearance / 2)),
@@ -146,7 +170,7 @@ public class VillageTests
         {
             Assert.DoesNotContain(plan.Buildings, b => b.Footprint.Overlaps(o));
             Assert.All(plan.Streets, s => Assert.True(s.Closest(o.Center).Distance > plan.Recipe.StreetWidth / 2));
-            Assert.False(plan.IsWet(o.Center), "something stands in the water");
+            Assert.False(plan.IsWet(o.Center) && plan.DeckAt(o.Center) is null, "something stands in the water");
         }
         foreach (var f in plan.Fences.Where(f => !f.Gap))
             for (int i = 0; i <= 4; i++)
@@ -242,7 +266,7 @@ public class VillageTests
         }
     }
 
-    [Theory, InlineData(VillageLayout.Instanced, VillageShape.Street), InlineData(VillageLayout.Merged, VillageShape.Street), InlineData(VillageLayout.Instanced, VillageShape.LongGreen), InlineData(VillageLayout.Merged, VillageShape.LongGreen)]
+    [Theory, InlineData(VillageLayout.Instanced, VillageShape.Street), InlineData(VillageLayout.Merged, VillageShape.Street), InlineData(VillageLayout.Instanced, VillageShape.LongGreen), InlineData(VillageLayout.Merged, VillageShape.LongGreen), InlineData(VillageLayout.Instanced, VillageShape.Shore), InlineData(VillageLayout.Merged, VillageShape.Shore)]
     public void ExportedFilesAreValidAndComplete(VillageLayout layout, VillageShape shape)
     {
         string folder = Path.Combine(Path.GetTempPath(), "badvillages-" + Guid.NewGuid());
@@ -262,7 +286,7 @@ public class VillageTests
                     if (node!["mesh"] is { } mesh)
                         triangles += (int)gltf["accessors"]![(int)gltf["meshes"]![(int)mesh]!["primitives"]![0]!["indices"]!]!["count"]! / 3;
                 Assert.Equal(village.Cost(level).Triangles, triangles);
-                Assert.Equal(shape == VillageShape.LongGreen ? 3 : 2, gltf["materials"]!.AsArray().Count);
+                Assert.Equal(shape is VillageShape.LongGreen or VillageShape.Shore ? 3 : 2, gltf["materials"]!.AsArray().Count);
                 foreach (var sampler in gltf["samplers"]!.AsArray()) Assert.Equal((int)sampler!["wrapS"]!, (int)sampler["wrapT"]!); // Godot smears the atlas otherwise
             }
             Assert.Equal(village.Recipe, VillageRecipe.FromJson(File.ReadAllText(files.Single(f => f.EndsWith(".village.json", StringComparison.Ordinal)))));
@@ -337,7 +361,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", "citywall", "houses", "detail", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "sea", "interiors", "settlement", "material", "citywall", "houses", "detail", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Distinct(taken);
@@ -364,6 +388,92 @@ public class VillageTests
                     Assert.True(Vector3.Cross(b - a, c - a).Y > -1e-3f, "water facing down");
                 }
             }
+    }
+
+    [Theory, MemberData(nameof(SeaRecipes))]
+    public void TheSeaHasAShoreAndPiersCanBeWalked(string style, ulong seed, string kind)
+    {
+        var plan = Plan(style, seed, kind);
+        var t = plan.Terrain;
+        var sea = plan.Sea;
+        bool scribble = kind.StartsWith("scribble", StringComparison.Ordinal);
+        if (sea is null) { Assert.True(scribble && plan.Notes.Any(n => n.Contains("coast", StringComparison.OrdinalIgnoreCase)), "no sea and no word about it"); return; }
+        if (!scribble) Assert.NotEmpty(plan.Piers);
+
+        float inner = t.Size / 2 - 1;
+        for (float z = -inner; z <= inner; z += 2.5f)
+            for (float x = -inner; x <= inner; x += 2.5f)
+            {
+                var p = new Vector2(x, z);
+                float d = sea.Distance(p), h = t.HeightAt(p) - sea.Level;
+                if (d < -5) Assert.True(h < 0, $"the seabed stands {h:0.00} m out of the water at {p}");
+                if (d > 0.7f && plan.Watercourses.All(w => w.Distance(p) > 2) && plan.Ponds.All(w => w.Shore.Distance(p, 5) > 2)) Assert.True(h > 0, $"{-h:0.00} m under the sea at {p}, {d:0.0} m inland");
+            }
+        foreach (var p in plan.Streets.Concat(plan.Tracks).SelectMany(r => r.Points)) Assert.True(sea.Distance(p) > 1, $"a road in the sea at {p}");
+        foreach (var w in plan.Watercourses) Assert.All(Enumerable.Range(0, w.Levels.Length), i => Assert.True(w.Levels[i] >= sea.Level - 1e-3f, "a stream below the sea"));
+        var walk = new Walkability(plan);
+        foreach (var pier in plan.Piers)
+        {
+            Assert.InRange(pier.Deck - t.HeightAt(pier.Root), 0.05f, 0.4f);
+            Assert.All(pier.Area.Samples(0.5f), p => Assert.True(t.HeightAt(p) < pier.Deck, "sand on the planks"));
+            Assert.True(walk.CanReach(pier.Area.ToWorld(0, pier.Area.Half.Y - 1)), "nobody gets to the end of the pier");
+            var mesh = plan.Catalog.Models[pier.Model].Lods[0].Mesh;
+            Assert.All(pier.Area.Samples(1), p => Assert.True(t.HeightAt(p) > pier.Deck + mesh.Bounds.Min.Y, "the posts do not reach the ground"));
+        }
+        // Boats float or lie on the ground, and never in each other or in a pier.
+        foreach (var boat in plan.Instances.Where(i => plan.Catalog.Models[i.Model].Name.Contains("boat", StringComparison.OrdinalIgnoreCase)))
+        {
+            var at = new Vector2(boat.Position.X, boat.Position.Z);
+            Assert.Null(plan.DeckAt(at));
+            if (sea.Distance(at) < 0) Assert.True(sea.Level - t.HeightAt(at) > 0.35f, "aground");
+            else Assert.InRange(boat.Position.Y - t.HeightAt(at), 0, 0.6f);
+        }
+        foreach (var hut in plan.Buildings.Where(b => b.Plan.Kind == BuildingKind.FishingHut)) Assert.True(sea.Distance(hut.Foot) < sea.Distance(hut.Footprint.Center), "a hut with its back to the sea");
+        var water = WaterMesher.Build(plan);
+        for (int i = 0; i < water.Indices.Length; i += 3)
+        {
+            Vector3 a = water.Vertices[water.Indices[i]].Position, b = water.Vertices[water.Indices[i + 1]].Position, c = water.Vertices[water.Indices[i + 2]].Position;
+            Assert.True(Vector3.Cross(b - a, c - a).Y > -1e-3f, "water facing down");
+        }
+    }
+
+    [Theory, InlineData("slavic"), InlineData("viking"), InlineData("mudhuts")]
+    public void WhatLiesOnTheShoreIsCheap(string style)
+    {
+        var plan = Plan(style, 1, "shore");
+        string[] names = ["Rowboat", "FishingBoat", "NetRack", "FishRack", "NetPile", "LobsterPots", "FishCrates", "Anchor", "PortDog", "Pier", "FishingHut"];
+        foreach (var name in names) Assert.Contains(plan.Catalog.Models, m => m.Name.StartsWith(name, StringComparison.Ordinal));
+        foreach (var model in plan.Catalog.Models.Where(m => names.Any(n => m.Name.StartsWith(n, StringComparison.Ordinal))))
+        {
+            Assert.All(model.Lods, l => CheckMesh(model.Name, l.Mesh));
+            for (int i = 1; i < model.Lods.Count; i++) Assert.True(model.Lods[i].Mesh.TriangleCount < model.Lods[i - 1].Mesh.TriangleCount, $"{model.Name} LOD{i} is no cheaper");
+            Assert.True(model.Lods[0].Mesh.TriangleCount <= (model.Name.StartsWith("Pier", StringComparison.Ordinal) ? 2600 : 1300), $"{model.Name}: {model.Lods[0].Mesh.TriangleCount}");
+        }
+    }
+
+    [Fact]
+    public void ACoastIsDrawnOnceAndMakesSeaOrIsland()
+    {
+        SketchShape Coast(params float[] xy) => new(SketchKind.Coast, Enumerable.Range(0, xy.Length / 2).Select(i => new Vector2(xy[2 * i], xy[2 * i + 1])));
+        var first = Coast(-100, 40, 0, 50, 100, 40);
+        var second = Coast(-30, -60, 30, -62); // stops short of the border on both sides
+        var sketch = Sketch.Empty.With(first).With(second);
+        Assert.Same(second, sketch.Coast);
+        Assert.Throws<FormatException>(() => new Sketch([first, second]));
+
+        var sea = Sea.From(second, 200, out _)!;
+        Assert.True(sea.Distance(new(0, -90)) < -20 && sea.Distance(new(0, 0)) > 50);
+        Assert.Equal(200, sea.Coast.Length, 3f);
+        var island = Sea.From(Coast(-60, -60, 60, -60, 60, 60, -60, 60, -60, -60), 200, out _)!;
+        Assert.True(island.Distance(Vector2.Zero) > 40 && island.Distance(new(-95, 0)) < 0 && island.Distance(new(95, 95)) < 0);
+        Assert.InRange(island.Area.Area, 200 * 200 * 0.5f, 200 * 200 * 0.8f);
+        Assert.Null(Sea.From(Coast(-100, 0, 60, 60, 60, -60, -60, 60, 0, 100), 200, out var problem));
+        Assert.Contains("crosses itself", problem, StringComparison.Ordinal);
+
+        // Roads lose what lies in the water, and only that.
+        var pieces = sea.OnLand(new Polyline([new(0, 90), new(0, -90)]), 5).ToList();
+        var road = Assert.Single(pieces);
+        Assert.InRange(road.Length, 140, 160);
     }
 
     [Theory, MemberData(nameof(StreamRecipes))]

@@ -38,6 +38,8 @@ public sealed class Catalog
     /// <summary>Only what the recipe asks for.</summary>
     public IReadOnlyDictionary<Trades, int> Trades { get; }
     public IReadOnlyList<int> Trees { get; }
+    /// <summary>Only on a coast.</summary>
+    public IReadOnlyList<int> Huts { get; private set; } = [];
 
     /// <summary>What somebody should know about their drawings.</summary>
     public List<string> Notes { get; } = [];
@@ -107,6 +109,7 @@ public sealed class Catalog
             Two("TavernTable", ModelKind.Prop, 25, 110, (b, lod) => Furniture.TableSet(b, lod == 0));
         }
         Trades = trades;
+        _building = Building;
 
         ulong Key(string building, int number) => Rng.Key(Rng.Key(recipe.SeedFor(building), 100), number);
         int Building(BuildingPlan plan)
@@ -117,6 +120,44 @@ public sealed class Catalog
         }
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
             Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
+    }
+
+    private readonly Func<BuildingPlan, int> _building;
+
+    /// <summary>Fishing huts, boats and gear, for a village that turned out to have a coast.</summary>
+    public void NeedShore()
+    {
+        if (Huts.Count > 0) return;
+        ulong Seed(string name, int number) => Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), number);
+        if (_recipe.Huts > 0) Huts = [.. Enumerable.Range(0, _recipe.Huts > 2 ? 2 : 1).Select(i => _building(BuildingPlan.FishingHut(_style, _recipe, "FishingHut" + (char)('A' + i), Seed("FishingHut" + (char)('A' + i), 70 + i))))];
+        // Painted like the doors and shutters of the village, or tarred where nobody paints.
+        static Vector3 Linear(string color) { var c = Image.Color(color); return new(MathF.Pow(c.X, 2.2f), MathF.Pow(c.Y, 2.2f), MathF.Pow(c.Z, 2.2f)); }
+        var paints = _style.Facade?.Paints is { Length: > 0 } own ? own : [_style.Colors["shutter"], _style.Colors["accent"]];
+        bool prow = _style.RuneStone;
+        var sail = prow ? new Vector3(0.50f, 0.13f, 0.09f) : new Vector3(0.74f, 0.66f, 0.50f);
+        for (int i = 0; i < 2; i++)
+        {
+            var paint = Linear(paints[(i + (int)(_recipe.Seed % 7)) % paints.Length]) * 1.25f;
+            string letter = i == 0 ? "A" : "B";
+            Three("Rowboat" + letter, ModelKind.Prop, 28, 80, (b, lod) => BoatMesher.Rowboat(b, paint, prow, lod));
+            Three("FishingBoat" + letter, ModelKind.Prop, 38, 110, (b, lod) => BoatMesher.FishingBoat(b, paint, sail, prow, lod));
+        }
+        Small("NetRack", 22, 100, ShoreMesher.NetRack);
+        Small("FishRack", 24, 120, ShoreMesher.FishRack);
+        Small("NetPile", 24, 100, ShoreMesher.NetPile);
+        Small("LobsterPots", 20, 90, ShoreMesher.LobsterPots);
+        Small("FishCrates", 20, 90, ShoreMesher.FishCrates);
+        Small("Anchor", 20, 90, ShoreMesher.Anchor);
+        Small("PortDog", 18, 80, ShoreMesher.PortDog);
+
+        void Small(string name, float a, float end, Action<MeshBuilder, int> make) => Register(new Model(name, ModelKind.Prop, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
+    }
+
+    /// <summary>A pier made to measure. Equal ones share a model.</summary>
+    public int Pier(float width, float length, float drop, bool head)
+    {
+        string name = FormattableString.Invariant($"Pier{MathF.Round(width * 10)}_{MathF.Round(length * 10)}_{MathF.Round(drop * 10)}{(head ? "T" : "")}");
+        return Find(name) ?? Register(new Model(name, ModelKind.Part, [.. new[] { 40f, 110, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => ShoreMesher.Pier(b, width, length, drop, head, lod)), d))]));
     }
 
     private int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>

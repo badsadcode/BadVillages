@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
 
 /// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
@@ -261,6 +261,26 @@ public sealed record BuildingPlan
             ],
         };
         return new BuildingPlan { Name = "Watermill", Kind = BuildingKind.WaterMill, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1.3f, Clearance = look.Overhang };
+    }
+
+    /// <summary>One small room for nets, barrels and oars, built like the style's barns.</summary>
+    public static BuildingPlan FishingHut(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var look = style.Barn with { Length = [4.8f, 5.8f], Depth = [3.7f, 4.2f], WallHeight = [2.2f, 2.35f], Hip = [0, 0], Overhang = MathF.Min(style.Barn.Overhang, 0.4f), GableOverhang = MathF.Min(style.Barn.GableOverhang, 0.35f), Props = false, OpenFire = false };
+        var hall = RollHall(look, recipe, rng, 1);
+        int side = rng.Chance(0.5f) ? 1 : -1;
+        float door = side * hall.Width / 5;
+        hall = hall with
+        {
+            BaysX = 2, BaysZ = 1,
+            Openings =
+            [
+                new(Face.Front, 0, door, 0, 1.2f, 2.0f, OpeningKind.Door), new(Face.Front, 0, -side * hall.Width / 4, 1.05f, 0.8f, 0.8f, OpeningKind.ShutteredWindow),
+                new(side > 0 ? Face.Left : Face.Right, 0, 0, 1.05f, 0.8f, 0.8f, OpeningKind.ShutteredWindow),
+            ],
+        };
+        return new BuildingPlan { Name = name, Kind = BuildingKind.FishingHut, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1.2f, Clearance = look.Overhang };
     }
 
     /// <summary>A workshop with a wide door, open up to the roof, and a forge under its chimney. No thatch over the sparks.</summary>

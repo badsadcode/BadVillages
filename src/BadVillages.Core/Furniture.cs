@@ -28,6 +28,7 @@ public static class Furniture
         new("Pew", new(0.85f, 0.26f), 0.95f, b => Seat(b, 0.85f, 0.95f)), new("Altar", new(0.8f, 0.45f), 0.94f, Altar), new("CandleStand", new(0.2f, 0.2f), 0.94f, CandleStand), new("Font", new(0.33f, 0.33f), 0.94f, Font),
         new("Bar", new(1.15f, 0.85f), 1.7f, Bar), new("Anvil", new(0.42f, 0.26f), 0.9f, Anvil), new("Bellows", new(0.3f, 0.62f), 0.9f, Bellows), new("Trough", new(0.6f, 0.26f), 0.6f, WaterTrough),
         new("Grindstone", new(0.45f, 0.28f), 0.9f, Grindstone), new("SmithRack", new(0.65f, 0.12f), 1.9f, SmithRack), new("Millworks", new(0.95f, 0.8f), 0.94f, Millworks), new("GrainBin", new(0.7f, 0.4f), 0.9f, GrainBin),
+        new("Nets", new(0.75f, 0.6f), 0.5f, b => { using (b.Push(System.Numerics.Matrix4x4.CreateScale(0.9f) * Shapes.Place(0, 0.05f, 0.02f))) ShoreMesher.NetPile(b, 0); }),
     ];
 
     private static readonly Dictionary<string, FurnitureKind> ByName = All.ToDictionary(k => k.Name);

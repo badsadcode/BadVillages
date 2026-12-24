@@ -26,7 +26,7 @@ public sealed partial class Planner
             _plan.Notes.Add($"The land has only one height every {_terrain.LandStep:0.#} m, too few for a stream of {_recipe.StreamWidth:0.#} m.");
             return;
         }
-        var ponds = _plan.Sketch.Of(SketchKind.Pond).Select(s => (Shape: s, Shore: s.ToArea())).ToList();
+        var ponds = Pools().Select(s => (Shape: s, Shore: s.ToArea())).ToList();
         foreach (var shape in shapes)
         {
             var line = Course(shape);
@@ -47,22 +47,23 @@ public sealed partial class Planner
             for (int i = 0; i < n; i++)
             {
                 if (_plan.Watercourses.Any(w => w.Distance(line.Points[i]) < 0)) fixedLevels[i] = Held(line.Points[i]);
+                if (_sea?.Distance(line.Points[i]) < 0) { fixedLevels[i] = _sea.Level; continue; }
                 var pond = ponds.FirstOrDefault(w => w.Shore.Contains(line.Points[i]));
                 if (pond.Shape is null) continue;
                 int end = i;
                 while (end + 1 < n && pond.Shore.Contains(line.Points[end + 1])) end++;
                 if (!_pondLevels.TryGetValue(pond.Shape, out float level))
-                    _pondLevels[pond.Shape] = level = MathF.Min(levels[end], Shore(pond.Shore).Min(_terrain.HeightAt) - 0.3f);
+                    _pondLevels[pond.Shape] = level = MathF.Max(_sea?.Level ?? float.MinValue, MathF.Min(levels[end], Shore(pond.Shore).Min(_terrain.HeightAt) - 0.3f));
                 for (; i <= end; i++) fixedLevels[i] = level;
                 i = end;
             }
-            if (line.IsLoop) Array.Fill(levels, levels.Min()); // a moat stands still
+            if (line.IsLoop) Array.Fill(levels, MathF.Max(levels.Min(), _sea?.Level ?? float.MinValue)); // a moat stands still
             else
             {
                 var falling = levels.ToArray();
                 for (int i = 0; i < n; i++) levels[i] = Enumerable.Range(i - 4, 9).Average(k => falling[Math.Clamp(k, 0, n - 1)]);
                 // Down to what it flows into, never below it on the way there, never above it afterwards.
-                float ceiling = float.MaxValue, floor = float.MinValue;
+                float ceiling = float.MaxValue, floor = _sea?.Level ?? float.MinValue;
                 for (int i = 0; i < n; i++) { if (fixedLevels[i] is { } l) ceiling = MathF.Min(ceiling, l); levels[i] = MathF.Min(levels[i], ceiling); }
                 for (int i = n - 1; i >= 0; i--) { if (fixedLevels[i] is { } l) floor = MathF.Max(floor, l); levels[i] = MathF.Max(levels[i], floor); }
             }
@@ -79,12 +80,13 @@ public sealed partial class Planner
                 distance -= stream.Width / 2;
                 if (distance > widest) return h;
                 float fade = fades[Math.Clamp((int)MathF.Round(along / line.Length * (n - 1)), 0, n - 1)];
-                return h + (stream.LevelAt(along) + BankHeight - h) * Curve.Smooth(fade, 0.8f, distance);
+                return h + (stream.LevelAt(along) + BankHeight - h) * Curve.Smooth(fade, 0.8f, distance) * (_sea is null ? 1 : Curve.Smooth(-1, 5, _sea.Distance(p)));
             });
         }
 
         float? Held(Vector2 p)
         {
+            if (_sea?.Distance(p) < 0) return _sea.Level;
             foreach (var w in _plan.Watercourses) if (w.Closest(p) is var (d, along) && d < w.Width / 2) return w.LevelAt(along);
             foreach (var (shape, shore) in ponds) if (_pondLevels.TryGetValue(shape, out float level) && shore.Contains(p)) return level;
             return null;
@@ -93,7 +95,7 @@ public sealed partial class Planner
         float EndLevel(Polyline line, bool last)
         {
             var points = last ? line.Points[^Math.Min(5, line.Points.Length)..] : line.Points[..Math.Min(5, line.Points.Length)];
-            return Held(last ? points[^1] : points[0]) ?? points.Average(_terrain.HeightAt) - BankHeight;
+            return Held(last ? points[^1] : points[0]) ?? MathF.Max(_sea?.Level ?? float.MinValue, points.Average(_terrain.HeightAt) - BankHeight);
         }
     }
 
@@ -133,7 +135,7 @@ public sealed partial class Planner
     private void BridgeStreams()
     {
         if (_plan.Watercourses.Count == 0) return;
-        var ponds = _plan.Sketch.Of(SketchKind.Pond).Select(s => s.ToArea()).ToList();
+        var ponds = Pools().Select(s => s.ToArea()).ToList();
         bool blocked = false;
         foreach (var street in _plan.Streets) Cross(street, _recipe.StreetWidth, _style.Bridge);
         foreach (var track in _plan.Tracks) Cross(track, _plan.LaneWidth, BridgeKind.Timber);
@@ -235,7 +237,7 @@ public sealed partial class Planner
                 distance += -stream.Width / 2 + Noise.Value(p.X / 3.1f, p.Y / 3.1f, _seed + 640) * 0.25f;
                 if (distance > 3) return h;
                 float level = stream.LevelAt(along);
-                bool pond = _plan.Ponds.Any(w => w.Shore.Distance(p, 2) < 0.4f);
+                bool pond = _plan.Ponds.Any(w => w.Shore.Distance(p, 2) < 0.4f) || _sea?.Distance(p) < 3;
                 float bed = level + 0.3f - (0.3f + StreamDepth) * Curve.Smooth(0.9f, -1.4f, distance) + MathF.Max(0, distance) * 1.2f;
                 float cut = MathF.Min(h, bed);
                 // Where a road took the bank down, it comes back up.
@@ -261,7 +263,8 @@ public sealed partial class Planner
             {
                 now = MathF.Min(now, stream.Levels[i]);
                 foreach (var p in Across(stream.Line, i, stream.Width / 2 + 1.1f).Skip(1))
-                    if (_terrain.Inside(p, 1) && !_plan.Ponds.Any(w => w.Shore.Distance(p, 5) < 2) && !_plan.Watercourses.Any(w => w.Distance(p) < 1)) now = MathF.Min(now, _terrain.HeightAt(p) - 0.04f);
+                    if (_terrain.Inside(p, 1) && !(_sea?.Distance(p) < 5) && !_plan.Ponds.Any(w => w.Shore.Distance(p, 5) < 2) && !_plan.Watercourses.Any(w => w.Distance(p) < 1)) now = MathF.Min(now, _terrain.HeightAt(p) - 0.04f);
+                if (_sea is not null) now = MathF.Max(now, _sea.Level);
                 levels[i] = now;
                 if (!_terrain.Inside(stream.Line.Points[i], 12)) continue;
                 inside++;

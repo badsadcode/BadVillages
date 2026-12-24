@@ -129,6 +129,7 @@ public sealed class InteriorPlanner
             case BuildingKind.Chapel: Chapel(); break;
             case BuildingKind.WaterMill: Mill(); break;
             case BuildingKind.Smithy: Smithy(); break;
+            case BuildingKind.FishingHut: Store(); break;
             case BuildingKind.House when _hall.Round: Hut(); break;
             case BuildingKind.House or BuildingKind.Tavern when _hall.ChimneyX is null: Longhouse(); break;
             default: House(); break;
@@ -405,6 +406,14 @@ public sealed class InteriorPlanner
         foreach (var name in (string[])["SmithRack", "Trough", "Workbench", "Grindstone", "SmithRack", "Barrel", "Crate", "Stool", "Bucket", "Barrel"]) Against(0, inside, name);
     }
 
+    private void Store()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Store, 0, inside));
+        _places.Add((0, inside.Center));
+        foreach (var name in (string[])["Nets", "Barrel", "Workbench", "Crate", "Barrel", "ToolRack", "Bucket", "Stool"]) if (name is "Nets" or "Barrel" || _rng.Chance(0.75f)) Against(0, inside, name, corner: name is "Nets" or "Barrel");
+    }
+
     private void Mill()
     {
         var inside = InteriorPlan.Inside(_hall, 0);
@@ -429,6 +438,7 @@ public sealed class InteriorPlanner
             // Only asked for by hand. The buildings made for them have their own way above.
             RoomUse.Barn => ["HayPile", "Manger", "ToolRack", "Manger", "Sacks", "Barrel", "Crate", "Bucket"],
             RoomUse.Forge => ["Anvil", "SmithRack", "Trough", "Workbench", "Grindstone", "Barrel", "Crate"],
+            RoomUse.Store => ["Nets", "Barrel", "Crate", "Barrel", "ToolRack", "Workbench", "Bucket"],
             RoomUse.Mill => ["GrainBin", "Sacks", "Workbench", "Sacks", "Barrel", "Bucket"],
             RoomUse.Nave => ["Altar", "CandleStand", "CandleStand", "Pew", "Pew", "Font", "Bench"],
             RoomUse.Entrance => ["Bench"],

@@ -25,6 +25,9 @@ public static class GroundPainter
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
         var paved = plan.Paved ? Paving(plan, street) : null;
+        // What the coast is covered with; under water it darkens with depth.
+        var sea = plan.Sea;
+        var sand = plan.Style.Colors.ContainsKey("sand") ? C("sand") : Vector3.Lerp(dirt, new Vector3(0.93f, 0.84f, 0.66f), 0.6f);
         var cobble = plan.Style.Colors.ContainsKey("paving") ? C("paving") : Vector3.Lerp(C("stone"), dirt, 0.22f);
         var walls = new float[Terrain.Side * Terrain.Side];
         var yards = new float[walls.Length];
@@ -103,6 +106,19 @@ public static class GroundPainter
                 {
                     Cover(dirt * (0.72f + 0.1f * fine), 0.8f * Curve.Smooth(0.9f, 0.1f, shore + wobble * 0.6f) * (1 - bare));
                     Cover(soil * 0.45f, Curve.Smooth(0, -2.2f, shore) * (1 - bare));
+                }
+                if (sea is not null && sea.Distance(p) is var coast && coast < plan.Recipe.Beach + 6)
+                {
+                    float above = t.HeightAt(p) - sea.Level, wander = wobble * 2.2f + 1.2f * broad;
+                    var strand = sand * (0.97f + 0.10f * fine + 0.05f * broad);
+                    if (rich && Noise.Hash((int)MathF.Floor(p.X * 7), (int)MathF.Floor(p.Y * 7), seed + 60) is var pebble && pebble > 0.985f) strand *= pebble > 0.993f ? 0.72f : 1.12f;
+                    // Dark where the last wave reached, and a line of foam and weed at its edge.
+                    float reach = above + 0.07f * MathF.Sin(p.X * 0.5f + 2 * broad) * MathF.Cos(p.Y * 0.45f) + 0.03f * fine;
+                    strand *= 1 - 0.32f * Curve.Smooth(0.2f, 0.08f, reach);
+                    strand = Vector3.Lerp(strand, new Vector3(0.90f, 0.91f, 0.87f), 0.55f * Curve.Smooth(0.035f, 0.01f, MathF.Abs(reach - 0.05f)));
+                    strand = Vector3.Lerp(strand, new Vector3(0.24f, 0.22f, 0.13f), 0.5f * Curve.Smooth(0.03f, 0.008f, MathF.Abs(reach - 0.24f - 0.05f * broad)) * Curve.Smooth(-0.1f, 0.25f, fine));
+                    strand = Vector3.Lerp(strand, sand * new Vector3(0.36f, 0.46f, 0.46f), Curve.Smooth(-0.1f, -1.8f, above));
+                    Cover(strand, Curve.Smooth(plan.Recipe.Beach + 2.2f, plan.Recipe.Beach - 1.2f, coast + wander) * (1 - 0.45f * bare * Curve.Smooth(2, 5, coast)), 0.9f);
                 }
                 float paving = 0;
                 if (paved is not null)

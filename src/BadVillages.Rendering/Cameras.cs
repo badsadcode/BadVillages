@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -50,6 +50,13 @@ public static class Cameras
             case "wall" when plan.Rampart is { } wall && wall.Gates.OrderBy(g => g.Kind).FirstOrDefault() is { } gate:
                 return Clear(gate.Area.Center, t.HeightAt(gate.Area.Center) + 3, from z in new[] { 21f, 17, 25 } from x in new[] { 9f, -9, 4, -4, 14, -14 } where t.Inside(gate.Area.ToWorld(x, z), 0) || z < 20 select gate.Area.ToWorld(x, z));
             case "wall": goto case "overview";
+            case "harbour" when plan.Sea is { } sea:
+                // From above the water, past the end of the main pier, towards the village.
+                var land = plan.Piers.Count > 0 ? plan.Piers[0].Root : sea.Coast.At(sea.Coast.Length / 2).Position;
+                Vector2 inland = sea.Inland(land), beside = new(-inland.Y, inland.X);
+                var over = Vector2.Clamp(land - inland * 44 + beside * 26, new Vector2(-size / 2), new Vector2(size / 2));
+                return (new Vector3(over.X, sea.Level + 13, over.Y), new Vector3(land.X + inland.X * 6, sea.Level + 1, land.Y + inland.Y * 6));
+            case "harbour": goto case "overview";
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";

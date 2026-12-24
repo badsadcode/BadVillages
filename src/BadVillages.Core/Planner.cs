@@ -60,14 +60,15 @@ public sealed partial class Planner
         _plan = new VillagePlan
         {
             Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Sketch = sketch, Streets = streets,
-            Tracks = [.. sketch.Of(SketchKind.Track).Select(s => s.ToLine())], Greens = [.. sketch.Of(SketchKind.Green).Select(s => s.ToArea())],
-            Squares = [.. sketch.Of(SketchKind.Square).Select(s => s.ToArea())],
+            Tracks = [.. sketch.Of(SketchKind.Track).Select(s => s.ToLine()).SelectMany(OnLand)], Greens = [.. sketch.Of(SketchKind.Green).Where(Dry).Select(s => s.ToArea())],
+            Squares = [.. sketch.Of(SketchKind.Square).Where(Dry).Select(s => s.ToArea())], Sea = _sea,
         };
     }
 
     private VillagePlan Run()
     {
         _plan.Notes.AddRange(_catalog.Notes);
+        ShapeSea();
         ShapeStreams();
         GradeRoads();
         LevelSquares();
@@ -76,6 +77,8 @@ public sealed partial class Planner
         CutChannels();
         // A wall somebody drew stands where they drew it, and everything else makes room.
         BuildDrawnWall();
+        // Piers and huts take the beach, and their tracks lead up to the street, before plots fill the way.
+        PlaceHarbour();
         // Where there is a stream to turn it, the mill is a watermill, and it picks its spot before the homes do.
         bool mill = _recipe.Landmark is Landmark.Windmill or Landmark.Both, watermill = mill && PlaceWatermill();
         DividePlots();
@@ -86,18 +89,21 @@ public sealed partial class Planner
         // Twice, because easing the slope under one building can tilt the ground of the next.
         LevelGround();
         LevelGround();
-        foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill or PlotKind.Watermill))) EaseEntrance(plot);
+        foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill or PlotKind.Watermill or PlotKind.Hut))) EaseEntrance(plot);
         MeetBridges();
         _terrain.SnapToLand();
+        KeepCoast();
         SettlePonds();
         SettleStreams();
         BuildBridges();
+        BuildPiers();
         SetFloors();
         _occupied = new Occupancy(_terrain);
         MarkRoads();
         foreach (var plot in _plan.Plots.ToList()) FurnishPlot(plot);
         FurnishGreens();
         FurnishSquares();
+        FurnishShore();
         PlantBanks();
         LayFields();
         Scatter();
@@ -147,21 +153,28 @@ public sealed partial class Planner
         {
             var plan = _catalog.Models[_catalog.Chapel].Plan!;
             float width = plan.Half.X * 2 + 11, depth = plan.Half.Y * 2 + 10;
-            if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth) && !Elsewhere(PlotKind.Chapel, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
+            if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth) && !(_sea is not null && Centre(PlotKind.Chapel, -chapelSide, width, depth)) && !Elsewhere(PlotKind.Chapel, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
         }
         if (!_plan.Commons.Any()) Centre(PlotKind.Green, -chapelSide, 15, 13);
         // The tavern wants to be in the middle of things. The smithy is one of the plots along the way.
         if (_catalog.Trades.TryGetValue(Trades.Tavern, out int tavern) && _catalog.Models[tavern].Plan is { } inn)
         {
             float width = inn.Half.X * 2 + 4, depth = inn.Half.Y * 2 + 12;
-            if (!Centre(PlotKind.Tavern, -chapelSide, width, depth) && !Centre(PlotKind.Tavern, chapelSide, width, depth)) _plan.Notes.Add("No level spot for the tavern beside the street.");
+            if (!Centre(PlotKind.Tavern, -chapelSide, width, depth) && !Centre(PlotKind.Tavern, chapelSide, width, depth) && !(_sea is not null && Elsewhere(PlotKind.Tavern, width, depth))) _plan.Notes.Add("No level spot for the tavern beside the street.");
         }
         var smithy = _catalog.Trades.TryGetValue(Trades.Smithy, out int forge) ? _catalog.Models[forge].Plan : null;
+
+        // Along a shore level ground is rare, so the smithy looks for its spot before the homes as well.
+        if (_sea is not null && smithy is not null)
+        {
+            if (!_plan.Streets.Any(street => ((int[])[-chapelSide, chapelSide]).Any(side => Centre(PlotKind.Smithy, side, smithy.Half.X * 2 + 4, smithy.Half.Y * 2 + 10, street)))) _plan.Notes.Add("No level spot for the smithy beside the street.");
+            smithy = null;
+        }
 
         // The smith and the innkeeper live where they work, so each takes the place of one home.
         bool town = _recipe.Settlement == Settlement.Town, hamlet = _recipe.Settlement == Settlement.Hamlet;
         int previous = -1;
-        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind == PlotKind.Tavern), built = 0;
+        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind is PlotKind.Tavern or PlotKind.Smithy), built = 0;
         while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
             row.Turns++;
@@ -207,8 +220,8 @@ public sealed partial class Planner
 
         static (Vector2 Position, Vector2 Tangent) At(Polyline street, float at) => street.At(street.IsLoop ? (at % street.Length + street.Length) % street.Length : at);
 
-        // Where many streets meet, the next one may have what the first one lacks.
-        bool Elsewhere(PlotKind kind, float width, float depth) => _recipe.Settlement == Settlement.Town &&
+        // Where many streets meet, the next one may have what the first one lacks. Along a shore one side is mostly beach.
+        bool Elsewhere(PlotKind kind, float width, float depth) => (_recipe.Settlement == Settlement.Town || _sea is not null) &&
             _plan.Streets.Any(street => ((int[])[1, -1]).Any(side => Centre(kind, side, width, depth, street)));
 
         bool Centre(PlotKind kind, int side, float width, float depth, Polyline? street = null)
@@ -226,7 +239,8 @@ public sealed partial class Planner
                 if (max - min + MathF.Abs(shift) * 0.03f < lowest) (best, lowest) = (shift, max - min + MathF.Abs(shift) * 0.03f);
             }
             if (best is not { } chosen || !TryPlot(street, kind, side, middle + chosen, width, depth)) return false;
-            foreach (var row in rows.Where(r => r.Street == street && r.Side == side)) row.Taken = middle + chosen + (row.Way == 0 ? width : -width) / 2;
+            // Homes start beside it. Where frontage is short, they fill every gap instead.
+            if (_sea is null) foreach (var row in rows.Where(r => r.Street == street && r.Side == side)) row.Taken = middle + chosen + (row.Way == 0 ? width : -width) / 2;
             return true;
         }
 
@@ -243,12 +257,14 @@ public sealed partial class Planner
             if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
             if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;
             if (_plan.Commons.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) return false;
-            if (WallTouches(area, 1.2f)) return false;
+            if (WallTouches(area, 1.2f) || _sea?.Touches(area, _recipe.Beach + 1) == true) return false;
             // The way from the gate must not cross somebody else's yard.
             if (setback + MathF.Abs(turn) > 0 && _plan.Nearest(area.ToWorld(0, depth / 2)) is var way && _plan.Plots.Any(p => new Polyline([area.ToWorld(0, depth / 2), way.Street.At(way.Along).Position]) is var walk && Enumerable.Range(0, 9).Any(i => p.Area.Distance(walk.At(walk.Length * i / 8).Position) < 2.5f))) return false;
             float front = _terrain.HeightAt(area.ToWorld(0, depth / 2)), back = _terrain.HeightAt(area.ToWorld(0, -depth / 2));
             float left_ = _terrain.HeightAt(area.ToWorld(-width / 2, 0)), right_ = _terrain.HeightAt(area.ToWorld(width / 2, 0));
             if (MathF.Abs(front - back) / depth > 0.42f || MathF.Abs(left_ - right_) / width > 0.36f) return false;
+            // The land falls towards the sea, and a smithy has a ramp instead of steps.
+            if (_sea is not null && kind == PlotKind.Smithy && _terrain.RangeIn(area) is var (low, high) && high - low > 2.3f) return false;
             if (model >= 0) _chosen[_plan.Plots.Count] = model;
             _plan.Plots.Add(new Plot(_plan.Plots.Count, kind, area));
             return true;
@@ -322,6 +338,7 @@ public sealed partial class Planner
             case PlotKind.Smithy: Add(plot, _catalog.Trades[Trades.Smithy], 0, a.Half.Y - 6 - Half(_catalog.Trades[Trades.Smithy]).Y, 0); return;
             case PlotKind.Tavern: Add(plot, _catalog.Trades[Trades.Tavern], 0, a.Half.Y - 7.5f - Half(_catalog.Trades[Trades.Tavern]).Y, 0); return;
             case PlotKind.Green: return;
+            case PlotKind.Hut: Add(plot, _chosen[plot.Id], 0, 0, 0); return;
             case PlotKind.Townhouse: Add(plot, _chosen[plot.Id], 0, a.Half.Y - rng.Range(1.15f, 1.5f) - Half(_chosen[plot.Id]).Y, 0); return;
         }
 
@@ -476,7 +493,7 @@ public sealed partial class Planner
     private void Drop(PlacedBuilding building)
     {
         _plan.Buildings.Remove(building);
-        if (building.Plan.Kind == BuildingKind.House)
+        if (building.Plan.Kind is BuildingKind.House or BuildingKind.FishingHut)
         {
             // A plot without a home is not a plot.
             _plan.Buildings.RemoveAll(b => b.Plot == building.Plot);

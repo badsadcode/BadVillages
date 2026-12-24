@@ -29,8 +29,8 @@ public sealed class Walkability
             Block(new Obb((f.From + f.To) / 2, new Vector2(d.Length() / 2, 0.08f), MathF.Atan2(-d.Y, d.X)));
         }
 
-        if (plan.Ponds.Count + plan.Watercourses.Count > 0)
-            Parallel.For(0, _side, z => { for (int i = z * _side; i < (z + 1) * _side; i++) blocked[i] |= plan.IsWet(Point(i)) && plan.BridgeAt(Point(i)) is null; });
+        if (plan.Ponds.Count + plan.Watercourses.Count > 0 || plan.Sea is not null)
+            Parallel.For(0, _side, z => { for (int i = z * _side; i < (z + 1) * _side; i++) blocked[i] |= plan.IsWet(Point(i)) && plan.DeckAt(Point(i)) is null; });
 
         var queue = new Queue<int>();
         foreach (var p in plan.Streets.Concat(plan.Tracks).SelectMany(r => r.Points))
@@ -51,7 +51,7 @@ public sealed class Walkability
             }
         }
 
-        float Height(Vector2 p) => plan.BridgeAt(p)?.Deck ?? t.HeightAt(p);
+        float Height(Vector2 p) => plan.DeckAt(p) ?? t.HeightAt(p);
 
         void Block(in Obb area)
         {
@@ -68,7 +68,11 @@ public sealed class Walkability
     /// <summary>Whether someone from the street can stand right where the steps of this building end.</summary>
     public bool CanReach(PlacedBuilding building)
     {
-        var end = building.Footprint.ToWorld(building.Plan.DoorX, building.Plan.DoorZ + building.ApproachLength + 0.45f);
+        return CanReach(building.Footprint.ToWorld(building.Plan.DoorX, building.Plan.DoorZ + building.ApproachLength + 0.45f));
+    }
+
+    public bool CanReach(Vector2 end)
+    {
         foreach (var p in new Obb(end, new Vector2(Cell), 0).Samples(Cell)) if (_plan.Terrain.Inside(p, 0.5f) && _reached[Index(p)]) return true;
         return false;
     }

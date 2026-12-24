@@ -35,7 +35,7 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
                 ? Quaternion.Concatenate(hung, Quaternion.Inverse(stands)) : Quaternion.Identity, Vector3.One));
         var (min, max) = m.Lods[0].Mesh.Bounds;
         bool steps = m.Name.StartsWith("Steps", StringComparison.Ordinal) || m.Name.StartsWith("Ramp", StringComparison.Ordinal);
-        float ground = m.Plan is not null ? -0.35f : steps ? min.Y + 0.55f : model == sails || m.Name == "WaterWheel" ? min.Y - 0.3f : m.Name.StartsWith("Bridge", StringComparison.Ordinal) ? -1.4f : 0;
+        float ground = m.Plan is not null ? -0.35f : steps ? min.Y + 0.55f : model == sails || m.Name == "WaterWheel" ? min.Y - 0.3f : m.Name.StartsWith("Bridge", StringComparison.Ordinal) || m.Name.StartsWith("Pier", StringComparison.Ordinal) ? -1.4f : 0;
         float size = Vector3.Distance(min with { Y = MathF.Max(min.Y, ground) }, max);
         return OnLawn(village, village.Models, instances, ground, size, (ground + max.Y) / 2, TurningModels(village));
     }
@@ -103,9 +103,10 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
             Vector2 p = t.PointAt(x0, z0), q = t.PointAt(x1, z1);
             Vector3 a = new(p.X, t[x0, z0], p.Y), c = new(q.X, t[x1, z1], q.Y), low = new(0, 1.2f, 0);
             Vector2 Uv(float v) => Core.Atlas.Soil.Uv(0.5f, v);
-            // Where a stream leaves the land, its water is cut off like the ground.
+            // Where a stream leaves the land, its water is cut off like the ground. Along a whole sea the ripples would only flicker.
+            float wide = plan.Sea is null ? 1 : 0.03f;
             if ((plan.WaterOver(p) ?? plan.WaterOver(q)) is { } level)
-                b.Quad(a, c, c with { Y = MathF.Max(c.Y, level) }, a with { Y = MathF.Max(a.Y, level) }, Core.Atlas.Water.Uv(0, 0), Core.Atlas.Water.Uv(1, 0), Core.Atlas.Water.Uv(1, 1), Core.Atlas.Water.Uv(0, 1));
+                b.Quad(a, c, c with { Y = MathF.Max(c.Y, level) }, a with { Y = MathF.Max(a.Y, level) }, Core.Atlas.Water.Uv(0, 0), Core.Atlas.Water.Uv(wide, 0), Core.Atlas.Water.Uv(wide, wide), Core.Atlas.Water.Uv(0, wide));
             b.Quad(a - low, c - low, c, a, Uv(0.4f), Uv(0.4f), Uv(0.6f), Uv(0.6f));
             using (b.Shade(0.55f)) b.Quad(a with { Y = bottom }, c with { Y = bottom }, c - low, a - low, Uv(0.4f), Uv(0.4f), Uv(0.6f), Uv(0.6f));
         }

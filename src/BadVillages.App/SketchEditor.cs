@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -258,8 +258,8 @@ public sealed class SketchEditor : Control
         return 0;
     }
 
-    /// <summary>Roads and tracks meet at shared points, and so do streams, but a road crosses a stream anywhere.</summary>
-    private static bool Joins(SketchShape line, SketchKind kind) => !line.IsArea && (line.Kind == SketchKind.Stream) == (kind == SketchKind.Stream);
+    /// <summary>Roads and tracks meet at shared points, and so do streams, but a road crosses a stream anywhere. A coast meets nothing.</summary>
+    private static bool Joins(SketchShape line, SketchKind kind) => !line.IsArea && line.Kind != SketchKind.Coast && kind != SketchKind.Coast && (line.Kind == SketchKind.Stream) == (kind == SketchKind.Stream);
 
     /// <summary>Lines hook onto others near the mouse, so that junctions really meet.</summary>
     private (Vector2 Place, bool Snapped) Snap(Point at, int except = -1)
@@ -378,7 +378,7 @@ public sealed class SketchEditor : Control
             }
             if (open) g.EndFigure(false);
         }
-        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall ? 3.5 : 2.2;
+        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall or SketchKind.Coast ? 3.5 : 2.2;
         context.DrawGeometry(area ? new SolidColorBrush(color, strong ? 0.28 : 0.14) : null, new Pen(Dark, width + 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
         context.DrawGeometry(null, new Pen(new SolidColorBrush(strong ? Color.FromRgb(255, 250, 235) : color), width, kind == SketchKind.Track ? new DashStyle([3, 2], 0) : null, PenLineCap.Round, PenLineJoin.Round), geometry);
     }

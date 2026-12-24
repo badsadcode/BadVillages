@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 12;
+    public const int CurrentVersion = 13;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -60,6 +60,8 @@ public sealed record VillageRecipe
     public VillageShape Shape { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
+    /// <summary>Puts a sea beside a ready-made shape. <see cref="VillageShape.Shore"/> always has one, and a drawn village has the coast somebody drew.</summary>
+    public bool Sea { get; init; }
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
@@ -94,6 +96,12 @@ public sealed record VillageRecipe
     public float HillSize { get; init; } = 90;
     public float Roughness { get; init; } = 0.4f;
     public float StreamWidth { get; init; } = 4;
+
+    public float SeaShare { get; init; } = 0.3f;
+    public float Beach { get; init; } = 8;
+    public float Piers { get; init; } = 2;
+    public float Huts { get; init; } = 5;
+    public float Boats { get; init; } = 0.7f;
 
     public float StreetWidth { get; init; } = 5;
     public float StreetBend { get; init; } = 0.5f;
@@ -213,6 +221,11 @@ public static class VillageParameters
         new("hills", "Land", "Hill size", "Metres from one hill to the next. Small values make steep land", 50, 200, 5, r => r.HillSize, (r, v) => r with { HillSize = v }),
         new("roughness", "Land", "Roughness", "Small bumps, in metres", 0, 1.5f, 0.05f, r => r.Roughness, (r, v) => r with { Roughness = v }),
         new("streamwidth", "Land", "Stream width", "Metres, if there is a stream", 3, 8, 0.25f, r => r.StreamWidth, (r, v) => r with { StreamWidth = v }),
+        new("seashare", "Sea", "Share of land", "How much of the land lies under water, if there is a sea. A drawn coast stays as drawn", 0.12f, 0.5f, 0.02f, r => r.SeaShare, (r, v) => r with { SeaShare = v }),
+        new("beach", "Sea", "Beach", "Metres of sand between water and grass", 2, 20, 0.5f, r => r.Beach, (r, v) => r with { Beach = v }),
+        new("piers", "Sea", "Piers", "Jetties on posts, each with a track from the street", 0, 6, 1, r => r.Piers, (r, v) => r with { Piers = v }),
+        new("huts", "Sea", "Fishing huts", "Above the beach, where nets and barrels are kept", 0, 14, 1, r => r.Huts, (r, v) => r with { Huts = v }),
+        new("boats", "Sea", "Boats", "At the piers, at anchor and pulled up on the beach", 0, 1, 0.05f, r => r.Boats, (r, v) => r with { Boats = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
         new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
         new("homes", "Plots", "Homes", "How many to build, if they fit. A smithy and a tavern count as one each", 2, 80, 1, r => r.Homes, (r, v) => r with { Homes = v }),

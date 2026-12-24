@@ -277,6 +277,8 @@ public static class Exporter
             ["bridges"] = new JsonArray([.. plan.Bridges.Select(b => (JsonNode)new JsonObject { ["deck"] = MathF.Round(b.Deck, 4), ["area"] = Numbers(b.Area.Center.X, b.Area.Center.Y, b.Area.Half.X, b.Area.Half.Y, b.Area.Yaw) })]),
             ["buildings"] = buildings, ["objects"] = objects,
         };
+        if (plan.Sea is { } sea) root["sea"] = new JsonObject { ["level"] = MathF.Round(sea.Level, 4), ["coast"] = Area(new Polygon(sea.Coast.IsLoop ? sea.Coast.Points[..^1] : sea.Coast.Points)), ["island"] = sea.Coast.IsLoop };
+        if (plan.Piers.Count > 0) root["piers"] = new JsonArray([.. plan.Piers.Select(p => (JsonNode)new JsonObject { ["deck"] = MathF.Round(p.Deck, 4), ["area"] = Box(p.Area), ["head"] = p.Head is { } head ? Box(head) : null })]);
         if (plan.Rampart is { } wall)
             root["cityWall"] = new JsonObject
             {

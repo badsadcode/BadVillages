@@ -13,15 +13,23 @@ public sealed partial class Planner
         if (_recipe.Shape == VillageShape.Street)
         {
             var street = LayStreet();
-            return (WithStream(new Sketch([Sketcher.Trace(street)]), [street]), [street]);
+            return Finished(new Sketch([Sketcher.Trace(street)]), [street]);
         }
         var sketch = (_recipe.Shape == VillageShape.Drawn ? _recipe.Sketch ?? Sketch.Empty : new Sketcher(_recipe, _terrain, Stream(210)).Draw()).Fit(_recipe.Size);
         List<Polyline> streets = [.. sketch.Of(SketchKind.Road).Select(s => s.ToLine())];
-        return (WithStream(sketch, streets), streets);
+        return Finished(sketch, streets);
     }
 
-    private Sketch WithStream(Sketch sketch, IReadOnlyList<Polyline> streets) =>
-        _recipe.Stream && _recipe.Shape != VillageShape.Drawn ? sketch.With(new Sketcher(_recipe, _terrain, Stream(220)).Stream(sketch, streets)).Fit(_recipe.Size) : sketch;
+    /// <summary>With the sea and the stream the recipe asks for, and roads that end where the water begins.</summary>
+    private (Sketch Sketch, List<Polyline> Streets) Finished(Sketch sketch, List<Polyline> streets)
+    {
+        bool drawn = _recipe.Shape == VillageShape.Drawn;
+        if (_recipe.Sea && !drawn && streets.Count > 0 && sketch.Coast is null) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(230)).Coast(sketch, streets)).Fit(_recipe.Size);
+        FindSea(sketch);
+        if (_sea is not null) streets = [.. streets.SelectMany(OnLand)];
+        if (_recipe.Stream && !drawn && streets.Count > 0) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(220)).Stream(sketch, streets, _sea)).Fit(_recipe.Size);
+        return (sketch, streets);
+    }
 
     /// <summary>One street across the land, around the hills.</summary>
     private Polyline LayStreet()
@@ -87,6 +95,8 @@ public sealed partial class Planner
             float weight = Curve.Smooth(core + fade, core, distance);
             if (others.Count > 0) weight *= Curve.Smooth(0.6f, 3, Outside(p));
             if (_channelsCut && (_plan.Watercourses.Count > 0 || _plan.Sketch.Wall is not null)) weight *= Curve.Smooth(1, 3.5f, _plan.ToWater(p));
+            // A bank beside the road, not a dam out into the water.
+            if (_sea is not null) weight *= Curve.Smooth(-3, 2, _sea.Distance(p));
             return h + (target - h) * weight;
         });
 
@@ -105,7 +115,7 @@ public sealed partial class Planner
     /// <summary>The water finds the lowest point of the shore. A road drawn through a pond crosses it on a dam.</summary>
     private void DigPonds()
     {
-        foreach (var shape in _plan.Sketch.Of(SketchKind.Pond))
+        foreach (var shape in Pools())
         {
             var shore = shape.ToArea();
             var edge = Shore(shore).Select(_terrain.HeightAt).ToList();
@@ -129,7 +139,7 @@ public sealed partial class Planner
         for (int i = _plan.Ponds.Count - 1; i >= 0; i--)
         {
             var pond = _plan.Ponds[i];
-            pond = pond with { Level = MathF.Min(pond.Level, Shore(pond.Shore).Where(p => !_plan.Watercourses.Any(w => w.Distance(p) < 1.5f)).Select(_terrain.HeightAt).DefaultIfEmpty(pond.Level + 1).Min() - 0.04f) };
+            pond = pond with { Level = MathF.Min(pond.Level, Shore(pond.Shore).Where(p => !_plan.Watercourses.Any(w => w.Distance(p) < 1.5f) && !(_sea?.Distance(p) < 3)).Select(_terrain.HeightAt).DefaultIfEmpty(pond.Level + 1).Min() - 0.04f) };
             if (_terrain.HeightAt(pond.Shore.Centre) < pond.Level || pond.Shore.Points.Any(p => _terrain.HeightAt(Vector2.Lerp(p, pond.Shore.Centre, 0.4f)) < pond.Level)) _plan.Ponds[i] = pond;
             else
             {

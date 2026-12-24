@@ -37,6 +37,7 @@ static int Run(string[] args)
     foreach (var (key, set) in new (string, Func<VillageRecipe, FenceKind?, VillageRecipe>)[] { ("yardfence", (r, k) => r with { YardFence = k }), ("farmfence", (r, k) => r with { FarmFence = k }), ("chapelfence", (r, k) => r with { ChapelFence = k }) })
         if (options.Remove(key, out var fence)) recipe = set(recipe, fence == "style" ? null : Enum.TryParse<FenceKind>(fence, true, out var chosen) && Enum.IsDefined(chosen) ? chosen : throw new FormatException($"--{key} is style or one of: {string.Join(", ", Enum.GetNames<FenceKind>()).ToLowerInvariant()}."));
     if (options.Remove("stream", out var stream)) recipe = recipe with { Stream = stream is "yes" or "no" ? stream == "yes" : throw new FormatException("--stream is yes or no.") };
+    if (options.Remove("sea", out var sea)) recipe = recipe with { Sea = sea is "yes" or "no" ? sea == "yes" : throw new FormatException("--sea is yes or no.") };
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
             recipe = p.With(recipe, float.TryParse(value, out float v) ? v : throw new FormatException($"--{p.Key} needs a number like 2.5, not '{value}'."));
@@ -207,7 +208,7 @@ static void Help()
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all, --citywall {string.Join('|', Enum.GetNames<CityWall>()).ToLowerInvariant()}, --detail {string.Join('|', Enum.GetNames<HouseDetail>()).ToLowerInvariant()}, --houses {string.Join('|', Enum.GetNames<HomeShape>()).ToLowerInvariant()},
         --yardfence, --farmfence, --chapelfence style|{string.Join('|', Enum.GetNames<FenceKind>()).ToLowerInvariant()},
-        --shape street|crossroads|ring|longgreen|market|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
+        --shape street|crossroads|ring|longgreen|market|shore|drawn (drawn takes the lines from the recipe file), --stream yes|no, --sea yes|no (shore always has one), and:
 
         """);
     Console.WriteLine($"""

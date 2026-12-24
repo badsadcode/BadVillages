@@ -14,11 +14,11 @@ public static class WaterMesher
     {
         var vertices = new List<Vertex>();
         var indices = new List<int>();
-        foreach (var pond in plan.Ponds)
+        foreach (var (shore, level) in plan.Sea is { } sea ? plan.Ponds.Select(w => (w.Shore, w.Level)).Append((sea.Area, sea.Level)) : plan.Ponds.Select(w => (w.Shore, w.Level)))
         {
             int first = vertices.Count;
-            vertices.AddRange(pond.Shore.Points.Select(p => new Vertex(new Vector3(p.X, pond.Level, p.Y), Vector3.UnitY, p / 4, 0xFFFFFFFF)));
-            indices.AddRange(pond.Shore.Triangulate().Select(i => i + first));
+            vertices.AddRange(shore.Points.Select(p => new Vertex(new Vector3(p.X, level, p.Y), Vector3.UnitY, p / 4, 0xFFFFFFFF)));
+            indices.AddRange(shore.Triangulate().Select(i => i + first));
         }
         for (int i = 0; i < plan.Watercourses.Count; i++) Ribbon(i);
         return new MeshData([.. vertices], [.. indices]);
@@ -90,7 +90,7 @@ public static class WaterMesher
             }
 
             // Other water and the end of the land cut the ribbon off. Streams overlap a little, because in bends a ribbon is narrower than its reach.
-            bool Hidden(Vector2 p) => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) > half || plan.Ponds.Any(w => w.Shore.Contains(p)) || plan.Watercourses.Take(number).Any(w => w.Distance(p) < Under - 0.35f);
+            bool Hidden(Vector2 p) => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) > half || plan.Sea?.Distance(p) < 0 || plan.Ponds.Any(w => w.Shore.Contains(p)) || plan.Watercourses.Take(number).Any(w => w.Distance(p) < Under - 0.35f);
         }
 
         void Triangle(Vertex a, Vertex b, Vertex c)

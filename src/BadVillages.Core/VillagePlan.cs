@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -74,6 +74,9 @@ public sealed class VillagePlan
     public bool Paved => Squares.Count > 0 || Recipe.Settlement == Settlement.Town;
     public List<Pond> Ponds { get; } = [];
     public List<Watercourse> Watercourses { get; } = [];
+    /// <summary>Null away from the coast.</summary>
+    public Sea? Sea { get; set; }
+    public List<Pier> Piers { get; } = [];
     public List<Bridge> Bridges { get; } = [];
     /// <summary>Null without a city wall.</summary>
     public Rampart? Rampart { get; set; }
@@ -107,7 +110,7 @@ public sealed class VillagePlan
     /// <summary>Metres to the nearest water's edge, negative in the water. Beyond 20 m only roughly right.</summary>
     public float ToWater(Vector2 p)
     {
-        float best = 1000;
+        float best = Sea?.Distance(p) ?? 1000;
         foreach (var w in Ponds) best = MathF.Min(best, w.Shore.Distance(p, 20));
         foreach (var w in Watercourses) best = MathF.Min(best, w.Distance(p));
         return best;
@@ -116,6 +119,7 @@ public sealed class VillagePlan
     /// <summary>World height of the water that covers a spot, or null where it is dry. A dam through a pond is dry; under a bridge it is wet.</summary>
     public float? WaterOver(Vector2 p)
     {
+        if (Sea is { } sea && sea.Distance(p) < 0 && Terrain.HeightAt(p) < sea.Level) return sea.Level;
         foreach (var w in Ponds) if (w.Shore.Contains(p) && Terrain.HeightAt(p) < w.Level) return w.Level;
         foreach (var w in Watercourses)
             if (w.Closest(p) is var (distance, along) && distance < w.Width / 2 + WaterMesher.Under && w.LevelAt(along) is var level && Terrain.HeightAt(p) < level) return level;
@@ -128,6 +132,14 @@ public sealed class VillagePlan
     public Bridge? BridgeAt(Vector2 p)
     {
         foreach (var b in Bridges) if (b.Way.Contains(p)) return b;
+        return null;
+    }
+
+    /// <summary>World height of the bridge or pier someone at this spot would stand on.</summary>
+    public float? DeckAt(Vector2 p)
+    {
+        if (BridgeAt(p) is { } bridge) return bridge.Deck;
+        foreach (var pier in Piers) if (pier.Holds(p)) return pier.Deck;
         return null;
     }
 

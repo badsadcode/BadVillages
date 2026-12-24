@@ -38,6 +38,8 @@ Copies share a mesh, so each decay stage of a house is another model and another
 
 A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageShape` and an icon in the app. The planner, the export and the drawing tools need no change. Streams, bridges and the watermill are in `Planner.Streams.cs`; the order of its steps in `Planner.Run` matters and is explained at the top of the file. A moat around a castle is already a stream that ends where it starts.
 
+A sea is one line in the sketch, `SketchKind.Coast`. `Sea` turns it into an area and a map of distances to the coast, negative in the water, and everything that has to stay dry asks that map. `Planner.Coast.cs` has the rest in the order it happens: shape the land, place piers and huts before the plots, meet the planks with the ground, and last the boats and gear. A lakeside place needs nothing new: a coast across the land is a lake as well as a sea.
+
 ## New styles
 
 A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and one in `RichAtlas` and perhaps a case in the mesher; `WallKind.Clay` is an example.

@@ -17,6 +17,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         VillageShape.Ring => Ring(),
         VillageShape.LongGreen => LongGreen(),
         VillageShape.Market => Market(),
+        VillageShape.Shore => Shore(),
         _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
     };
 
@@ -166,12 +167,19 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
     /// A stream from border to border, past the heart of the village. It looks for low ground, keeps off greens and
     /// junctions, and crosses roads the short way.
     /// </summary>
-    public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets)
+    /// <param name="sea">Where it ends, if there is one.</param>
+    public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets, Sea? sea = null)
     {
         var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Square)).Concat(village.Of(SketchKind.Pond)).Select(s => s.ToArea()).ToList();
         var heart = greens.Count > 0 ? greens[0].Centre : streets[0].At(streets[0].Length / 2).Position;
         var (from, to) = Best(80, () =>
         {
+            if (sea is not null)
+            {
+                var mouth = sea.Coast.At(sea.Coast.Length * rng.Range(0.12f, 0.88f)).Position;
+                var inland = sea.Inland(mouth);
+                return (Border(mouth, Rotate(inland, rng.Signed() * 0.6f)), mouth - inland * 7);
+            }
             var along = Direction(rng.Range(0, MathF.PI));
             var middle = heart + new Vector2(-along.Y, along.X) * recipe.Size * rng.Range(0.15f, 0.3f) * (rng.Chance(0.5f) ? 1 : -1);
             return (Border(middle, along), Border(middle, -along));
@@ -198,6 +206,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
             var roads = streets.Select(s => s.Closest(p).Distance).ToList();
             cost = 1.6f * (terrain.HeightAt(p) - low) / MathF.Max(high - low, 0.5f);
             if (roads.Min() < _verge + 7) cost += Edge(p) < 18 ? 60 : 4; // a bridge needs road on both sides
+            if (sea?.Distance(p) < 3 && Vector2.Distance(p, to) > 14) cost += 30;
             if (roads.Count(d => d < 24) > 1) cost += 10;
             if (greens.Any(g => g.Distance(p, 20) < recipe.StreamWidth / 2 + _verge * 2 + 3)) cost += 20;
             cost += 3 * Curve.Smooth(_half * 0.16f, 0, Edge(p)) * Curve.Smooth(8, 30, MathF.Min(Vector2.Distance(p, from), Vector2.Distance(p, to)));
@@ -226,6 +235,101 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         }
 
         static bool Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) > 0;
+    }
+
+    /// <summary>
+    /// A coast beside a village that is already drawn: as far away as the sea's share of the land asks for, over low
+    /// ground, with as little of the village under water as can be. Headlands on both sides make a bay of it.
+    /// </summary>
+    public SketchShape Coast(Sketch village, IReadOnlyList<Polyline> streets)
+    {
+        var areas = village.Shapes.Where(s => s.IsArea).Select(s => s.ToArea()).ToList();
+        var ways = streets.SelectMany(s => s.Points).ToList();
+        var (angle, _) = Best(48, () => (Angle: rng.Range(0, MathF.Tau), 0), t =>
+        {
+            var line = Bay(t.Angle, 0);
+            var sea = Direction(t.Angle);
+            float Out(Vector2 p) => Vector2.Dot(p - line[line.Count / 2], sea);
+            int drowned = ways.Count(p => Out(p) > -recipe.Beach);
+            return line.Where(p => terrain.Inside(p, 0)).Select(terrain.HeightAt).DefaultIfEmpty(99).Average() * 1.2f + 60f * drowned / Math.Max(ways.Count, 1)
+                + areas.Sum(a => a.Points.Any(p => Out(p) > -recipe.Beach - 4) ? 40 : 0);
+        });
+        return new SketchShape(SketchKind.Coast, Bay(angle, 1));
+    }
+
+    /// <summary>A bay between two headlands, crossing the land with the sea in the given direction.</summary>
+    private List<Vector2> Bay(float angle, float rough)
+    {
+        Vector2 sea = Direction(angle), along = new(-sea.Y, sea.X);
+        // Slide the line inland until enough of the land lies behind it.
+        float low = 0, high = _half * 1.4f;
+        for (int k = 0; k < 12; k++)
+        {
+            float at = (low + high) / 2;
+            int wet = 0;
+            for (int i = 0; i < 1600; i++) if (Vector2.Dot(new Vector2(i % 40 + 0.5f, i / 40 + 0.5f) / 40 * recipe.Size - new Vector2(_half), sea) > at) wet++;
+            if (wet > recipe.SeaShare * 1600) low = at; else high = at;
+        }
+        const int n = 9;
+        float deep = recipe.Size * 0.045f, reach = _half * 1.5f;
+        return [.. Enumerable.Range(0, n).Select(i =>
+        {
+            float t = i / (n - 1f) * 2 - 1;
+            float offset = low + deep * (0.8f - 2.1f * MathF.Exp(-t * t * 9)) + (rough > 0 ? rng.Signed() * recipe.Size * 0.016f : 0);
+            return sea * offset + along * t * reach;
+        }).Where(p => terrain.Inside(p, -recipe.Size * 0.19f))];
+    }
+
+    /// <summary>A street along a bay and a road that leads inland. Larger places get more streets behind the first.</summary>
+    private Sketch Shore()
+    {
+        var angle = Best(32, () => rng.Range(0, MathF.Tau), a => Bay(a, 0).Where(p => terrain.Inside(p, 0)).Select(terrain.HeightAt).DefaultIfEmpty(99).Average() + 0.4f * MathF.Sqrt(Climb([.. Bay(a, 0).Where(p => terrain.Inside(p, 0)).Select(p => p - Direction(a) * 30)])));
+        var coast = new Sketch([new SketchShape(SketchKind.Coast, Bay(angle, 1))]).Fit(recipe.Size).Shapes[0];
+        var shapes = new List<SketchShape> { coast };
+        if (Sea.From(coast, recipe.Size, out _) is not { } sea) return new Sketch(shapes);
+        // Room for the beach, the huts and the tracks between them.
+        float first = recipe.Beach + (recipe.Huts > 0 ? 15 : 7) + recipe.StreetWidth / 2;
+        var front = Beside(sea, first);
+        shapes.Add(new(SketchKind.Road, front));
+        var street = shapes[^1].ToLine();
+        var (middle, _) = street.At(street.Length * rng.Range(0.44f, 0.56f));
+        var inland = sea.Inland(middle);
+        var way = Way(middle + inland * 14, Border(middle, Rotate(inland, rng.Signed() * 0.3f * recipe.StreetBend)), p => street.Closest(p).Distance < 12 ? 8 : 0);
+        shapes.Add(new(SketchKind.Road, [middle, .. way]));
+        // A back street for every ten homes or so that the first two have no room for.
+        float behind = 2 * recipe.PlotDepth * 0.95f + recipe.StreetWidth + 4;
+
+        for (int k = 1; k <= (int)MathF.Ceiling((recipe.Homes - 16) / 16) && first + behind * k < recipe.Size * (1 - recipe.SeaShare) - 30; k++)
+        {
+            var line = Beside(sea, first + behind * k);
+            if (line.Count > 2) shapes.Add(new(SketchKind.Road, line));
+        }
+        return new Sketch(shapes);
+    }
+
+    /// <summary>A line that keeps the same distance from the coast, from border to border.</summary>
+    private List<Vector2> Beside(Sea sea, float distance)
+    {
+        var line = new List<Vector2>();
+        float step = MathF.Max(sea.Coast.Length / 60, 2);
+        for (float s = 0; s <= sea.Coast.Length; s += step)
+        {
+            var (p, t) = sea.Coast.At(s);
+            var side = new Vector2(-t.Y, t.X);
+            if (Vector2.Dot(side, sea.Inland(p)) < 0) side = -side;
+            p += side * distance;
+            if (terrain.Inside(p, 0)) line.Add(p);
+        }
+        if (line.Count < 2) return line;
+        // Calm, so that the street does not repeat every bump of the coast.
+        for (int pass = 0; pass < 14; pass++)
+        {
+            var before = line.ToArray();
+            for (int i = 1; i < line.Count - 1; i++) line[i] = (before[i - 1] + 2 * before[i] + before[i + 1]) / 4;
+        }
+        var road = new Polyline([Border(line[0], Vector2.Normalize(line[0] - line[1])), .. line, Border(line[^1], Vector2.Normalize(line[^1] - line[^2]))]);
+        int n = Math.Max(2, (int)MathF.Round(road.Length / Spacing));
+        return [.. Enumerable.Range(0, n + 1).Select(i => road.At(road.Length * i / n).Position)];
     }
 
     // ---------------------------------------------------------------- helpers

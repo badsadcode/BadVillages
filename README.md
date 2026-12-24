@@ -137,19 +137,28 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, or a *market* where streets meet at a square, picked on the left. Tick **Stream** to run one past it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, or a *shore*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
+- **Coast**: a line from one side of the land to another. The sea fills the smaller part, and closing the line makes an island. There is one coast at a time, so a new one replaces the old.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
 Houses line up along roads, starting near the largest green or the junction. Tracks stay empty. A chapel moves onto a green if there is room, and a road drawn through a pond crosses it on a dam. The drawing is saved in the recipe.
 
 A stream flows from its higher end to its lower one and digs its own valley, so it can cross a hill. It can run into a pond or another stream, and one that ends where it starts is a moat. Roads get a bridge wherever they cross: timber in the Slavic style and for tracks, a stone arch for medieval streets. Where a bridge cannot work, for example where a road runs along the water, the road crosses on solid ground and the app says so. With a stream the mill is a watermill; if no bank suits it, you get the windmill.
 
+### By the sea
+
+![A Viking, a Mediterranean and a Nordic fishing village, and an island](docs/images/sea.jpg)
+
+The **Shore** shape is a fishing village: a street along a bay, a road inland, and between the street and the water a beach with piers, fishing huts, boats, nets hung up to dry, racks of split fish, crates and creels. Any other shape gets the same with **Sea** ticked, a town included. Sliders set how much land the sea takes, how wide the beach is, and how many piers, huts and boats there are.
+
+The hills come down to the beach by themselves. Roads end where the sand begins, and a pier goes on from there if one runs straight to the water; otherwise it gets a track of its own. Streams flow into the sea. A city wall closes around the harbour side if there is room, with gates to the piers, and has gaps there if there is not; the app says so. Fishing huts can be entered like any other building. Look out for the dog.
+
 ### Going inside
 
-Pick a house, barn, chapel, smithy, tavern or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+Pick a house, barn, chapel, smithy, tavern, fishing hut or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
 
 ### Rooms by hand
 
@@ -186,7 +195,7 @@ An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the city wall with its gates and towers, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall with its gates and towers, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
@@ -234,7 +243,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 
@@ -244,6 +253,8 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 - On ground of your own (`--land`), the ground picture has no close-up detail.
 - Water only moves in the app. The exported water is a plain material. To make streams flow in a game, give it a moving texture or shader: V runs downstream, one unit every 4 m, and streams have U above 50 while ponds stay below. Turn `WaterWheel` and `WindmillSails` around their Z axis.
 - A stream keeps one width all the way, and has no rapids or waterfalls.
+- The sea ends at the border of the land; carry it on in your game with a plane at the `sea` level from the layout file. It has no waves or tide, and there is no coast on ground of your own (`--land`).
+- By the sea there is less room beside the streets, so usually one to three of twelve homes do not fit.
 - On steep or crowded land not every home fits; the app says how many did.
 - Windmills have no interior, lofts are closed off, and interiors have one level of detail. Fires and candles are models without light.
 - No collision shapes are exported.

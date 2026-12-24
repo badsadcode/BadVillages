@@ -125,7 +125,7 @@ public sealed class InteriorReading
         }
     }
 
-    public static string Name(RoomUse use) => use == RoomUse.Living ? "living room" : use.ToString().ToLowerInvariant();
+    public static string Name(RoomUse use) => use == RoomUse.Living ? "living room" : use == RoomUse.Store ? "store room" : use.ToString().ToLowerInvariant();
 
     /// <summary>The floor a wall stands on.</summary>
     public static Rect Body(Partition p) => p.AlongZ ? new Rect(p.At - T / 2, p.From, p.At + T / 2, p.To) : new Rect(p.From, p.At - T / 2, p.To, p.At + T / 2);
@@ -161,7 +161,7 @@ public sealed class InteriorReading
         }
         yield return new Room(building.Kind switch
         {
-            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
+            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, BuildingKind.FishingHut => RoomUse.Store, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
         }, 0, InteriorPlan.Inside(hall, 0));
         for (int i = 0; i < hall.Wings.Count; i++) yield return new Room(tavern ? RoomUse.Kitchen : i == 0 ? RoomUse.Chamber : RoomUse.Pantry, 0, hall.Wings[i].Inside(hall));
         for (int storey = 1; storey < hall.Storeys; storey++) yield return new Room(RoomUse.Chamber, storey, InteriorPlan.Inside(hall, storey));

@@ -11,6 +11,8 @@ public sealed partial class Planner
         foreach (var street in _plan.Streets) _occupied.Take(street, _recipe.StreetWidth / 2 + 0.4f);
         foreach (var track in _plan.Tracks) _occupied.Take(track, _plan.LaneWidth / 2 + 0.3f);
         foreach (var pond in _plan.Ponds) _occupied.Take(pond.Shore, 0.5f);
+        if (_sea is { } sea) _occupied.Take(p => sea.Distance(p) < 0.5f);
+        foreach (var pier in _plan.Piers) _occupied.Take(new Obb(pier.Root, new Vector2(1.6f, 2.5f), pier.Area.Yaw));
         foreach (var stream in _plan.Watercourses) _occupied.Take(stream.Line, stream.Width / 2 + 0.6f);
         foreach (var bridge in _plan.Bridges) _occupied.Take(bridge.Area.Grow(0.4f));
         foreach (var b in _plan.Buildings)
@@ -32,6 +34,7 @@ public sealed partial class Planner
         var buildings = _plan.Buildings.Where(b => b.Plot == plot.Id).ToList();
         if (plot.Kind == PlotKind.Green) { FurnishGreen(plot, rng); return; }
         if (buildings.Count == 0) return; // its landmark did not fit
+        if (plot.Kind == PlotKind.Hut) { FurnishHut(plot, buildings[0], rng); return; }
         if (plot.Kind is PlotKind.Windmill or PlotKind.Watermill)
         {
             var path = new Polyline([_plan.Lane!.Points[^1], buildings[0].Foot]);
@@ -387,6 +390,7 @@ public sealed partial class Planner
         }
 
         PlaceWall();
+        foreach (var p in _plan.Piers) _plan.Instances.Add(new Instance(p.Model, new Vector3(p.Area.Center.X, p.Deck, p.Area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Area.Yaw), Vector3.One));
         foreach (var b in _plan.Bridges) _plan.Instances.Add(new Instance(b.Model, new Vector3(b.Area.Center.X, b.Deck, b.Area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Area.Yaw), Vector3.One));
 
         var posts = new HashSet<(int, int)>();

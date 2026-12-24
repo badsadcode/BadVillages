@@ -10,11 +10,11 @@ namespace BadVillages.App;
 /// <summary>Everything beside the floor plan: which building, what is picked, furniture to add, and what is wrong.</summary>
 public sealed class RoomPanel : StackPanel
 {
-    private static readonly RoomUse[] Uses = [RoomUse.Living, RoomUse.Chamber, RoomUse.Kitchen, RoomUse.Pantry, RoomUse.Taproom, RoomUse.Landing, RoomUse.Barn, RoomUse.Forge, RoomUse.Mill, RoomUse.Nave];
+    private static readonly RoomUse[] Uses = [RoomUse.Living, RoomUse.Chamber, RoomUse.Kitchen, RoomUse.Pantry, RoomUse.Store, RoomUse.Taproom, RoomUse.Landing, RoomUse.Barn, RoomUse.Forge, RoomUse.Mill, RoomUse.Nave];
     private static readonly (string Name, string[] Pieces)[] Shelves =
     [
         ("Home", ["Bed", "Cradle", "Table", "TableSet", "Bench", "Stool", "Chest", "Cupboard", "Shelf", "SpinningWheel"]),
-        ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Ladder"]),
+        ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Nets", "Ladder"]),
         ("Work", ["Workbench", "Anvil", "Bellows", "SmithRack", "Trough", "Grindstone", "Millworks", "ToolRack"]),
         ("Tavern, chapel and barn", ["Bar", "Altar", "Pew", "Font", "CandleStand", "HayPile", "Manger"]),
     ];

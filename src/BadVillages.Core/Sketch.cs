@@ -6,11 +6,12 @@ using System.Text.Json.Serialization;
 namespace BadVillages.Core;
 
 /// <summary>Which sketch a village starts from.</summary>
-public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Drawn }
+public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Drawn }
 
 /// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.
-/// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall }
+/// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.
+/// The sea lies on the smaller side of a coast, or all around one that closes.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -105,12 +106,14 @@ public sealed class Sketch : IEquatable<Sketch>
         Shapes = [.. shapes];
         if (Shapes.Count > MostShapes) throw new FormatException($"A sketch can have at most {MostShapes} lines and areas.");
         if (Of(SketchKind.Wall).Count() > 1) throw new FormatException("A village can have only one city wall.");
+        if (Of(SketchKind.Coast).Count() > 1) throw new FormatException("A village can have only one coast.");
     }
 
     public IEnumerable<SketchShape> Of(SketchKind kind) => Shapes.Where(s => s.Kind == kind);
     public SketchShape? Wall => Of(SketchKind.Wall).FirstOrDefault();
-    /// <summary>With one more line or area. A new wall takes the place of the old one.</summary>
-    public Sketch With(SketchShape added) => new([.. Shapes.Where(s => added.Kind != SketchKind.Wall || s.Kind != SketchKind.Wall), added]);
+    public SketchShape? Coast => Of(SketchKind.Coast).FirstOrDefault();
+    /// <summary>With one more line or area. A new wall or coast takes the place of the old one.</summary>
+    public Sketch With(SketchShape added) => new([.. Shapes.Where(s => added.Kind is not (SketchKind.Wall or SketchKind.Coast) || s.Kind != added.Kind), added]);
     public Sketch With(int index, SketchShape changed) => new(Shapes.Select((s, i) => i == index ? changed : s));
     public Sketch Without(int index) => new(Shapes.Where((_, i) => i != index));
 

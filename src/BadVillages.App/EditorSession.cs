@@ -107,7 +107,8 @@ public sealed class EditorSession
             {
                 _dirty = false;
                 var recipe = Recipe;
-                Village = await Task.Run(() => Village.Generate(recipe));
+                var last = Village;
+                Village = await Task.Run(() => last?.SameOutside(recipe) == true ? last.WithRooms(recipe) : Village.Generate(recipe));
                 VillageChanged?.Invoke();
             }
         }

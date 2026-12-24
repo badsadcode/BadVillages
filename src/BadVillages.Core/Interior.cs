@@ -23,9 +23,10 @@ public sealed class Interior
 
     public int RoofLevel => Plan.Hall.Storeys;
 
-    public static Interior Build(BuildingPlan building, BuildingStyle style, ulong seed)
+    /// <param name="design">Rooms made by hand. Without them the building plans its own.</param>
+    public static Interior Build(BuildingPlan building, BuildingStyle style, ulong seed, InteriorDesign? design = null)
     {
-        var plan = InteriorPlanner.Plan(building, seed);
+        var plan = design is null ? InteriorPlanner.Plan(building, seed) : InteriorReading.Of(building, design, seed).Plan;
         var mesher = new InteriorMesher(plan, style);
         var (parts, doors) = (mesher.Parts(), mesher.Doors());
         if (building.Warp is { } warp)

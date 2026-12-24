@@ -150,8 +150,14 @@
           <Button x:Name="DoneButton" Classes="primary" Content="Done" />
         </WrapPanel>
       </Border>
-      <app:VillageViewport x:Name="Viewport" Grid.Row="2" />
-      <app:SketchEditor x:Name="Sketcher" Grid.Row="2" />
+      <Grid x:Name="Stage" Grid.Row="2" RowDefinitions="*,Auto,0">
+        <app:VillageViewport x:Name="Viewport" />
+        <app:SketchEditor x:Name="Sketcher" />
+        <GridSplitter x:Name="PlanSplitter" Grid.Row="1" Height="5" IsVisible="False" Background="{StaticResource Line}" ResizeDirection="Rows" />
+        <Border x:Name="PlanPane" Grid.Row="2" IsVisible="False">
+          <app:RoomEditor x:Name="FloorPlan" AutomationProperties.Name="Floor plan" />
+        </Border>
+      </Grid>
       <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
         <StackPanel Spacing="4">
           <TextBlock x:Name="CostText" TextWrapping="Wrap" />
@@ -168,10 +174,12 @@
         <ListBox x:Name="PageList" DockPanel.Dock="Top" Classes="segments" HorizontalAlignment="Left" Margin="14,10,14,0">
           <ListBoxItem Content="Settings" /><ListBoxItem Content="Materials" ToolTip.Tip="Your own pictures and generated textures for walls, roofs and the ground" />
           <ListBoxItem Content="Houses" ToolTip.Tip="Draw your own houses from above" />
+          <ListBoxItem Content="Rooms" ToolTip.Tip="Walls, doorways and furniture inside a building" />
         </ListBox>
         <Panel>
           <ScrollViewer x:Name="SettingsPage"><app:ParameterPanel x:Name="Parameters" Margin="14,0,14,16" /></ScrollViewer>
           <ScrollViewer x:Name="HousesPage" IsVisible="False"><app:HousePanel x:Name="Houses" Margin="14,0,14,16" /></ScrollViewer>
+          <ScrollViewer x:Name="RoomsPage" IsVisible="False"><app:RoomPanel x:Name="Rooms" Margin="14,0,14,16" /></ScrollViewer>
           <ScrollViewer x:Name="MaterialsPage" IsVisible="False"><app:MaterialPanel x:Name="MaterialEditor" Margin="14,0,14,16" /></ScrollViewer>
         </Panel>
       </DockPanel>

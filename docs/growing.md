@@ -10,7 +10,13 @@ The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds,
 
 - A new piece of furniture is an entry in `Furniture.All` with its footprint and a method that builds it. Name it in the planner's list for a room to see it used.
 - A new room is a `RoomUse` and a furniture list. `Put` keeps a piece only if every door, stair, room and other piece can still be reached.
-- The next step towards designing interiors by hand would be to save an `InteriorPlan` in the recipe, the way a `Sketch` is, and to edit that.
+
+Rooms made by hand are an `InteriorDesign` in the recipe, one per building model. It holds only what a person decided: walls, what rooms are for, doorways, the stair and furniture. `InteriorReading.Of` fits it to the building and gives an ordinary `InteriorPlan` plus a list of problems, so the mesher and the exporter do not know the difference.
+
+- A wall is a cut through one room, from side to side, in the order of the list. That keeps every room a rectangle. A wall that cuts no room is kept in the design but not built.
+- `InteriorDesign.Of(plan)` turns a planned interior into a design, and reading it back must give the same rooms. A test holds every building of every style to that, so a planner that learns something new has to teach it to the design too.
+- Edits are methods in `InteriorEditing` that take a reading and return a new design. The app's `RoomEditor` only picks, drags and draws.
+- `Seed` in a design is the village seed its building came from; `VillageRecipe.SeedFor` makes the catalog use it. That is what keeps the building the same when the village is shuffled.
 
 ## Trades and facades (built)
 

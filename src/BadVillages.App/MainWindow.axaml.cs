@@ -22,7 +22,9 @@ public sealed partial class MainWindow : Window
     private readonly ulong[] _mapSeeds = new ulong[6];
     private readonly DispatcherTimer _mapDelay = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private int _mapRun;
-    private bool _updating, _closing;
+    private bool _updating, _closing, _roomsOnly;
+    /// <summary>How the view and the floor plan last shared their space.</summary>
+    private (GridLength View, GridLength Plan) _planRows = (GridLength.Star, GridLength.Star);
     private string _shown = "";
     private Village? _onScreen;
     private float _framedSize;
@@ -43,7 +45,11 @@ public sealed partial class MainWindow : Window
         MaterialEditor.Bind(_session);
         MaterialEditor.PickPicture = PickPicture;
         MaterialEditor.SaveTexture = m => Guard(() => SaveTexture(m));
-        PageList.SelectionChanged += (_, _) => { (SettingsPage.IsVisible, MaterialsPage.IsVisible, HousesPage.IsVisible) = (PageList.SelectedIndex <= 0, PageList.SelectedIndex == 1, PageList.SelectedIndex == 2); };
+        PageList.SelectionChanged += (_, _) =>
+        {
+            (SettingsPage.IsVisible, MaterialsPage.IsVisible, HousesPage.IsVisible, RoomsPage.IsVisible) = (PageList.SelectedIndex <= 0, PageList.SelectedIndex == 1, PageList.SelectedIndex == 2, PageList.SelectedIndex == 3);
+            OpenRooms(RoomsPage.IsVisible);
+        };
         PageList.SelectedIndex = 0;
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
         StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name).ToList();
@@ -90,6 +96,11 @@ public sealed partial class MainWindow : Window
         DrawHousesButton.Click += (_, _) => PageList.SelectedIndex = 2;
         // Whoever draws a house wants to see it.
         Houses.Changed += houses => _session.Replace(_session.Recipe with { Designs = houses, HomeShape = houses.All.Count > 0 ? HomeShape.Drawn : _session.Recipe.HomeShape });
+        Rooms.Bind(FloorPlan);
+        Rooms.BuildingPicked += name => ShownBox.SelectedItem = name;
+        Rooms.StoreyPicked += storey => InsideList.SelectedIndex = 2 + storey;
+        Rooms.Dropped += () => { if (FloorPlan.Reading is { } r) _session.Replace(_session.Recipe with { Interiors = _session.Recipe.Interiors.Without(r.Design.Building) }); };
+        FloorPlan.Changed += design => _session.Replace(_session.Recipe with { Interiors = _session.Recipe.Interiors.With(design) });
         foreach (var (list, key, set) in new (ComboBox, string, Func<VillageRecipe, FenceKind?, VillageRecipe>)[]
             { (YardFenceList, "yardfence", (r, k) => r with { YardFence = k }), (FarmFenceList, "farmfence", (r, k) => r with { FarmFence = k }), (ChapelFenceList, "chapelfence", (r, k) => r with { ChapelFence = k }) })
         {
@@ -130,6 +141,8 @@ public sealed partial class MainWindow : Window
             if (_updating || ShownBox.SelectedItem is not string name) return;
             _shown = ShownBox.SelectedIndex == 0 ? "" : name;
             if (_shown != "") DrawButton.IsChecked = false;
+            // Whoever designs rooms wants to look into them.
+            if (RoomsPage.IsVisible && InsideList.SelectedIndex == 0) { _updating = true; InsideList.SelectedIndex = 2; _updating = false; }
             ShowScene(true);
         };
         InsideList.SelectionChanged += (_, _) => { if (!_updating && InsideList.SelectedIndex >= 0) ShowScene(true); };
@@ -140,7 +153,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -173,6 +186,7 @@ public sealed partial class MainWindow : Window
 
     private void Draw(bool on)
     {
+        if (on && RoomsPage.IsVisible) PageList.SelectedIndex = 0;
         if (on && _shown != "") ShownBox.SelectedIndex = 0;
         Sketcher.Reset();
         Sketcher.IsVisible = DrawBar.IsVisible = on;
@@ -198,10 +212,42 @@ public sealed partial class MainWindow : Window
         DeleteButton.IsEnabled = Sketcher.HasSelection;
         // Only a wall that nobody has drawn yet needs tracing.
         TraceWallButton.IsVisible = _session.Village?.Plan is { Rampart: not null, Sketch.Wall: null };
-        HintText.Text = !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: 4 } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
+        HintText.Text = RoomsPage.IsVisible ? "Click anything in the floor plan to pick it, drag to move it. R turns, C copies, Del deletes, arrows move by 5 cm. The view above works as always" : !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: 4 } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
             : Sketcher.Tool == SketchTool.Move ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes. Right-drag moves the view, scroll zooms"
             : Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line"
             : "Click point by point, or hold the button and draw in one stroke. Right-drag moves the view, scroll zooms";
+    }
+
+    // ---------------------------------------------------------------- rooms
+
+    /// <summary>Puts the floor plan under the view, and shows a building that has one.</summary>
+    private void OpenRooms(bool open)
+    {
+        if (PlanPane.IsVisible != open)
+        {
+            PlanPane.IsVisible = PlanSplitter.IsVisible = open;
+            if (!open) _planRows = (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height);
+            (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height) = open ? _planRows : (GridLength.Star, new GridLength(0));
+        }
+        if (!open || _session.Village is not { } village) return;
+        DrawButton.IsChecked = false;
+        var buildings = BuildingsWithRooms(village);
+        if (!buildings.Contains(_shown) && buildings.Count > 0) ShownBox.SelectedItem = buildings[0];
+        else if (InsideList.SelectedIndex == 0) InsideList.SelectedIndex = 2;
+        else ShowRooms();
+    }
+
+    private static List<string> BuildingsWithRooms(Village village) => [.. village.Models.Where(m => m.Plan is { } p && InteriorPlan.Fits(p)).Select(m => m.Name)];
+
+    private void ShowRooms()
+    {
+        // While a change is still being built, the floor plan is ahead of the village.
+        if (!RoomsPage.IsVisible || _session.Village is not { } village || !village.Recipe.Interiors.Equals(_session.Recipe.Interiors)) return;
+        int model = village.Models.ToList().FindIndex(m => m.Name == _shown);
+        var reading = model < 0 ? null : village.RoomsOf(model);
+        FloorPlan.Show(reading, village.Atlas);
+        if (InsideList.SelectedIndex is 2 or 3) FloorPlan.Storey = InsideList.SelectedIndex - 2;
+        Rooms.Show(BuildingsWithRooms(village), reading is null ? null : _shown, reading is not null && village.Recipe.Interiors.Of(_shown) is not null);
     }
 
     // ---------------------------------------------------------------- display
@@ -243,6 +289,8 @@ public sealed partial class MainWindow : Window
     {
         BusyText.IsVisible = _session.Busy;
         if (_session.Village is not { } village || village == _onScreen) return;
+        // Somebody standing in a room they are changing stays where they are.
+        _roomsOnly = _onScreen?.SameOutside(village.Recipe) == true;
         _onScreen = village;
         ShowSketch();
         _updating = true;
@@ -253,10 +301,11 @@ public sealed partial class MainWindow : Window
         if (index < 0) (index, _shown) = (0, ""); // that model is gone, for example another style's fence
         ShownBox.SelectedIndex = index;
         _updating = false;
-        NoteText.Text = string.Join("  ", village.Plan.Notes);
-        NoteText.IsVisible = village.Plan.Notes.Count > 0;
+        NoteText.Text = string.Join("  ", village.Notes);
+        NoteText.IsVisible = village.Notes.Count > 0;
         // The camera stays put between edits, unless the land itself changed size.
         ShowScene(_shown == "" && _framedSize != village.Recipe.Size);
+        _roomsOnly = false;
     }
 
     private void ShowScene(bool frame)
@@ -269,7 +318,7 @@ public sealed partial class MainWindow : Window
         if (InsideList.SelectedIndex == 3 && interior?.RoofLevel == 1) { _updating = true; InsideList.SelectedIndex = 2; _updating = false; }
         int inside = interior is null ? 0 : InsideList.SelectedIndex;
         Viewport.Show(model < 0 ? ViewScene.Of(village) : inside == 0 ? ViewScene.Of(village, model) : ViewScene.Inside(village, model, inside switch { 2 => 0, 3 => 1, _ => interior!.RoofLevel }), frame);
-        if (inside == 4)
+        if (inside == 4 && !_roomsOnly)
         {
             // Another house has its walls elsewhere, so step into it anew.
             var (eye, target) = Cameras.Indoors(interior!);
@@ -285,6 +334,7 @@ public sealed partial class MainWindow : Window
         AnimateBox.IsVisible = model < 0 || village.Models[model].Name.Contains("mill", StringComparison.OrdinalIgnoreCase);
         ShowDrawing();
         ShowCost();
+        ShowRooms();
     }
 
     private void ShowCost()
@@ -296,7 +346,7 @@ public sealed partial class MainWindow : Window
             if (InsideList is { IsVisible: true, SelectedIndex: > 0 } && village.InteriorOf(village.Models.ToList().IndexOf(model)) is { } interior)
             {
                 var plan = interior.Plan;
-                CostText.Text = $"{model.Name}, to walk into: {interior.Triangles:N0} triangles  ·  {interior.Parts.Count + interior.Doors.Count + plan.Furnishings.Select(f => f.Model).Distinct().Count()} draw calls if the engine batches copies  ·  1 material  ·  {string.Join(", ", plan.Rooms.GroupBy(r => r.Use).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}s" : g.Key.ToString().ToLowerInvariant()))}";
+                CostText.Text = $"{model.Name}, to walk into: {interior.Triangles:N0} triangles  ·  {interior.Parts.Count + interior.Doors.Count + plan.Furnishings.Select(f => f.Model).Distinct().Count()} draw calls if the engine batches copies  ·  1 material  ·  {string.Join(", ", plan.Rooms.GroupBy(r => r.Use).Select(g => g.Count() > 1 ? $"{g.Count()} {(g.Key == RoomUse.Pantry ? "pantries" : InteriorReading.Name(g.Key) + "s")}" : InteriorReading.Name(g.Key)))}";
                 return;
             }
             var used = village.Instances.Count(i => village.Models[i.Model] == model);
@@ -323,9 +373,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    internal static WriteableBitmap ToBitmap(Core.Image image)
+    internal static WriteableBitmap ToBitmap(Core.Image image, AlphaFormat alpha = AlphaFormat.Opaque)
     {
-        var bitmap = new WriteableBitmap(new PixelSize(image.Width, image.Height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
+        var bitmap = new WriteableBitmap(new PixelSize(image.Width, image.Height), new Vector(96, 96), PixelFormat.Rgba8888, alpha);
         using var target = bitmap.Lock();
         for (int y = 0; y < image.Height; y++) Marshal.Copy(image.Pixels, y * image.Width * 4, target.Address + y * target.RowBytes, image.Width * 4);
         return bitmap;

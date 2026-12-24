@@ -49,14 +49,13 @@ public sealed class Catalog
         if (recipe.Detail >= HouseDetail.Storybook) style = style.AsStorybook(recipe.Detail == HouseDetail.Wonky ? WonkyBook : 1);
         var detail = recipe.Detail == HouseDetail.Flat ? null : new Detailing(recipe.Detail >= HouseDetail.Storybook, style.Roofs, recipe.Look == Look.Rich);
         (_recipe, _style) = (recipe, style);
-        ulong seed = Rng.Key(recipe.Seed, 100);
         var straw = Array.IndexOf(style.Roofs, RoofKind.Thatch) is >= 0 and var thatch ? Atlas.Roof(thatch) : Atlas.Straw;
         var leaf = Image.Color(style.Colors["leaf"]);
 
         int houses = (int)recipe.HomeModels;
         if (recipe.Settlement == Settlement.Town)
         {
-            Townhouses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.Townhouse(style, recipe, "Townhouse" + (char)('A' + i), Rng.Key(seed, 60 + i))))];
+            Townhouses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.Townhouse(style, recipe, "Townhouse" + (char)('A' + i), Key("Townhouse" + (char)('A' + i), 60 + i))))];
             houses = Math.Min(houses, 2); // for the few farms
         }
         // Drawn houses take turns, and each is built at least once.
@@ -68,10 +67,10 @@ public sealed class Catalog
             else if (d.Lost) Notes.Add($"Some of house {i + 1} is left out: every part has to lean against the largest one, be at least {HouseShapes.LeastWing:0.0} metres wide and keep a metre from the others.");
         }
         if (recipe.HomeShape == HomeShape.Drawn && recipe.Designs.All.Count == 0) Notes.Add("No house has been drawn yet, so all are plain.");
-        Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Rng.Key(seed, i), designs.Count > 0 ? designs[i % designs.Count] : null)))];
-        Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Rng.Key(seed, 20 + i))))];
-        Chapel = Building(BuildingPlan.Chapel(style, recipe, Rng.Key(seed, 40)));
-        Mill = Building(BuildingPlan.Mill(style, recipe, Rng.Key(seed, 41)));
+        Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Key("House" + (char)('A' + i), i), designs.Count > 0 ? designs[i % designs.Count] : null)))];
+        Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Key("Barn" + (char)('A' + i), 20 + i))))];
+        Chapel = Building(BuildingPlan.Chapel(style, recipe, Key("Chapel", 40)));
+        Mill = Building(BuildingPlan.Mill(style, recipe, Key("Windmill", 41)));
         Register(new Model("WindmillSails", ModelKind.Part, [new(BuildingMesher.Sails(0), 50), new(BuildingMesher.Sails(1), 130), new(BuildingMesher.Sails(2), float.PositiveInfinity)]));
 
         for (int i = 1; i <= MaxSteps; i++) { int n = i; Two("Steps" + n, ModelKind.Part, 60, 200, (b, _) => PropMesher.Steps(b, n)); }
@@ -94,25 +93,26 @@ public sealed class Catalog
         if (!_byName.ContainsKey("TreeFruit")) Three("TreeFruit", ModelKind.Nature, 40, 110, (b, lod) => PropMesher.Tree(b, TreeKind.Fruit, leaf, lod));
         Two("Bush", ModelKind.Nature, 30, 180, (b, lod) => PropMesher.Bush(b, leaf, lod));
 
-        Watermill = Building(BuildingPlan.Watermill(style, recipe, Rng.Key(seed, 42)));
+        Watermill = Building(BuildingPlan.Watermill(style, recipe, Key("Watermill", 42)));
 
         var trades = new Dictionary<Trades, int>();
         if (recipe.Trades.HasFlag(Core.Trades.Smithy))
         {
-            trades[Core.Trades.Smithy] = Building(BuildingPlan.Smithy(style, recipe, Rng.Key(seed, 43)));
+            trades[Core.Trades.Smithy] = Building(BuildingPlan.Smithy(style, recipe, Key("Smithy", 43)));
             Two("Anvil", ModelKind.Prop, 25, 110, (b, _) => Furniture.Anvil(b));
         }
         if (recipe.Trades.HasFlag(Core.Trades.Tavern))
         {
-            trades[Core.Trades.Tavern] = Building(BuildingPlan.Tavern(style, recipe, Rng.Key(seed, 44)));
+            trades[Core.Trades.Tavern] = Building(BuildingPlan.Tavern(style, recipe, Key("Tavern", 44)));
             Two("TavernTable", ModelKind.Prop, 25, 110, (b, lod) => Furniture.TableSet(b, lod == 0));
         }
         Trades = trades;
 
+        ulong Key(string building, int number) => Rng.Key(Rng.Key(recipe.SeedFor(building), 100), number);
         int Building(BuildingPlan plan)
         {
             plan = (recipe.Materials?.Cover(plan, style) ?? plan) with { Detail = detail };
-            if (recipe.Detail == HouseDetail.Wonky) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Rng.Key(seed, 200), (key, letter) => Rng.Key(key, letter))) };
+            if (recipe.Detail == HouseDetail.Wonky) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Key(plan.Name, 200), (key, letter) => Rng.Key(key, letter))) };
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         }
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>

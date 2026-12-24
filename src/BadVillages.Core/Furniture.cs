@@ -34,6 +34,9 @@ public static class Furniture
     private static readonly ConcurrentDictionary<string, MeshData> Meshes = new();
 
     public static FurnitureKind Get(string name) => ByName[name];
+    public static bool Knows(string? name) => name is not null && ByName.ContainsKey(name);
+    /// <summary>The name in plain words, like "spinning wheel".</summary>
+    public static string Label(string name) => name == "TableSet" ? "table and benches" : string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
     public static MeshData Mesh(string name) => Meshes.GetOrAdd(name, n => PropMesher.Make(ByName[n].Make));
 
     // ---------------------------------------------------------------- pieces

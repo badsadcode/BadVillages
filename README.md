@@ -22,7 +22,7 @@ You need the .NET 10 SDK and a graphics card with OpenGL 3.3.
 dotnet run -c Release --project src/BadVillages.App
 ```
 
-Every setting is a slider on the right, and **Materials** beside it changes what things are made of; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
+Every setting is a slider on the right, **Materials** beside it changes what things are made of, and **Rooms** what is inside them; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe, Ctrl+E exports.
 
 ### Hamlets, villages and towns
@@ -151,6 +151,20 @@ A stream flows from its higher end to its lower one and digs its own valley, so 
 
 Pick a house, barn, chapel, smithy, tavern or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
 
+### Rooms by hand
+
+![The floor plan of a tavern under the view of it](docs/images/floorplan.jpg)
+
+The **Rooms** page puts a floor plan under the view. Start from the rooms the building planned by itself and change what you like:
+
+- **Furniture**: pick a room, then click a piece to add it. Drag it, and it settles against walls. R turns, C copies, Del deletes, arrows nudge it by 5 cm.
+- **Walls**: *Wall front to back* and *Wall side to side* cut a room in two. Drag the wall or its doorway, add more doorways, or delete it to join the rooms again. Doorways into wings and the stair can be dragged too.
+- **Rooms**: say what each is for. *Furnish* fills it to match, differently every time; *Empty* clears it.
+
+Rooms are always rectangles, a round hut is one room, and the hearth stays under its chimney. Nothing stops you from putting a bed in front of the door: it is built that way and the page says what is in the way, or which room nobody can get into. Only what fits nowhere is left out.
+
+All copies of a building share their rooms. A building with rooms made by hand also keeps its shape when you shuffle the village, so the rooms still fit; *Back to automatic* lets go of both. Another style or another kind of home can still change the building, and then the page lists what no longer fits. It is all saved in the recipe and goes into `<Model>_inside.glb`.
+
 The command line does the same without a window:
 
 ```powershell
@@ -236,7 +250,7 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the styles' materials, `Materials.cs`, `Patterns.cs` and `Picture.cs` are the ones people choose, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the styles' materials, `Materials.cs`, `Patterns.cs` and `Picture.cs` are the ones people choose, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides; `InteriorDesign.cs`, `InteriorReading.cs` and `InteriorEditing.cs` are for rooms made by hand. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
 - [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

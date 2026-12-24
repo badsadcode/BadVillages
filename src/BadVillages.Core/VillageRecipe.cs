@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 11;
+    public const int CurrentVersion = 12;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -82,6 +82,12 @@ public sealed record VillageRecipe
     /// <summary>Houses drawn by hand. Only used while <see cref="HomeShape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HouseDesigns Designs { get; init; }
+    /// <summary>Rooms made by hand, by building. They change nothing outside. Kept for buildings this village happens not to have.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public InteriorDesigns Interiors { get; init; }
+
+    /// <summary>The seed one building is made from: the village's, unless its rooms were made by hand for another.</summary>
+    internal ulong SeedFor(string building) => Interiors.Of(building)?.Seed ?? Seed;
 
     public float Size { get; init; } = 200;
     public float Relief { get; init; } = 14;
@@ -180,7 +186,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
-        var sound = this with { Designs = Designs.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
+        var sound = this with { Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
     }
 }

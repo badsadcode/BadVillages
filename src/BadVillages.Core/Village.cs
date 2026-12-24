@@ -26,7 +26,11 @@ public sealed class Village
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Interior> _interiors = new();
 
-    public VillageRecipe Recipe => Plan.Recipe;
+    /// <summary>What it was made from. Where only rooms have changed since, it is newer than the plan's.</summary>
+    public required VillageRecipe Recipe { get; init; }
+    /// <summary>Anything the recipe asked for that did not fit, outside and inside.</summary>
+    public IReadOnlyList<string> Notes => _notes ??= [.. Plan.Notes, .. InteriorNotes()];
+    private IReadOnlyList<string>? _notes;
     public IReadOnlyList<Model> Models => Plan.Catalog.Models;
     public IReadOnlyList<Instance> Instances => Plan.Instances;
 
@@ -43,16 +47,50 @@ public sealed class Village
             () => painted = GroundPainter.Paint(plan, rich ? textureSize : textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
         if (recipe.Materials is { } materials) plan.Notes.AddRange(materials.Problems());
-        return new Village { Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas!, AtlasNormal = normal };
+        return new Village { Recipe = recipe, Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas!, AtlasNormal = normal };
     }
 
     /// <summary>The enterable version of a building, made when first asked for, or null if the model has no rooms. All copies of a model share it.</summary>
     public Interior? InteriorOf(int model)
     {
         if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
-        // By name, so adding models to the catalog does not move anybody's furniture.
-        ulong seed = plan.Name.Aggregate(Recipe.Seed, (s, c) => Rng.Key(s, c));
-        return _interiors.GetOrAdd(model, _ => Interior.Build(plan, Plan.Style, seed));
+        return _interiors.GetOrAdd(model, _ => Interior.Build(plan, Plan.Style, SeedOf(plan), Recipe.Interiors.Of(plan.Name)));
+    }
+
+    // By name, so adding models to the catalog does not move anybody's furniture.
+    private ulong SeedOf(BuildingPlan plan) => plan.Name.Aggregate(Recipe.SeedFor(plan.Name), (s, c) => Rng.Key(s, c));
+
+    /// <summary>The rooms of a building as a design to change by hand: the one in the recipe, or what the building planned by itself.</summary>
+    public InteriorReading? RoomsOf(int model)
+    {
+        if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
+        ulong seed = SeedOf(plan);
+        return InteriorReading.Of(plan, Recipe.Interiors.Of(plan.Name) ?? InteriorDesign.Of(InteriorPlanner.Plan(plan, seed)) with { Seed = Recipe.Seed }, seed);
+    }
+
+    /// <summary>Whether a recipe gives this same village except for rooms and its name.</summary>
+    public bool SameOutside(VillageRecipe recipe) => recipe with { Name = Recipe.Name, Interiors = Recipe.Interiors } == Recipe
+        && Recipe.Interiors.All.Concat(recipe.Interiors.All).All(d => Recipe.SeedFor(d.Building) == recipe.SeedFor(d.Building));
+
+    /// <summary>This village with other rooms. Everything outside is shared, so it takes no time.</summary>
+    public Village WithRooms(VillageRecipe recipe)
+    {
+        if (!SameOutside(recipe)) throw new ArgumentException("More than the rooms has changed.");
+        var village = new Village { Recipe = recipe, Plan = Plan, Ground = Ground, Water = Water, GroundTexture = GroundTexture, Atlas = Atlas, AtlasNormal = AtlasNormal };
+        foreach (var (model, interior) in _interiors)
+            if (Equals(Recipe.Interiors.Of(Models[model].Name), recipe.Interiors.Of(Models[model].Name))) village._interiors[model] = interior;
+        return village;
+    }
+
+    private IEnumerable<string> InteriorNotes()
+    {
+        foreach (var design in Recipe.Interiors.All)
+            if (Models.FirstOrDefault(m => m.Name == design.Building)?.Plan is { } plan && InteriorPlan.Fits(plan))
+            {
+                var problems = InteriorReading.Of(plan, design, SeedOf(plan)).Problems;
+                if (problems.Count > 0) yield return $"Inside {design.Building}: {char.ToLowerInvariant(problems[0].Text[0])}{problems[0].Text[1..]}{(problems.Count > 1 ? $", and {problems.Count - 1} more" : "")}.";
+            }
+            else yield return $"The rooms made for {design.Building} are kept, but there is no {design.Building} now.";
     }
 
     /// <summary>The mesh of a model at a level, or null when it is left out that far away.</summary>

@@ -56,7 +56,7 @@ static int Run(string[] args)
     var clock = Stopwatch.StartNew();
     var village = Village.Generate(recipe, textureSize, landFile == "" ? null : Land.Load(landFile));
     Console.WriteLine($"{recipe.Name}, seed {recipe.Seed}, {recipe.Style}: generated in {clock.ElapsedMilliseconds} ms");
-    foreach (var note in village.Plan.Notes) Console.WriteLine("  Note: " + note);
+    foreach (var note in village.Notes) Console.WriteLine("  Note: " + note);
     switch (command)
     {
         case "stats": Stats(village); return 0;

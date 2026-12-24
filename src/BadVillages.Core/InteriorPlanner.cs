@@ -17,6 +17,8 @@ public sealed class InteriorPlanner
     private readonly List<(int Storey, Vector2 At)> _places = [];
     /// <summary>In front of the doorways to the wings, where no stair may start.</summary>
     private readonly List<Rect> _passages = [];
+    /// <summary>Doorways that cannot be reached anyway. Only in rooms made by hand.</summary>
+    private readonly HashSet<Vector2> _lost = [];
     private bool _cramped;
 
     public static InteriorPlan Plan(BuildingPlan building, ulong seed) => new InteriorPlanner(building, seed).Run();
@@ -25,12 +27,98 @@ public sealed class InteriorPlanner
     {
         _hall = building.Hall;
         _rng = new Rng(Rng.Key(seed, 7000));
-        float t = InteriorPlan.WallThickness;
-        var door = building.Kind == BuildingKind.Chapel ? new Vector2(_hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX - building.Shift.X, _hall.Depth / 2 - t - 0.4f);
-        _plan = new InteriorPlan { Building = building, Door = door };
-        // The door swings in here, and nobody wants to climb over a chest behind it.
+        _plan = new InteriorPlan { Building = building, Door = DoorOf(building) };
+        _keepClear.Add((0, DoorSwing(building)));
+    }
+
+    // ---------------------------------------------------------------- what the building decides
+
+    /// <summary>Just inside the front door.</summary>
+    internal static Vector2 DoorOf(BuildingPlan building)
+    {
+        const float t = InteriorPlan.WallThickness;
+        return building.Kind == BuildingKind.Chapel ? new Vector2(building.Hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX - building.Shift.X, building.Hall.Depth / 2 - t - 0.4f);
+    }
+
+    /// <summary>The door swings in here, and nobody wants to climb over a chest behind it.</summary>
+    internal static Rect DoorSwing(BuildingPlan building)
+    {
+        var door = DoorOf(building);
         float half = building.DoorWidth / 2 + 0.1f, deep = building.DoorWidth > 2 ? 1.6f : building.DoorWidth + 0.25f;
-        _keepClear.Add((0, building.Kind == BuildingKind.Chapel ? new Rect(door.X + 0.4f - deep, -half, door.X + 0.4f, half) : new Rect(door.X - half, door.Y + 0.4f - deep, door.X + half, door.Y + 0.4f)));
+        return building.Kind == BuildingKind.Chapel ? new Rect(door.X + 0.4f - deep, -half, door.X + 0.4f, half) : new Rect(door.X - half, door.Y + 0.4f - deep, door.X + half, door.Y + 0.4f);
+    }
+
+    internal static Hearth HutFire() => new(Rect.Around(Vector2.Zero, new Vector2(0.45f)), 1, 0);
+
+    internal static Hearth LongFire(HallPlan hall) => new(Rect.Around(Vector2.Zero, new Vector2(Math.Clamp(InteriorPlan.Inside(hall, 0).Width * 0.11f, 0.6f, 1.3f), 0.4f)), 1, 0);
+
+    internal static Hearth ForgeFire(HallPlan hall)
+    {
+        float chimney = hall.ChimneyX!.Value;
+        int mouth = chimney > 0 ? -1 : 1;
+        return new Hearth(Rect.Around(new Vector2(chimney + mouth * 0.05f, 0), new Vector2(0.52f, 0.62f)), mouth, chimney);
+    }
+
+    /// <summary>Under the chimney, with its back to a wall if there is one.</summary>
+    internal static Hearth Fireplace(float chimney, (float X, int Mouth)? wall)
+    {
+        if (wall is var (x, mouth))
+        {
+            const float half = 0.62f;
+            float front = chimney + mouth * 0.62f;
+            return new Hearth(mouth > 0 ? new Rect(x + T / 2, -half, front, half) : new Rect(front, -half, x - T / 2, half), mouth, chimney);
+        }
+        int side = chimney < 0 ? 1 : -1;
+        return new Hearth(Rect.Around(new Vector2(chimney + side * 0.05f, 0), new Vector2(0.52f, 0.55f)), side, chimney);
+    }
+
+    /// <summary>In front of a fireplace.</summary>
+    private static Rect HearthStone(Hearth fire) => fire.Mouth > 0 ? new Rect(fire.Area.MaxX, -0.55f, fire.Area.MaxX + 0.75f, 0.55f) : new Rect(fire.Area.MinX - 0.75f, -0.55f, fire.Area.MinX, 0.55f);
+
+    /// <summary>Where the middle of the doorway into a wing can be: not in the corners of the hall, even if the wing reaches further.</summary>
+    internal static (float From, float To) PassageRange(HallPlan hall, Wing wing)
+    {
+        Rect area = wing.Inside(hall), inside = InteriorPlan.Inside(hall, 0);
+        var (from, to) = wing.AtEnd ? (area.MinZ, area.MaxZ) : (area.MinX, area.MaxX);
+        return (MathF.Max(from, wing.AtEnd ? inside.MinZ : inside.MinX) + DoorHalf + 0.12f, MathF.Min(to, wing.AtEnd ? inside.MaxZ : inside.MaxX) - DoorHalf - 0.12f);
+    }
+
+    // ---------------------------------------------------------------- help for rooms made by hand
+
+    /// <summary>Carries on in rooms that exist. What cannot be reached now does not have to be reached later either.</summary>
+    private InteriorPlanner(InteriorPlan plan, ulong seed)
+    {
+        (_plan, _hall, _rng) = (plan, plan.Hall, new Rng(Rng.Key(seed, 7001)));
+        Keep(0, DoorSwing(plan.Building));
+        if (plan.Hearth is { } fire) Keep(0, _hall.Round || _hall.ChimneyX is null ? fire.Area.Grow(0.15f) : HearthStone(fire));
+        foreach (var (storey, way) in plan.Doorways()) Keep(storey, way.Grow(0.3f));
+        if (plan.Stair is { } s) { Keep(0, Rect.Around(s.Foot, new Vector2(0.4f, 0.42f))); Keep(1, Rect.Around(s.Head, new Vector2(0.4f, 0.42f))); }
+        for (int storey = 0; storey < _hall.Storeys; storey++)
+        {
+            var walk = Walk(storey);
+            IEnumerable<Vector2> places = [.. plan.Rooms.Where(r => r.Storey == storey).Select(Middle), .. plan.Furnishings.Where(f => f.Storey == storey).Select(f => f.Use), .. storey == 0 && plan.Stair is { } up ? [up.Foot] : Array.Empty<Vector2>()];
+            _places.AddRange(places.Where(p => walk.Near(p)).Select(p => (storey, p)));
+            foreach (var (level, way) in plan.Doorways()) if (level == storey && !walk.Near(way.Center)) _lost.Add(way.Center);
+        }
+    }
+
+    /// <summary>The furniture a room gets by itself. The plan stays as it was.</summary>
+    internal static List<Furnishing> Furnish(InteriorPlan plan, Room room, ulong seed) => Added(plan, () => new InteriorPlanner(plan, seed).Furnish(room));
+
+    /// <summary>A good place along the walls of a room for one more piece, or null if there is none. The plan stays as it was.</summary>
+    internal static Furnishing? Place(InteriorPlan plan, Room room, string model, ulong seed) => Added(plan, () =>
+    {
+        var planner = new InteriorPlanner(plan, seed);
+        if (!planner.Against(room.Storey, room.Area, model)) planner.Against(room.Storey, room.Area, model, shade: true);
+    }).FirstOrDefault();
+
+    private static List<Furnishing> Added(InteriorPlan plan, Action work)
+    {
+        int before = plan.Furnishings.Count;
+        work();
+        var added = plan.Furnishings[before..];
+        plan.Furnishings.RemoveRange(before, added.Count);
+        return added;
     }
 
     private InteriorPlan Run()
@@ -96,7 +184,7 @@ public sealed class InteriorPlanner
     {
         var room = new Room(RoomUse.Living, 0, InteriorPlan.Inside(_hall, 0));
         _plan.Rooms.Add(room);
-        _plan.Hearth = new Hearth(Rect.Around(Vector2.Zero, new Vector2(0.45f)), 1, 0);
+        _plan.Hearth = HutFire();
         Keep(0, _plan.Hearth.Area.Grow(0.12f));
         foreach (var (_, way) in _plan.Doorways()) Keep(0, way.Grow(0.3f));
         _places.Add((0, Middle(room)));
@@ -109,7 +197,7 @@ public sealed class InteriorPlanner
     private void Longhouse()
     {
         var inside = InteriorPlan.Inside(_hall, 0);
-        var fire = Rect.Around(Vector2.Zero, new Vector2(Math.Clamp(inside.Width * 0.11f, 0.6f, 1.3f), 0.4f));
+        var fire = LongFire(_hall).Area;
         var walls = new List<float?>();
         for (float small = 1.9f; small < inside.Width * 0.32f; small += 0.1f)
         {
@@ -150,10 +238,7 @@ public sealed class InteriorPlanner
             var wing = _hall.Wings[i];
             var area = wing.Inside(_hall);
             _plan.Rooms.Add(new Room(IsTavern ? Side : i == 0 ? RoomUse.Chamber : RoomUse.Pantry, 0, area));
-            var (from, to) = wing.AtEnd ? (area.MinZ, area.MaxZ) : (area.MinX, area.MaxX);
-            // Not into the corners of the hall, even if the wing reaches further.
-            var inside = InteriorPlan.Inside(_hall, 0);
-            (from, to) = (MathF.Max(from, wing.AtEnd ? inside.MinZ : inside.MinX) + DoorHalf + 0.12f, MathF.Min(to, wing.AtEnd ? inside.MaxZ : inside.MaxX) - DoorHalf - 0.12f);
+            var (from, to) = PassageRange(_hall, wing);
             bool found = false;
             var places = Enumerable.Range(0, 13).Select(k => from + (to - from) * k / 12).OrderBy(_ => _rng.Value());
             // The stair takes the middle of the back wall, so a doorway there keeps to the ends.
@@ -177,8 +262,6 @@ public sealed class InteriorPlanner
         if (wall is var (x, mouth))
         {
             const float half = 0.62f;
-            float front = chimney + mouth * 0.62f;
-            _plan.Hearth = new Hearth(mouth > 0 ? new Rect(x + T / 2, -half, front, half) : new Rect(front, -half, x - T / 2, half), mouth, chimney);
             var small = mouth > 0 ? inside with { MaxX = x - T / 2 } : inside with { MinX = x + T / 2 };
             var large = mouth > 0 ? inside with { MinX = x + T / 2 } : inside with { MaxX = x - T / 2 };
             _plan.Rooms.Add(new Room(Main, 0, large));
@@ -203,11 +286,9 @@ public sealed class InteriorPlanner
         else
         {
             _plan.Rooms.Add(new Room(Main, 0, inside));
-            int side = chimney < 0 ? 1 : -1;
-            _plan.Hearth = new Hearth(Rect.Around(new Vector2(chimney + side * 0.05f, 0), new Vector2(0.52f, 0.55f)), side, chimney);
         }
-        var fire = _plan.Hearth!;
-        Keep(0, fire.Mouth > 0 ? new Rect(fire.Area.MaxX, -0.55f, fire.Area.MaxX + 0.75f, 0.55f) : new Rect(fire.Area.MinX - 0.75f, -0.55f, fire.Area.MinX, 0.55f));
+        _plan.Hearth = Fireplace(chimney, wall);
+        Keep(0, HearthStone(_plan.Hearth));
         foreach (var (storey, area) in _plan.Doorways()) Keep(storey, area.Grow(0.6f));
     }
 
@@ -313,9 +394,8 @@ public sealed class InteriorPlanner
     {
         var inside = InteriorPlan.Inside(_hall, 0);
         _plan.Rooms.Add(new Room(RoomUse.Forge, 0, inside));
-        float chimney = _hall.ChimneyX!.Value;
-        int mouth = chimney > 0 ? -1 : 1;
-        _plan.Hearth = new Hearth(Rect.Around(new Vector2(chimney + mouth * 0.05f, 0), new Vector2(0.52f, 0.62f)), mouth, chimney);
+        _plan.Hearth = ForgeFire(_hall);
+        var (_, mouth, chimney) = _plan.Hearth;
         float front = mouth > 0 ? _plan.Hearth.Area.MaxX : _plan.Hearth.Area.MinX;
         // The smith turns from the fire to the anvil in one step.
         Put(0, inside, "Anvil", new Vector2(front + mouth * 1.25f, -0.35f), -mouth * MathF.PI / 2);
@@ -346,6 +426,12 @@ public sealed class InteriorPlanner
             RoomUse.Taproom => ["Bar", "TableSet", "TableSet", "TableSet", "Barrel", "TableSet", "Bench", "Barrel", "Table", "Stool"],
             RoomUse.Kitchen => ["Table", "Shelf", "Cupboard", "Barrel", "Sacks", "Bucket", "Crate"],
             RoomUse.Pantry => ["Shelf", "Barrel", "Sacks", "Crate", "Barrel", "Sacks", "Shelf"],
+            // Only asked for by hand. The buildings made for them have their own way above.
+            RoomUse.Barn => ["HayPile", "Manger", "ToolRack", "Manger", "Sacks", "Barrel", "Crate", "Bucket"],
+            RoomUse.Forge => ["Anvil", "SmithRack", "Trough", "Workbench", "Grindstone", "Barrel", "Crate"],
+            RoomUse.Mill => ["GrainBin", "Sacks", "Workbench", "Sacks", "Barrel", "Bucket"],
+            RoomUse.Nave => ["Altar", "CandleStand", "CandleStand", "Pew", "Pew", "Font", "Bench"],
+            RoomUse.Entrance => ["Bench"],
             _ => ["Chest", "SpinningWheel", "Shelf", "Bed", "Bench", "Crate", "Stool"],
         };
         for (int i = 0; i < things.Length; i++)
@@ -420,7 +506,7 @@ public sealed class InteriorPlanner
         // Reaching the end of a bench or a bed is enough when its front is blocked.
         if (!use) front = at + new Vector2(0, -MathF.Sign(at.Y)) * (kind.Half.X + RoomWalk.Radius + 0.05f);
         if (!walk.Near(front) || _places.Any(p => p.Storey == storey && !walk.Near(p.At))) return false;
-        foreach (var (level, doorway) in _plan.Doorways()) if (level == storey && !walk.Near(doorway.Center)) return false;
+        foreach (var (level, doorway) in _plan.Doorways()) if (level == storey && !_lost.Contains(doorway.Center) && !walk.Near(doorway.Center)) return false;
         _plan.Furnishings.Add(new Furnishing(model, storey, at, yaw, area, front));
         _places.Add((storey, front));
         return true;

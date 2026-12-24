@@ -1,0 +1,115 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+/// <summary>Gabled, half-hipped and hipped roofs with thickness and a sagging ridge. The ridge runs along X.</summary>
+public readonly record struct RoofShape(float Width, float Depth, float WallTop, float Pitch, float Overhang, float GableOverhang, float Thickness, float Sag, float Hip)
+{
+    public float HalfLength => Width / 2 + GableOverhang;
+    public float HalfSpan => Depth / 2 + Overhang;
+    public float EaveY => WallTop - Overhang * Pitch;
+    public float RidgeY => WallTop + Depth / 2 * Pitch;
+    /// <summary>How far the ridge starts from the end of the roof.</summary>
+    private float Inset => Hip * HalfSpan;
+
+    /// <summary>Underside of the roof above a point on a gable wall; walls stop here.</summary>
+    public float UnderAt(float x, float z)
+    {
+        float y = WallTop + (Depth / 2 - MathF.Abs(z)) * Pitch;
+        if (Hip <= 0) return y;
+        float start = EaveY + (1 - Hip) * (RidgeY - EaveY);
+        return MathF.Min(y, start + (HalfLength - MathF.Abs(x)) / Inset * (RidgeY - start));
+    }
+
+    public void Build(MeshBuilder b, Strip strip, int lod, bool ridgeCap)
+    {
+        var self = this;
+        float l = HalfLength, hipAt = 1 - Hip;
+        var columns = new SortedSet<float> { -l, l };
+        if (Hip > 0) { columns.Add(-l + Inset); columns.Add(l - Inset); }
+        float inner = l - Inset;
+        int cuts = lod == 0 && Sag > 0.03f ? 4 : lod == 1 && Sag > 0.12f ? 2 : 1;
+        for (int i = 1; i < cuts; i++) columns.Add(-inner + 2 * inner * i / cuts);
+        var xs = columns.ToArray();
+
+        float Top(float x) => self.Hip > 0 ? MathF.Min(1, hipAt + (1 - hipAt) * (l - MathF.Abs(x)) / self.Inset) : 1;
+        Vector3 At(float x, float t, int side, float lift)
+        {
+            float bend = 1 - x * x / (l * l);
+            return new Vector3(x, self.EaveY + t * (self.RidgeY - self.EaveY) - self.Sag * bend * t * MathF.Min(1, lift * 100) + lift, side * self.HalfSpan * (1 - t));
+        }
+
+        foreach (int side in (int[])[1, -1])
+        {
+            for (int i = 0; i < xs.Length - 1; i++)
+            {
+                // Seen from outside, "left" is -X on the front and +X on the back.
+                float x0 = side > 0 ? xs[i] : xs[^(i + 1)], x1 = side > 0 ? xs[i + 1] : xs[^(i + 2)];
+                float t0 = Top(x0), t1 = Top(x1);
+                b.Quad(At(x0, 0, side, Thickness), At(x1, 0, side, Thickness), At(x1, t1, side, Thickness), At(x0, t0, side, Thickness),
+                    strip.Uv(x0 * side, 0), strip.Uv(x1 * side, 0), strip.Uv(x1 * side, t1), strip.Uv(x0 * side, t0));
+            }
+            float a = -l * side, e = l * side;
+            if (lod < 2)
+                using (b.Shade(0.72f))
+                    b.Quad(At(a, 0, side, 0), At(e, 0, side, 0), At(e, 0, side, Thickness), At(a, 0, side, Thickness), strip.Uv(a, 0), strip.Uv(e, 0), strip.Uv(e, 0.07f), strip.Uv(a, 0.07f));
+            if (lod < 2)
+                using (b.Shade(0.5f))
+                {
+                    // Only the part outside the walls can be seen from below.
+                    float inside = Overhang / HalfSpan * 1.1f, end = MathF.Min(1, hipAt);
+                    b.Quad(At(e, 0, side, 0), At(a, 0, side, 0), At(a, inside, side, 0), At(e, inside, side, 0),
+                        Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(l * 2, 0), Atlas.Boards.Uv(l * 2, 0.4f), Atlas.Boards.Uv(0, 0.4f));
+                    if (GableOverhang > 0.05f && end > inside)
+                        foreach (int g in (int[])[1, -1])
+                        {
+                            float outer = l * g, wall = (l - GableOverhang) * g;
+                            var (p, q) = g * side > 0 ? (outer, wall) : (wall, outer);
+                            b.Quad(At(p, inside, side, 0), At(q, inside, side, 0), At(q, end, side, 0), At(p, end, side, 0),
+                                Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(0.4f, 0), Atlas.Boards.Uv(0.4f, 1), Atlas.Boards.Uv(0, 1));
+                            if (Hip <= 0) continue;
+                            // The sliver between the slope and the hip, up to where the wall meets it.
+                            Vector3 rim = At(outer, end, side, 0), low = At(wall, end, side, 0), high = At(wall, Top(wall), side, 0);
+                            var (r, s) = g * side > 0 ? (rim, low) : (low, rim);
+                            b.Triangle(r, s, high, Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(0.4f, 0), Atlas.Boards.Uv(0.4f, 0.3f));
+                        }
+                }
+            // The cut edge at the gables.
+            if (hipAt > 0.01f && lod < 2)
+                using (b.Shade(0.8f))
+                    foreach (int g in (int[])[1, -1])
+                    {
+                        float x = l * g;
+                        var (t0, t1) = g * side > 0 ? (0f, hipAt) : (hipAt, 0f);
+                        b.Quad(At(x, t0, side, 0), At(x, t1, side, 0), At(x, t1, side, Thickness), At(x, t0, side, Thickness),
+                            strip.Uv(0, 0.02f), strip.Uv(HalfSpan * 1.4f, 0.02f), strip.Uv(HalfSpan * 1.4f, 0.09f), strip.Uv(0, 0.09f));
+                    }
+        }
+
+        if (Hip > 0)
+            foreach (int g in (int[])[1, -1])
+            {
+                float z = HalfSpan * (1 - hipAt);
+                Vector3 p = At(l * g, hipAt, g, Thickness), q = At(l * g, hipAt, -g, Thickness), top = At((l - Inset) * g, 1, 1, Thickness), down = new(0, -Thickness, 0);
+                b.Triangle(p, q, top, strip.Uv(-z, hipAt * 0.9f), strip.Uv(z, hipAt * 0.9f), strip.Uv(0, 1));
+                if (lod < 2)
+                    using (b.Shade(0.72f)) b.Quad(p + down, q + down, q, p, strip.Uv(-z, 0), strip.Uv(z, 0), strip.Uv(z, 0.07f), strip.Uv(-z, 0.07f));
+                if (lod == 0)
+                    using (b.Shade(0.5f)) b.Triangle(q + down, p + down, top + down, Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(2 * z, 0), Atlas.Boards.Uv(z, 1));
+            }
+
+        if (ridgeCap && lod == 0)
+            using (b.Shade(0.82f))
+            {
+                float w = 0.32f, drop = w * Pitch + 0.05f;
+                var ridge = xs.Where(x => MathF.Abs(x) <= inner + 1e-4f).ToArray();
+                for (int i = 0; i < ridge.Length - 1; i++)
+                {
+                    Vector3 p = At(ridge[i], 1, 1, Thickness) + new Vector3(i == 0 ? -0.04f : 0, 0.08f, 0), q = At(ridge[i + 1], 1, 1, Thickness) + new Vector3(i == ridge.Length - 2 ? 0.04f : 0, 0.08f, 0);
+                    Vector3 f = new(0, -drop, w), k = new(0, -drop, -w);
+                    b.Quad(p + f, q + f, q, p, strip.Uv(ridge[i], 0.72f), strip.Uv(ridge[i + 1], 0.72f), strip.Uv(ridge[i + 1], 0.84f), strip.Uv(ridge[i], 0.84f));
+                    b.Quad(q + k, p + k, p, q, strip.Uv(ridge[i + 1], 0.72f), strip.Uv(ridge[i], 0.72f), strip.Uv(ridge[i], 0.84f), strip.Uv(ridge[i + 1], 0.84f));
+                }
+            }
+    }
+}

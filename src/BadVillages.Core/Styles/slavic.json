@@ -1,0 +1,32 @@
+{
+  "id": "slavic",
+  "name": "Slavic",
+  "house": {
+    "walls": "logs", "gable": "boards", "roof": 0,
+    "length": [8.4, 11], "depth": [5.2, 6.2], "wallHeight": [2.5, 2.7], "pitch": [44, 50],
+    "overhang": 0.5, "gableOverhang": 0.45, "roofThickness": 0.3, "sag": [0.05, 0.22], "hip": [0, 0.35],
+    "porch": 0.55, "gableToStreet": 0.7
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [9.5, 12], "depth": [6, 7], "wallHeight": [3, 3.3], "pitch": [42, 48],
+    "overhang": 0.45, "gableOverhang": 0.35, "roofThickness": 0.3, "sag": [0.1, 0.3], "hip": [0, 0.5]
+  },
+  "chapel": {
+    "walls": "logs", "gable": "boards", "roof": 1,
+    "length": [9.5, 10.5], "depth": [6, 6.4], "wallHeight": [3.6, 3.8], "pitch": [52, 55],
+    "overhang": 0.55, "gableOverhang": 0.3, "roofThickness": 0.14
+  },
+  "steeple": "onion",
+  "mill": "post",
+  "roofs": ["thatch", "shingles"],
+  "yardFence": "picket",
+  "chapelFence": "picket",
+  "trees": ["birch", "broadleaf", "conifer", "poplar", "fruit"],
+  "shrine": true,
+  "colors": {
+    "wall": "#8a6440", "wallGap": "#d9cfb8", "boards": "#7d6248", "stone": "#8d8a80", "roof0": "#998660", "roof1": "#6f5a48",
+    "wood": "#6b4e34", "door": "#3f6f78", "frame": "#eae4d2", "shutter": "#3d7a9c", "accent": "#b8452f",
+    "grass": "#6b7f40", "grassDry": "#8f9053", "dirt": "#9c8058", "soil": "#6d5238", "crop": "#c9ad55", "leaf": "#5a7836"
+  }
+}

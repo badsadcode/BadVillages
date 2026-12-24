@@ -1,0 +1,104 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BadVillages.Core;
+
+public enum Landmark { None, Chapel, Windmill, Both }
+
+/// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
+public sealed record VillageRecipe
+{
+    public const int CurrentVersion = 1;
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public int Version { get; init; } = CurrentVersion;
+    public string Name { get; init; } = "Village";
+    public ulong Seed { get; init; } = 1;
+    public string Style { get; init; } = "slavic";
+    public Landmark Landmark { get; init; } = Landmark.Both;
+
+    public float Size { get; init; } = 200;
+    public float Relief { get; init; } = 14;
+    public float HillSize { get; init; } = 90;
+    public float Roughness { get; init; } = 0.4f;
+
+    public float StreetWidth { get; init; } = 5;
+    public float StreetBend { get; init; } = 0.5f;
+
+    public float Homes { get; init; } = 12;
+    public float PlotWidth { get; init; } = 21;
+    public float PlotDepth { get; init; } = 32;
+    public float Spacing { get; init; } = 2.5f;
+    public float Farms { get; init; } = 0.6f;
+
+    public float HomeModels { get; init; } = 4;
+    public float BuildingScale { get; init; } = 1;
+    public float RoofPitch { get; init; } = 1;
+    public float RoofSag { get; init; } = 1;
+
+    public float Fences { get; init; } = 0.85f;
+    public float Props { get; init; } = 0.7f;
+    public float Fields { get; init; } = 0.8f;
+    public float Trees { get; init; } = 0.6f;
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>Reads a recipe, puts out-of-range numbers back in range and rejects what it does not understand.</summary>
+    public static VillageRecipe FromJson(string json)
+    {
+        var recipe = JsonSerializer.Deserialize<VillageRecipe>(json, Json) ?? throw new FormatException("The recipe is empty.");
+        if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
+        return recipe.Checked();
+    }
+
+    /// <summary>The recipe with every number in range. Throws if the style does not exist.</summary>
+    public VillageRecipe Checked()
+    {
+        _ = BuildingStyle.Find(Style);
+        if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
+        return VillageParameters.All.Aggregate(this, (r, p) => p.With(r, p.Get(r)));
+    }
+}
+
+/// <summary>One number in the recipe that the app shows as a slider and the command line as an option.</summary>
+public sealed record VillageParameter(string Key, string Group, string Label, string Help, float Min, float Max, float Step,
+    Func<VillageRecipe, float> Get, Func<VillageRecipe, float, VillageRecipe> Set)
+{
+    public VillageRecipe With(VillageRecipe recipe, float value)
+    {
+        if (!float.IsFinite(value)) value = Min;
+        decimal step = (decimal)Step;
+        return Set(recipe, Math.Clamp((float)(Math.Round((decimal)Math.Clamp(value, Min, Max) / step) * step), Min, Max));
+    }
+}
+
+public static class VillageParameters
+{
+    /// <summary>A new row here is a new slider, command line option and shuffle target.</summary>
+    public static readonly IReadOnlyList<VillageParameter> All =
+    [
+        new("size", "Land", "Size", "Length of the land's sides, in metres", 120, 320, 10, r => r.Size, (r, v) => r with { Size = v }),
+        new("relief", "Land", "Relief", "Height between valley and hilltop, in metres", 0, 24, 0.5f, r => r.Relief, (r, v) => r with { Relief = v }),
+        new("hills", "Land", "Hill size", "Metres from one hill to the next. Small values make steep land", 50, 200, 5, r => r.HillSize, (r, v) => r with { HillSize = v }),
+        new("roughness", "Land", "Roughness", "Small bumps, in metres", 0, 1.5f, 0.05f, r => r.Roughness, (r, v) => r with { Roughness = v }),
+        new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
+        new("bend", "Street", "Bend", "How far the street wanders from a straight line", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
+        new("homes", "Plots", "Homes", "How many to build, if they fit", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),
+        new("plotwidth", "Plots", "Plot width", "Metres along the street", 16, 32, 0.5f, r => r.PlotWidth, (r, v) => r with { PlotWidth = v }),
+        new("plotdepth", "Plots", "Plot depth", "Metres back from the street", 22, 46, 0.5f, r => r.PlotDepth, (r, v) => r with { PlotDepth = v }),
+        new("spacing", "Plots", "Spacing", "Metres between plots", 0.5f, 14, 0.5f, r => r.Spacing, (r, v) => r with { Spacing = v }),
+        new("farms", "Plots", "Farms", "Share of homes with a barn", 0, 1, 0.05f, r => r.Farms, (r, v) => r with { Farms = v }),
+        new("models", "Buildings", "House models", "Different houses to build. Fewer means fewer draw calls", 1, 8, 1, r => r.HomeModels, (r, v) => r with { HomeModels = v }),
+        new("scale", "Buildings", "House size", "Length and depth of houses and barns", 0.8f, 1.25f, 0.05f, r => r.BuildingScale, (r, v) => r with { BuildingScale = v }),
+        new("pitch", "Buildings", "Roof steepness", "Relative to the style", 0.7f, 1.3f, 0.05f, r => r.RoofPitch, (r, v) => r with { RoofPitch = v }),
+        new("sag", "Buildings", "Roof sag", "How tired the ridges look", 0, 2.5f, 0.1f, r => r.RoofSag, (r, v) => r with { RoofSag = v }),
+        new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
+        new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),
+        new("fields", "Details", "Fields", "Share of plots with a field behind them", 0, 1, 0.05f, r => r.Fields, (r, v) => r with { Fields = v }),
+        new("trees", "Details", "Trees", "Simple stand-ins for real vegetation", 0, 1, 0.05f, r => r.Trees, (r, v) => r with { Trees = v }),
+    ];
+}

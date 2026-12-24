@@ -1,0 +1,360 @@
+using System.Numerics;
+using static BadVillages.Core.Shapes;
+
+namespace BadVillages.Core;
+
+/// <summary>Turns a <see cref="BuildingPlan"/> into triangles. Level 0 has all details, 2 is only the silhouette with doors and windows.</summary>
+public static class BuildingMesher
+{
+    private readonly record struct Wall(Vector3 Origin, Vector3 Right, Vector3 Out, float Width)
+    {
+        /// <summary>Metres rightwards from the middle, upwards from the floor and outwards from the wall.</summary>
+        public Vector3 At(float x, float y, float out_ = 0) => Origin + Right * x + Vector3.UnitY * y + Out * out_;
+    }
+
+    public static MeshData Build(BuildingPlan plan, BuildingStyle style, int lod)
+    {
+        var b = new MeshBuilder();
+        switch (plan.Kind)
+        {
+            case BuildingKind.Chapel: Chapel(b, plan, style, lod); break;
+            case BuildingKind.PostMill: PostMill(b, plan, lod); break;
+            case BuildingKind.TowerMill: TowerMill(b, plan, lod); break;
+            default:
+                Plinth(b, plan.Half, lod);
+                Hall(b, plan.Hall, lod);
+                break;
+        }
+        return b.Build();
+    }
+
+    /// <summary>The mill's sails, turning around their Z axis at the origin.</summary>
+    public static MeshData Sails(int lod)
+    {
+        var b = new MeshBuilder();
+        for (int i = 0; i < 4; i++)
+            using (b.Push(Matrix4x4.CreateRotationZ(MathF.PI / 2 * i)))
+            {
+                if (lod < 2) b.Beam(new(0, 0, 0), new(0, SailLength, 0), Vector3.UnitX, 0.16f, 0.14f);
+                Vector3 o = new(0.06f, 0.9f, -0.05f), across = new(1.15f, 0, lod < 2 ? -0.18f : 0), up = new(0, SailLength - 0.95f, 0);
+                b.Picture(Atlas.Sail, o + across, -across, up);
+                b.Picture(Atlas.Sail, o, across, up);
+            }
+        if (lod < 2) b.Box(Atlas.Iron, new(-0.25f, -0.25f, -0.35f), new(0.25f, 0.25f, 0.3f), Sides.All);
+        return b.Build();
+    }
+
+    public const float SailLength = 5.4f;
+
+    /// <summary>Middle of the sails relative to the mill's floor. They face away from the door.</summary>
+    public static Vector3 SailHub(BuildingPlan mill) => mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);
+
+    // ---------------------------------------------------------------- halls
+
+    private static Wall WallOf(Face face, float width, float depth, float floor) => face switch
+    {
+        Face.Front => new(new(0, floor, depth / 2), Vector3.UnitX, Vector3.UnitZ, width),
+        Face.Back => new(new(0, floor, -depth / 2), -Vector3.UnitX, -Vector3.UnitZ, width),
+        Face.Right => new(new(width / 2, floor, 0), -Vector3.UnitZ, Vector3.UnitX, depth),
+        _ => new(new(-width / 2, floor, 0), Vector3.UnitZ, -Vector3.UnitX, depth),
+    };
+
+    private static void Hall(MeshBuilder b, HallPlan h, int lod)
+    {
+        var s = h.Style;
+        var roof = new RoofShape(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, s.Overhang, s.GableOverhang, s.RoofThickness, h.Sag, h.Hip);
+        for (int storey = 0; storey < h.Storeys; storey++)
+        {
+            float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2;
+            foreach (var face in Enum.GetValues<Face>())
+            {
+                var wall = WallOf(face, width, depth, storey * h.WallHeight);
+                b.Panel(Atlas.For(s.Walls), wall.At(-wall.Width / 2, 0), wall.Right, Vector3.UnitY, wall.Width, h.WallHeight, (int)face * 1.7f + storey);
+                int bays = face is Face.Front or Face.Back ? h.BaysX : h.BaysZ;
+                if (s.Walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, bays, lod);
+                if (s.Walls == WallKind.Logs && lod == 0) LogCorners(b, wall, h.WallHeight);
+            }
+            if (storey > 0 && lod < 2)
+                using (b.Shade(0.45f)) b.Panel(Atlas.Boards, new(-width / 2, storey * h.WallHeight, -depth / 2), Vector3.UnitX, Vector3.UnitZ, width, depth);
+        }
+        Gable(b, h, roof, Face.Right, lod);
+        Gable(b, h, roof, Face.Left, lod);
+        foreach (var o in h.Openings)
+        {
+            int storey = Math.Min(o.Storey, h.Storeys - 1);
+            var wall = WallOf(o.Face, h.Width + storey * h.Jetty * 2, h.Depth + storey * h.Jetty * 2, o.Storey * h.WallHeight);
+            Opening(b, o, wall, lod);
+        }
+        roof.Build(b, Atlas.Roof(s.Roof), lod, true);
+        if (h.ChimneyX is { } x && lod < 2)
+        {
+            float top = h.RidgeHeight + s.RoofThickness + 0.75f;
+            b.Box(Atlas.Stone, new(x - 0.36f, h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, -0.36f), new(x + 0.36f, top, 0.36f), Sides.Around);
+            if (lod == 0) b.Box(Atlas.Stone, new(x - 0.44f, top, -0.44f), new(x + 0.44f, top + 0.16f, 0.44f), Sides.Around);
+            b.Picture(Atlas.Dark, new(x - 0.44f, top + (lod == 0 ? 0.16f : 0), 0.44f), Vector3.UnitX * 0.88f, -Vector3.UnitZ * 0.88f);
+        }
+        if (h.Porch) Porch(b, h, lod);
+    }
+
+    private static void Gable(MeshBuilder b, HallPlan h, RoofShape roof, Face face, int lod)
+    {
+        var wall = WallOf(face, h.RoofWidth, h.RoofDepth, h.TopHeight);
+        float half = wall.Width / 2, peak = roof.UnderAt(h.RoofWidth / 2, 0) - h.TopHeight;
+        if (peak < 0.05f) return;
+        var strip = Atlas.For(h.Style.Gable);
+        // Where a hip cuts the tip off, the top is an edge instead of a point.
+        float flat = MathF.Max(0, half - peak / h.Pitch);
+        if (flat < 0.02f)
+            b.Triangle(wall.At(-half, 0), wall.At(half, 0), wall.At(0, peak), strip.Uv(0, 0), strip.Uv(wall.Width, 0), strip.Uv(half, MathF.Min(1, peak / strip.Height)));
+        else
+        {
+            float v = MathF.Min(1, peak / strip.Height);
+            b.Quad(wall.At(-half, 0), wall.At(half, 0), wall.At(flat, peak), wall.At(-flat, peak), strip.Uv(0, 0), strip.Uv(wall.Width, 0), strip.Uv(half + flat, v), strip.Uv(half - flat, v));
+        }
+        if (lod == 2) return;
+        if (h.Style.Gable == WallKind.Timber)
+        {
+            FlatBeam(b, wall, new(0, 0), new(0, peak - 0.05f), 0.18f, lod);
+            FlatBeam(b, wall, new(-half * 0.55f, 0), new(0, peak * 0.55f), 0.15f, lod);
+            FlatBeam(b, wall, new(half * 0.55f, 0), new(0, peak * 0.55f), 0.15f, lod);
+        }
+        if (h.Style.Gable != WallKind.Stone) FlatBeam(b, wall, new(-half, 0), new(half, 0), 0.2f, lod);
+    }
+
+    /// <summary>Posts between the bays, rails above and below, and braces where the corner bays have no opening.</summary>
+    private static void Frame(MeshBuilder b, HallPlan h, Wall wall, Face face, int storey, int bays, int lod)
+    {
+        float half = wall.Width / 2, top = h.WallHeight;
+        bool timber = h.Style.Walls == WallKind.Timber;
+        FlatBeam(b, wall, new(-half, top - 0.1f), new(half, top - 0.1f), 0.2f, lod);
+        FlatBeam(b, wall, new(-half, 0.1f), new(half, 0.1f), 0.2f, lod);
+        var here = h.Openings.Where(o => o.Face == face && o.Storey == storey).ToList();
+        for (int i = 0; i <= bays; i++)
+        {
+            float x = Math.Clamp(((float)i / bays - 0.5f) * wall.Width, -half + 0.1f, half - 0.1f);
+            if (here.Any(o => MathF.Abs(o.Along - x) < o.Width / 2 + 0.05f) || (lod == 2 && i != 0 && i != bays && !timber)) continue;
+            FlatBeam(b, wall, new(x, 0), new(x, top), 0.2f, lod);
+        }
+        if (!timber || lod == 2) return;
+        for (int i = 0; i < bays; i++)
+        {
+            float x0 = ((float)i / bays - 0.5f) * wall.Width, x1 = ((float)(i + 1) / bays - 0.5f) * wall.Width;
+            if (here.Any(o => o.Along > x0 && o.Along < x1)) continue;
+            bool lean = i < bays / 2f;
+            FlatBeam(b, wall, new(lean ? x0 : x1, top - 0.2f), new(lean ? x1 : x0, 0.2f), 0.16f, lod);
+        }
+    }
+
+    /// <summary>A timber set into a wall: three faces close by, one further away.</summary>
+    private static void FlatBeam(MeshBuilder b, Wall wall, Vector2 from, Vector2 to, float width, int lod)
+    {
+        const float outward = 0.05f;
+        var d = Vector2.Normalize(to - from);
+        var n = new Vector2(-d.Y, d.X) * width / 2;
+        float length = Vector2.Distance(from, to);
+        var s = Atlas.Wood;
+        Vector3 P(Vector2 p, float o) => wall.At(p.X, p.Y, o);
+        b.Quad(P(from - n, outward), P(to - n, outward), P(to + n, outward), P(from + n, outward), s.Uv(0, 0), s.Uv(length, 0), s.Uv(length, 1), s.Uv(0, 1));
+        if (lod > 0) return;
+        b.Quad(P(from + n, outward), P(to + n, outward), P(to + n, 0), P(from + n, 0), s.Uv(0, 0.8f), s.Uv(length, 0.8f), s.Uv(length, 1), s.Uv(0, 1));
+        b.Quad(P(from - n, 0), P(to - n, 0), P(to - n, outward), P(from - n, outward), s.Uv(0, 0), s.Uv(length, 0), s.Uv(length, 0.2f), s.Uv(0, 0.2f));
+    }
+
+    /// <summary>Log ends crossing at the corners.</summary>
+    private static void LogCorners(MeshBuilder b, Wall wall, float height)
+    {
+        const float reach = 0.24f, thick = 0.2f;
+        foreach (int side in (int[])[1, -1])
+        {
+            float x = wall.Width / 2 * side;
+            var (left, right) = side > 0 ? (x, x + reach) : (x - reach, x);
+            b.Panel(Atlas.Wall, wall.At(left, 0, 0.002f), wall.Right, Vector3.UnitY, reach, height);
+            b.Panel(Atlas.Wall, wall.At(right, 0, -thick), -wall.Right, Vector3.UnitY, reach, height);
+            var end = wall.At(x + reach * side, 0, side > 0 ? 0 : -thick);
+            b.Picture(Atlas.LogEnds, end, -wall.Out * thick * side, Vector3.UnitY * height);
+        }
+    }
+
+    private static void Opening(MeshBuilder b, Opening o, Wall wall, int lod)
+    {
+        var tile = o.Kind switch
+        {
+            OpeningKind.Door => Atlas.Door, OpeningKind.ChapelDoor => Atlas.ChapelDoor, OpeningKind.BarnDoor => Atlas.BarnDoor,
+            OpeningKind.ChapelWindow => Atlas.ChapelWindow, OpeningKind.Loft => Atlas.Loft, _ => Atlas.Window,
+        };
+        float left = o.Along - o.Width / 2, depth = lod == 0 ? 0.09f : 0.06f;
+        b.Picture(tile, wall.At(left, o.Sill, depth), wall.Right * o.Width, Vector3.UnitY * o.Height);
+        if (lod > 0) return;
+        Vector3 up = Vector3.UnitY * o.Height, across = wall.Right * o.Width, back = -wall.Out * depth;
+        b.Picture(Atlas.PlainWood, wall.At(left + o.Width, o.Sill, depth), back, up);
+        b.Picture(Atlas.PlainWood, wall.At(left, o.Sill), -back, up);
+        b.Picture(Atlas.PlainWood, wall.At(left, o.Sill + o.Height, depth), across, back);
+        if (o.Kind != OpeningKind.ShutteredWindow) return;
+        b.Picture(Atlas.Shutter, wall.At(left - 0.42f, o.Sill, 0.06f), wall.Right * 0.4f, up);
+        b.Picture(Atlas.Shutter, wall.At(left + o.Width + 0.02f, o.Sill, 0.06f), wall.Right * 0.4f, up);
+        b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill - 0.07f, 0.17f), wall.Right * (o.Width + 0.1f), Vector3.UnitY * 0.07f);
+        b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill, 0.17f), wall.Right * (o.Width + 0.1f), -wall.Out * 0.17f);
+    }
+
+    private static void Porch(MeshBuilder b, HallPlan h, int lod)
+    {
+        const float width = 2f, reach = 1.25f, height = 2.15f;
+        float x = h.Openings[0].Along, z = h.Depth / 2;
+        if (lod < 2)
+            foreach (int side in (int[])[1, -1])
+                b.Beam(new(x + side * (width / 2 - 0.1f), -0.02f, z + reach - 0.1f), new(x + side * (width / 2 - 0.1f), height, z + reach - 0.1f), Vector3.UnitX, 0.16f, 0.16f, false);
+        if (lod == 0) b.Box(Atlas.Stone, new(x - width / 2, -BuildingPlan.FoundationDepth, z), new(x + width / 2, 0, z + reach));
+        // Its little gable roof runs back into the main one.
+        float back = 1.6f, length = reach + back;
+        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(x, 0, z + reach - length / 2)))
+        {
+            var roof = new RoofShape(length, width, height, 0.8f, 0.2f, 0.15f, 0.12f, 0, 0);
+            roof.Build(b, Atlas.Roof(h.Style.Roof), Math.Max(lod, 1), false);
+            b.Triangle(new(length / 2 - 0.05f, height, width / 2), new(length / 2 - 0.05f, height, -width / 2), new(length / 2 - 0.05f, height + width / 2 * 0.8f, 0),
+                Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(width, 0), Atlas.Boards.Uv(width / 2, 0.5f));
+        }
+    }
+
+    private static void Plinth(MeshBuilder b, Vector2 half, int lod, float depth = BuildingPlan.FoundationDepth) =>
+        b.Box(Atlas.Stone, new(-half.X, -depth, -half.Y), new(half.X, 0, half.Y), lod == 2 ? Sides.Around : Sides.NoBottom);
+
+    // ---------------------------------------------------------------- landmarks
+
+    private static void Chapel(MeshBuilder b, BuildingPlan plan, BuildingStyle style, int lod)
+    {
+        var h = plan.Hall;
+        float t = plan.TowerWidth, height = plan.TowerHeight, half = t / 2, front = plan.Half.Y - BuildingPlan.PlinthMargin, middle = front - half;
+        // Two foundations, so the corners beside the tower stay lawn.
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0, -half))) Plinth(b, new Vector2(plan.Half.X, h.Width / 2 + BuildingPlan.PlinthMargin), lod);
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle))) Plinth(b, new Vector2(half + BuildingPlan.PlinthMargin), lod);
+        // Turned a quarter, the hall's right end points to the front, where the tower covers it.
+        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, -half))) Hall(b, h, lod);
+
+        bool stone = h.Style.Walls == WallKind.Stone;
+        var strip = stone ? Atlas.Stone : Atlas.Boards;
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle)))
+        {
+            b.Box(strip, new(-half, 0, -half), new(half, height, half), Sides.Around);
+            foreach (var face in Enum.GetValues<Face>())
+            {
+                var wall = WallOf(face, t, t, 0);
+                if (face == Face.Front)
+                {
+                    Opening(b, new Opening(face, 0, 0, 0, 1.3f, 2.4f, OpeningKind.ChapelDoor), wall, lod);
+                    if (lod < 2) Opening(b, new Opening(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.ChapelWindow), wall, lod);
+                }
+                Opening(b, new Opening(face, 0, 0, height - 1.75f, 1.2f, 1.2f, OpeningKind.Loft), wall, lod);
+                if (stone && lod == 0)
+                    foreach (int side in (int[])[1, -1])
+                        using (b.Shade(1.12f)) b.Panel(Atlas.Stone, wall.At(side * (half - 0.2f) - 0.25f, 0, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height);
+                if (!stone && lod < 2)
+                {
+                    FlatBeam(b, wall, new(-half + 0.1f, 0), new(-half + 0.1f, height), 0.22f, lod);
+                    FlatBeam(b, wall, new(half - 0.1f, 0), new(half - 0.1f, height), 0.22f, lod);
+                    FlatBeam(b, wall, new(-half, height - 2.3f), new(half, height - 2.3f), 0.2f, lod);
+                }
+            }
+            float tip;
+            if (lod < 2) using (b.Shade(0.4f)) b.Picture(Atlas.PlainWood, new(-half * 1.2f, height - 0.14f, -half * 1.2f), new(half * 2.4f, 0, 0), new(0, 0, half * 2.4f));
+            var cover = Atlas.Roof(h.Style.Roof);
+            float r = half * MathF.Sqrt(2);
+            if (style.Steeple == SteepleKind.Onion)
+            {
+                // Skirt, onion, neck and a small second bulb.
+                Pyramid(b, cover, r * 1.22f, r * 0.62f, height - 0.15f, height + 0.95f);
+                tip = height + 4.6f;
+                Vector2[] profile = lod == 2 ? [new(1.15f, height + 0.9f), new(1.75f, height + 2), new(0.3f, height + 3.6f), new(0, tip)]
+                    : [new(1.2f, height + 0.9f), new(1.65f, height + 1.35f), new(1.8f, height + 1.9f), new(1.5f, height + 2.5f), new(0.8f, height + 3.05f), new(0.32f, height + 3.5f), new(0.1f, height + 4.2f), new(0, tip)];
+                b.Lathe(profile, lod == 0 ? 10 : lod == 1 ? 7 : 5, cover, MathF.PI / 8);
+            }
+            else
+            {
+                Pyramid(b, cover, r * 1.18f, r * 0.86f, height - 0.15f, height + 0.7f);
+                tip = height + 6.2f;
+                Pyramid(b, cover, r * 0.86f, 0, height + 0.7f, tip);
+            }
+            if (lod < 2)
+            {
+                b.Beam(new(0, tip - 0.3f, 0), new(0, tip + 1.1f, 0), Vector3.UnitX, 0.1f, 0.1f);
+                b.Beam(new(-0.35f, tip + 0.72f, 0), new(0.35f, tip + 0.72f, 0), Vector3.UnitY, 0.1f, 0.1f);
+            }
+        }
+    }
+
+    /// <summary>A flat-shaded four-sided frustum; radii are to the corners.</summary>
+    private static void Pyramid(MeshBuilder b, Strip s, float low, float high, float y0, float y1)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 P(int k, float r, float y) { float a = MathF.PI / 2 * k - MathF.PI / 4; return new(MathF.Sin(a) * r, y, MathF.Cos(a) * r); }
+            float w = low * MathF.Sqrt(2), n = high / low * w, v = MathF.Min(1, new Vector2(low - high, y1 - y0).Length() / s.Height);
+            b.Quad(P(i, low, y0), P(i + 1, low, y0), P(i + 1, high, y1), P(i, high, y1), s.Uv(-w / 2, 0), s.Uv(w / 2, 0), s.Uv(n / 2, v), s.Uv(-n / 2, v));
+        }
+    }
+
+    private static void PostMill(MeshBuilder b, BuildingPlan plan, int lod)
+    {
+        const float lift = 2.1f; // floor of the body above the trestle's foundation
+        var h = plan.Hall;
+        if (lod < 2)
+        {
+            // Four stone piers, crossed sills, the great post and its braces.
+            foreach (var (x, z) in ((float, float)[])[(2.1f, 0), (-2.1f, 0), (0, 2.1f), (0, -2.1f)])
+            {
+                b.Box(Atlas.Stone, new(x - 0.45f, -BuildingPlan.FoundationDepth, z - 0.45f), new(x + 0.45f, 0.3f, z + 0.45f));
+                b.Beam(new(x * 0.95f, 0.5f, z * 0.95f), new(x * 0.1f, lift, z * 0.1f), Vector3.Cross(new(x, 0, z), Vector3.UnitY), 0.24f, 0.24f, false);
+            }
+            b.Beam(new(-2.4f, 0.42f, 0), new(2.4f, 0.42f, 0), Vector3.UnitZ, 0.3f, 0.26f);
+            b.Beam(new(0, 0.5f, -2.4f), new(0, 0.5f, 2.4f), Vector3.UnitX, 0.3f, 0.26f);
+        }
+        else b.Box(Atlas.Stone, new(-1.6f, -BuildingPlan.FoundationDepth, -1.6f), new(1.6f, 0.3f, 1.6f));
+        b.Beam(new(0, 0.3f, 0), new(0, lift, 0), Vector3.UnitX, 0.6f, 0.6f, false);
+
+        using (b.Push(Matrix4x4.CreateRotationY(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, lift, 0)))
+        {
+            var body = h with { Width = h.Depth, Depth = h.Width, Openings = [new(Face.Left, 0, 0, 0.05f, 1, 1.95f, OpeningKind.Door), new(Face.Front, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window), new(Face.Back, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window)] };
+            Hall(b, body, lod);
+            using (b.Shade(0.45f)) b.Panel(Atlas.Boards, new(-body.Width / 2, 0, -body.Depth / 2), Vector3.UnitX, Vector3.UnitZ, body.Width, body.Depth);
+        }
+        // Ladder from the door down to the ground in front of the foundation.
+        float top = lift + 0.05f, start = h.Depth / 2, end = plan.Half.Y + MillStairReach;
+        if (lod < 2)
+        {
+            foreach (int side in (int[])[1, -1]) b.Beam(new(side * 0.55f, top, start), new(side * 0.55f, -0.75f, end), Vector3.UnitX, 0.09f, 0.26f, false);
+            int treads = lod == 0 ? 11 : 6;
+            for (int i = 0; i < treads; i++)
+            {
+                float t = i / (float)treads, y = top + (-0.75f - top) * t, z = start + (end - start) * t;
+                b.Box(Atlas.PlainWood, new(-0.52f, y - 0.05f, z), new(0.52f, y, z + 0.27f), Sides.Front | Sides.Top | Sides.Back);
+            }
+        }
+        b.Beam(new(0, SailHub(plan).Y, -h.Depth / 2 + 0.2f), SailHub(plan), Vector3.UnitX, 0.3f, 0.3f, false);
+    }
+
+    /// <summary>How far the post mill's ladder reaches past its foundation, at 0.75 m below the floor.</summary>
+    public const float MillStairReach = 1.5f;
+
+    private static void TowerMill(MeshBuilder b, BuildingPlan plan, int lod)
+    {
+        int sides = lod == 0 ? 12 : lod == 1 ? 8 : 6;
+        const float height = 8;
+        b.Lathe([new(3.1f, -BuildingPlan.FoundationDepth), new(3.1f, 0)], sides, Atlas.Stone);
+        using (b.Shade(1.05f)) b.Lathe([new(3.1f, 0), new(2.95f, 0.02f)], sides, Atlas.Stone);
+        b.Lathe([new(2.95f, 0), new(2.7f, 1.6f)], sides, Atlas.Stone);
+        b.Lathe([new(2.7f, 1.6f), new(2.15f, height)], sides, Atlas.Wall);
+        b.Lathe([new(2.55f, height - 0.15f), new(1.75f, height + 1.3f), new(0, height + 2.7f)], sides, Atlas.Roof(plan.Hall.Style.Roof));
+        if (lod < 2) using (b.Shade(0.45f)) b.Lathe([new(2.1f, height - 0.1f), new(2.55f, height - 0.15f)], sides, Atlas.Boards);
+
+        foreach (var (angle, y, width, tall, kind) in ((float, float, float, float, OpeningKind)[])
+                 [(0, 0, 1.1f, 2.1f, OpeningKind.Door), (0, 4.4f, 0.8f, 0.9f, OpeningKind.Window), (MathF.PI / 2, 2.6f, 0.8f, 0.9f, OpeningKind.Window), (-MathF.PI / 2, 5.4f, 0.8f, 0.9f, OpeningKind.Window)])
+        {
+            // A dormer-like box, because the wall behind it leans and curves.
+            float r = y < 1.6f ? 2.95f : 2.7f - (y - 1.6f) * 0.09f;
+            using var _ = b.Push(Matrix4x4.CreateRotationY(angle));
+            b.Picture(kind == OpeningKind.Door ? Atlas.Door : Atlas.Window, new(-width / 2, y, r + 0.05f), Vector3.UnitX * width, Vector3.UnitY * tall);
+            if (lod == 0) b.Box(Atlas.PlainWood, new(-width / 2 - 0.08f, y - 0.01f, r - 0.6f), new(width / 2 + 0.08f, y + tall + 0.08f, r + 0.04f));
+            else if (lod == 1) b.Box(Atlas.PlainWood, new(-width / 2, y, r - 0.6f), new(width / 2, y + tall, r + 0.05f), Sides.Left | Sides.Right | Sides.Top);
+        }
+        b.Beam(new(0, SailHub(plan).Y, -1), SailHub(plan), Vector3.UnitX, 0.32f, 0.32f, false);
+    }
+}

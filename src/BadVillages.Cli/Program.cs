@@ -1,0 +1,156 @@
+using System.Diagnostics;
+using System.Globalization;
+using BadVillages.Cli;
+using BadVillages.Core;
+using BadVillages.Rendering;
+
+CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+try { return Run(args); }
+catch (Exception e) when (e is ArgumentException or FormatException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+{
+    Console.Error.WriteLine(e.Message);
+    return 1;
+}
+
+static int Run(string[] args)
+{
+    if (args.Length == 0 || args[0] is "help" or "--help" or "-h") { Help(); return 0; }
+    string command = args[0];
+    var options = Options(args[1..]);
+    string Take(string key, string fallback) => options.Remove(key, out var value) ? value : fallback;
+
+    var recipe = options.Remove("recipe", out var file) ? VillageRecipe.FromJson(File.ReadAllText(file)) : new VillageRecipe();
+    if (options.Remove("name", out var name)) recipe = recipe with { Name = name };
+    if (options.Remove("style", out var style)) recipe = recipe with { Style = style };
+    if (options.Remove("seed", out var seed)) recipe = recipe with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new FormatException($"--seed needs a whole number, not '{seed}'.") };
+    if (options.Remove("landmark", out var landmark)) recipe = recipe with { Landmark = Enum.TryParse<Landmark>(landmark, true, out var l) && Enum.IsDefined(l) ? l : throw new FormatException($"--landmark is one of: {string.Join(", ", Enum.GetNames<Landmark>()).ToLowerInvariant()}.") };
+    foreach (var p in VillageParameters.All)
+        if (options.Remove(p.Key, out var value))
+            recipe = p.With(recipe, float.TryParse(value, out float v) ? v : throw new FormatException($"--{p.Key} needs a number like 2.5, not '{value}'."));
+    recipe = recipe.Checked();
+
+    string folder = Take("out", "out"), views = Take("views", string.Join(',', Cameras.Names)), size = Take("size-px", "1600x900"), level = Take("lod", "-1"), mode = Take("mode", "shaded"),
+        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes");
+    if (options.Count > 0) throw new ArgumentException($"Unknown option --{options.Keys.First()}. Run 'badvillages help'.");
+    if (!int.TryParse(textures, out int textureSize) || textureSize is not (512 or 1024 or 2048 or 4096)) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
+
+    var clock = Stopwatch.StartNew();
+    var village = Village.Generate(recipe, textureSize);
+    Console.WriteLine($"{recipe.Name}, seed {recipe.Seed}, {recipe.Style}: generated in {clock.ElapsedMilliseconds} ms");
+    foreach (var note in village.Plan.Notes) Console.WriteLine("  Note: " + note);
+    switch (command)
+    {
+        case "stats": Stats(village); return 0;
+        case "export":
+            var kind = Enum.TryParse<VillageLayout>(layout, true, out var parsed) && Enum.IsDefined(parsed) ? parsed : throw new ArgumentException("--layout is instanced or merged.");
+            var files = Exporter.WriteVillage(village, folder, recipe.Name, kind, ground != "no");
+            var chosen = models switch
+            {
+                "none" => [],
+                "all" => Enumerable.Range(0, village.Models.Count),
+                "buildings" => Enumerable.Range(0, village.Models.Count).Where(i => village.Models[i].Kind == ModelKind.Building),
+                _ => models.Split(',').Select(n => village.Models.ToList().FindIndex(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i
+                    : throw new ArgumentException($"No model '{n}'. Available: {string.Join(", ", village.Models.Select(m => m.Name))}.")),
+            };
+            if (models != "none") files.AddRange(Exporter.WriteModels(village, Path.Combine(folder, "models"), chosen));
+            Stats(village);
+            Console.WriteLine($"Wrote {files.Count} files, {files.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
+            return 0;
+        case "render":
+            Render(village, folder, views, size, int.Parse(level), Enum.Parse<ViewMode>(mode, true));
+            return 0;
+        case "sheet":
+            Sheet(village, folder);
+            return 0;
+        default: throw new ArgumentException($"Unknown command '{command}'. Run 'badvillages help'.");
+    }
+}
+
+static void Stats(Village village)
+{
+    Console.WriteLine($"  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings, {village.Instances.Count} objects from {village.Instances.Select(i => i.Model).Distinct().Count()} meshes, 2 materials");
+    for (int level = 0; level < 3; level++)
+    {
+        var c = village.Cost(level);
+        Console.WriteLine($"  LOD{level}: {c.Triangles,7:N0} triangles ({c.GroundTriangles:N0} of them ground), {c.Batches} draw calls instanced, {Exporter.Chunks(village, level).Count + 1} merged, {c.Objects} with neither");
+    }
+    foreach (var m in village.Instances.GroupBy(i => i.Model).OrderByDescending(g => g.Count() * village.Models[g.Key].Lods[0].Mesh.TriangleCount))
+    {
+        var model = village.Models[m.Key];
+        Console.WriteLine($"    {model.Name,-16} x{m.Count(),-4} {string.Join(" / ", model.Lods.Select(l => l.Mesh.TriangleCount))}");
+    }
+}
+
+static void Render(Village village, string folder, string views, string size, int level, ViewMode mode)
+{
+    var parts = size.Split('x');
+    if (parts.Length != 2 || !int.TryParse(parts[0], out int width) || !int.TryParse(parts[1], out int height) || width < 16 || height < 16) throw new ArgumentException("--size-px looks like 1600x900.");
+    Directory.CreateDirectory(folder);
+    using var camera = new Snapshot();
+    foreach (var name in views.Split(','))
+    {
+        // A model's name works as a view too.
+        int model = village.Models.ToList().FindIndex(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var scene = model >= 0 ? ViewScene.Of(village, model) : ViewScene.Of(village);
+        var (eye, target) = model >= 0 ? Cameras.Around(scene, 0.65f, 0.3f) : Cameras.Get(village, name);
+        camera.Show(scene);
+        var (picture, stats) = camera.Take(eye, target, width, height, mode, level);
+        string path = Path.Combine(folder, $"{Exporter.FileName(village.Recipe.Name)}_{name}.png");
+        File.WriteAllBytes(path, picture.ToPng());
+        Console.WriteLine($"  {path}: {stats.Triangles:N0} triangles, {stats.DrawCalls} draw calls, {stats.Objects} objects");
+    }
+}
+
+// Every model at every level on one picture, plus the atlas.
+static void Sheet(Village village, string folder)
+{
+    const int cell = 300;
+    Directory.CreateDirectory(folder);
+    File.WriteAllBytes(Path.Combine(folder, $"{village.Recipe.Style}_atlas.png"), village.Atlas.ToPng());
+    var models = village.Models.Select((m, i) => (Model: m, Index: i)).Where(m => m.Model.Kind != ModelKind.Part || m.Model.Name is "Steps4" or "Ramp3" or "WindmillSails").ToList();
+    using var camera = new Snapshot();
+    const int across = 4;
+    var sheet = new Image(cell * 3 * across, cell * ((models.Count + across - 1) / across));
+    for (int n = 0; n < models.Count; n++)
+    {
+        var scene = ViewScene.Of(village, models[n].Index);
+        camera.Show(scene);
+        var (eye, target) = Cameras.Around(scene, 0.65f, 0.3f, 1.1f);
+        for (int level = 0; level < 3; level++)
+        {
+            var (picture, _) = camera.Take(eye, target, cell, cell, ViewMode.Shaded, level);
+            int left = (n % across * 3 + level) * cell, top = n / across * cell;
+            for (int y = 0; y < cell; y++) Array.Copy(picture.Pixels, y * cell * 4, sheet.Pixels, ((top + y) * sheet.Width + left) * 4, cell * 4);
+        }
+    }
+    File.WriteAllBytes(Path.Combine(folder, $"{village.Recipe.Style}_models.png"), sheet.ToPng());
+    Console.WriteLine($"  Models, left to right and down: {string.Join(", ", models.Select(m => m.Model.Name))}");
+}
+
+static Dictionary<string, string> Options(string[] args)
+{
+    var result = new Dictionary<string, string>();
+    for (int i = 0; i < args.Length; i += 2)
+    {
+        if (!args[i].StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException($"Expected an option like --seed, not '{args[i]}'.");
+        if (i + 1 >= args.Length) throw new ArgumentException($"{args[i]} needs a value.");
+        result[args[i][2..]] = args[i + 1];
+    }
+    return result;
+}
+
+static void Help()
+{
+    Console.WriteLine($"""
+        badvillages <command> [options]
+
+          stats    Triangles, draw calls and models
+          export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no  --textures 1024
+          render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
+          sheet    Every model at every level of detail, and the texture atlas
+
+        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both, and:
+
+        """);
+    foreach (var p in VillageParameters.All) Console.WriteLine($"  --{p.Key,-11} {p.Min,5} to {p.Max,-5} {p.Label}. {p.Help}");
+}

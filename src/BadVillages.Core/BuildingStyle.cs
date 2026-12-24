@@ -1,0 +1,78 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BadVillages.Core;
+
+public enum WallKind { Logs, Timber, Plaster, Boards, Stone }
+public enum RoofKind { Thatch, Shingles, Tiles }
+public enum FenceKind { Picket, Wattle, Rail, StoneWall }
+public enum SteepleKind { Onion, Spire }
+public enum MillKind { Post, Tower }
+public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar }
+
+/// <summary>Pairs of numbers are [min, max]; each building model picks a value in between.</summary>
+public sealed record HallStyle
+{
+    public required WallKind Walls { get; init; }
+    /// <summary>Material of the triangle under the roof.</summary>
+    public required WallKind Gable { get; init; }
+    /// <summary>0 uses the style's main roof material, 1 its second one.</summary>
+    public int Roof { get; init; }
+    public required float[] Length { get; init; }
+    public required float[] Depth { get; init; }
+    public required float[] WallHeight { get; init; }
+    /// <summary>Degrees.</summary>
+    public required float[] Pitch { get; init; }
+    public float Overhang { get; init; } = 0.45f;
+    public float GableOverhang { get; init; } = 0.4f;
+    public float RoofThickness { get; init; } = 0.2f;
+    /// <summary>How far the middle of the ridge hangs down, in metres.</summary>
+    public float[] Sag { get; init; } = [0, 0];
+    /// <summary>0 is a plain gable, 1 a full hip, anything between cuts the gable's tip off.</summary>
+    public float[] Hip { get; init; } = [0, 0];
+    public float UpperFloor { get; init; }
+    public float Porch { get; init; }
+    /// <summary>Chance of standing with the narrow end to the street.</summary>
+    public float GableToStreet { get; init; }
+}
+
+/// <summary>An architectural style. All of it is data: a new JSON file in Styles is a new style, as long as it combines the existing kinds.</summary>
+public sealed record BuildingStyle
+{
+    public required string Id { get; init; }
+    public required string Name { get; init; }
+    public required HallStyle House { get; init; }
+    public required HallStyle Barn { get; init; }
+    public required HallStyle Chapel { get; init; }
+    public required SteepleKind Steeple { get; init; }
+    public required MillKind Mill { get; init; }
+    public required RoofKind[] Roofs { get; init; }
+    public required FenceKind YardFence { get; init; }
+    public required FenceKind ChapelFence { get; init; }
+    public required TreeKind[] Trees { get; init; }
+    /// <summary>Wayside shrine at the village entrance.</summary>
+    public bool Shrine { get; init; }
+    /// <summary>Hex colours by surface; see <see cref="Atlas"/> for the names.</summary>
+    public required Dictionary<string, string> Colors { get; init; }
+
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, ReadCommentHandling = JsonCommentHandling.Skip,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+    };
+
+    public static IReadOnlyList<BuildingStyle> All { get; } = Load();
+
+    public static BuildingStyle Find(string id) => All.FirstOrDefault(s => s.Id == id)
+        ?? throw new FormatException($"Unknown style '{id}'. Available: {string.Join(", ", All.Select(s => s.Id))}.");
+
+    private static List<BuildingStyle> Load()
+    {
+        var assembly = typeof(BuildingStyle).Assembly;
+        return [.. assembly.GetManifestResourceNames().Where(n => n.StartsWith("style.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).Select(name =>
+        {
+            using var stream = assembly.GetManifestResourceStream(name)!;
+            return JsonSerializer.Deserialize<BuildingStyle>(stream, Json)!;
+        })];
+    }
+}

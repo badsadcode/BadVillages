@@ -1,0 +1,166 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace BadVillages.Core;
+
+public enum VillageLayout
+{
+    /// <summary>One node per object, copies share their mesh. Best when the engine batches copies, and easy to edit.</summary>
+    Instanced,
+    /// <summary>Everything baked into square chunks: few draw calls anywhere, but larger files and no moving parts.</summary>
+    Merged,
+}
+
+public static class Exporter
+{
+    public const float ChunkSize = 50;
+
+    /// <summary>The whole village: one GLB per level of detail, the layout as JSON, and the recipe.</summary>
+    public static List<string> WriteVillage(Village village, string folder, string name, VillageLayout layout, bool ground = true)
+    {
+        name = FileName(name);
+        Directory.CreateDirectory(folder);
+        var files = new List<string>();
+        for (int level = 0; level < village.Ground.Count; level++)
+            Write($"{name}_LOD{level}.glb", layout == VillageLayout.Instanced ? Instanced(village, name, level, ground) : Merged(village, name, level, ground));
+        Write($"{name}.layout.json", System.Text.Encoding.UTF8.GetBytes(LayoutJson(village)));
+        Write($"{name}.village.json", System.Text.Encoding.UTF8.GetBytes(village.Recipe.ToJson()));
+        return files;
+
+        void Write(string file, byte[] bytes)
+        {
+            string path = Path.Combine(folder, file);
+            File.WriteAllBytes(path, bytes);
+            files.Add(path);
+        }
+    }
+
+    /// <summary>Models on their own, origin at the floor, one GLB per level. They share one texture file next to them.</summary>
+    public static List<string> WriteModels(Village village, string folder, IEnumerable<int> models)
+    {
+        Directory.CreateDirectory(folder);
+        string atlas = $"{village.Recipe.Style}_atlas.png";
+        var files = new List<string> { Path.Combine(folder, atlas) };
+        File.WriteAllBytes(files[0], village.Atlas.ToPng());
+        foreach (int index in models.Distinct())
+        {
+            var model = village.Models[index];
+            for (int level = 0; level < model.Lods.Count; level++)
+            {
+                var glb = new GlbBuilder();
+                int material = glb.Material(village.Recipe.Style, village.Atlas, true, atlas);
+                var extras = Describe(model);
+                if (float.IsFinite(model.Lods[level].MaxDistance)) extras["maxDistance"] = model.Lods[level].MaxDistance;
+                glb.Node(model.Name, null, glb.Mesh(model.Name, model.Lods[level].Mesh, material), null, extras);
+                files.Add(Path.Combine(folder, $"{model.Name}_LOD{level}.glb"));
+                File.WriteAllBytes(files[^1], glb.Build());
+            }
+        }
+        return files;
+    }
+
+    private static byte[] Instanced(Village village, string name, int level, bool ground)
+    {
+        var glb = new GlbBuilder();
+        int material = glb.Material(village.Recipe.Style, village.Atlas, true), root = glb.Node(name);
+        if (ground) AddGround(glb, village, root, level);
+        var groups = new Dictionary<ModelKind, int>();
+        var meshes = new Dictionary<int, int>();
+        var numbers = new Dictionary<int, int>();
+        foreach (var i in village.Instances)
+        {
+            var model = village.Models[i.Model];
+            if (Village.MeshAt(model, level) is not { } mesh) continue;
+            if (!meshes.TryGetValue(i.Model, out int id)) meshes[i.Model] = id = glb.Mesh(model.Name, mesh, material);
+            if (!groups.TryGetValue(model.Kind, out int group)) groups[model.Kind] = group = glb.Node(model.Kind.ToString(), root);
+            int number = numbers[i.Model] = numbers.GetValueOrDefault(i.Model) + 1;
+            glb.Node($"{model.Name}_{number}", group, id, i, model.Kind == ModelKind.Building && level == 0 ? Describe(model) : null);
+        }
+        return glb.Build();
+    }
+
+    private static byte[] Merged(Village village, string name, int level, bool ground)
+    {
+        var glb = new GlbBuilder();
+        int material = glb.Material(village.Recipe.Style, village.Atlas, true), root = glb.Node(name);
+        if (ground) AddGround(glb, village, root, level);
+        foreach (var (key, mesh) in Chunks(village, level))
+            glb.Node($"Chunk_{key.X}_{key.Z}", root, glb.Mesh($"Chunk_{key.X}_{key.Z}", mesh, material));
+        return glb.Build();
+    }
+
+    /// <summary>All objects of a level baked together, by <see cref="ChunkSize"/> squares.</summary>
+    public static List<((int X, int Z) Key, MeshData Mesh)> Chunks(Village village, int level)
+    {
+        var result = new List<((int, int), MeshData)>();
+        foreach (var chunk in village.Instances.GroupBy(i => ((int)MathF.Floor((i.Position.X + village.Recipe.Size / 2) / ChunkSize), (int)MathF.Floor((i.Position.Z + village.Recipe.Size / 2) / ChunkSize))).OrderBy(g => g.Key))
+        {
+            var vertices = new List<Vertex>();
+            var indices = new List<int>();
+            foreach (var i in chunk)
+            {
+                if (Village.MeshAt(village.Models[i.Model], level) is not { } mesh) continue;
+                int first = vertices.Count;
+                var matrix = i.Matrix;
+                // Normals of stretched panels need the inverse scale.
+                var turn = Matrix4x4.CreateScale(Vector3.One / i.Scale) * Matrix4x4.CreateFromQuaternion(i.Rotation);
+                vertices.AddRange(mesh.Vertices.Select(v => v with { Position = Vector3.Transform(v.Position, matrix), Normal = Vector3.Normalize(Vector3.TransformNormal(v.Normal, turn)) }));
+                indices.AddRange(mesh.Indices.Select(k => k + first));
+            }
+            if (indices.Count > 0) result.Add((chunk.Key, new MeshData([.. vertices], [.. indices])));
+        }
+        return result;
+    }
+
+    private static void AddGround(GlbBuilder glb, Village village, int root, int level)
+    {
+        int material = glb.Material("Ground", village.GroundTexture, false);
+        glb.Node("Ground", root, glb.Mesh("Ground", village.Ground[level], material));
+    }
+
+    private static JsonObject Describe(Model model)
+    {
+        var extras = new JsonObject { ["kind"] = model.Plan is { } plan ? plan.Kind.ToString() : model.Kind.ToString() };
+        if (model.Plan is { } p)
+        {
+            extras["door"] = Numbers(p.DoorX, 0, p.Half.Y);
+            extras["footprint"] = Numbers(p.Half.X * 2, p.Half.Y * 2);
+        }
+        return extras;
+    }
+
+    /// <summary>Every object's model and transform, for engines that place their own instances, plus paths for game logic.</summary>
+    public static string LayoutJson(Village village)
+    {
+        var plan = village.Plan;
+        var objects = new JsonArray();
+        foreach (var group in village.Instances.GroupBy(i => i.Model))
+            objects.Add(new JsonObject
+            {
+                ["model"] = village.Models[group.Key].Name,
+                ["at"] = new JsonArray([.. group.Select(i => (JsonNode)Numbers(i.Position.X, i.Position.Y, i.Position.Z, i.Rotation.X, i.Rotation.Y, i.Rotation.Z, i.Rotation.W, i.Scale.X, i.Scale.Y, i.Scale.Z))]),
+            });
+        var buildings = new JsonArray();
+        foreach (var b in plan.Buildings)
+            buildings.Add(new JsonObject { ["model"] = b.Plan.Name, ["kind"] = b.Plan.Kind.ToString(), ["plot"] = b.Plot, ["door"] = Numbers(b.Door.X, b.Floor, b.Door.Y), ["outside"] = Point(b.Foot) });
+        var root = new JsonObject
+        {
+            ["units"] = "metres, +Y up, right-handed", ["at"] = "position xyz, rotation quaternion xyzw, scale xyz",
+            ["street"] = Line(plan.Street), ["lane"] = plan.Lane is { } lane ? Line(lane) : null, ["buildings"] = buildings, ["objects"] = objects,
+        };
+        return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
+
+        JsonArray Point(Vector2 p) => Numbers(p.X, plan.Terrain.HeightAt(p), p.Y);
+        JsonArray Line(Polyline line) => new([.. line.Points.Select(p => (JsonNode)Point(p))]);
+    }
+
+    private static JsonArray Numbers(params float[] values) => new([.. values.Select(v => (JsonNode)MathF.Round(v, 4))]);
+
+    /// <summary>The name without anything a file system refuses.</summary>
+    public static string FileName(string name)
+    {
+        var clean = string.Concat(name.Trim().Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_')).Trim('_');
+        return clean.Length == 0 ? "Village" : clean;
+    }
+}

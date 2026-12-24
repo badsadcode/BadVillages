@@ -1,0 +1,149 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill }
+public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
+
+/// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
+public enum Face { Front, Back, Right, Left }
+
+/// <param name="Along">Middle of the opening, metres from the middle of the wall, rightwards seen from outside.</param>
+/// <param name="Sill">Height above that storey's floor.</param>
+public sealed record Opening(Face Face, int Storey, float Along, float Sill, float Width, float Height, OpeningKind Kind);
+
+/// <summary>A rectangular block under one roof, ridge along X, floor at y = 0.</summary>
+public sealed record HallPlan
+{
+    public required float Width { get; init; }
+    public required float Depth { get; init; }
+    public required float WallHeight { get; init; }
+    /// <summary>Rise over run.</summary>
+    public required float Pitch { get; init; }
+    public required HallStyle Style { get; init; }
+    public float Sag { get; init; }
+    public float Hip { get; init; }
+    public int Storeys { get; init; } = 1;
+    /// <summary>How far each upper storey sticks out over the one below, on every side.</summary>
+    public float Jetty { get; init; }
+    public float? ChimneyX { get; init; }
+    public bool Porch { get; init; }
+    public int BaysX { get; init; } = 1;
+    public int BaysZ { get; init; } = 1;
+    public IReadOnlyList<Opening> Openings { get; init; } = [];
+
+    public float TopHeight => WallHeight * Storeys;
+    public float RoofWidth => Width + Jetty * 2 * (Storeys - 1);
+    public float RoofDepth => Depth + Jetty * 2 * (Storeys - 1);
+    public float RidgeHeight => TopHeight + RoofDepth / 2 * Pitch;
+}
+
+/// <summary>
+/// What a building is, before any triangles. The mesher reads it once per level of detail; interiors and decay
+/// are meant to read or change the same plan.
+/// </summary>
+public sealed record BuildingPlan
+{
+    /// <summary>How far foundations reach below the floor. Terrain is graded so that this is always enough.</summary>
+    public const float FoundationDepth = 2.2f;
+    public const float PlinthMargin = 0.1f;
+
+    public required string Name { get; init; }
+    public required BuildingKind Kind { get; init; }
+    public required HallPlan Hall { get; init; }
+    /// <summary>Half the outer size of the foundation, along X and Z.</summary>
+    public required Vector2 Half { get; init; }
+    /// <summary>Where the main door is, on the front of the foundation: X of its middle.</summary>
+    public required float DoorX { get; init; }
+    public required float DoorWidth { get; init; }
+    /// <summary>Space needed around the foundation, for example for eaves and mill sails.</summary>
+    public float Clearance { get; init; } = 0.6f;
+    /// <summary>Side of the square tower; chapels only.</summary>
+    public float TowerWidth { get; init; }
+    public float TowerHeight { get; init; }
+
+    public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var hall = RollHall(style.House, recipe, rng, recipe.BuildingScale) with
+        {
+            Storeys = rng.Chance(style.House.UpperFloor) ? 2 : 1, Porch = rng.Chance(style.House.Porch),
+        };
+        if (hall.Storeys == 2) hall = hall with { Jetty = 0.28f, Width = hall.Width * 0.88f };
+        int nx = Math.Max(4, (int)MathF.Round(hall.Width / 1.8f)), nz = Math.Max(2, (int)MathF.Round(hall.Depth / 1.9f));
+        int door = 1 + rng.Index(nx - 2);
+        var openings = new List<Opening> { new(Face.Front, 0, Bay(door, nx, hall.Width), 0, 1.0f, 1.95f, OpeningKind.Door) };
+        for (int storey = 0; storey < hall.Storeys; storey++)
+        {
+            float width = hall.Width + storey * hall.Jetty * 2, depth = hall.Depth + storey * hall.Jetty * 2;
+            foreach (var face in Enum.GetValues<Face>())
+            {
+                bool wide = face is Face.Front or Face.Back;
+                int n = wide ? nx : nz;
+                float chance = face == Face.Front ? 0.8f : face == Face.Back ? 0.45f : 0.6f;
+                for (int i = 0; i < n; i++)
+                    if (rng.Chance(chance) && !(face == Face.Front && storey == 0 && i == door))
+                        openings.Add(new Opening(face, storey, Bay(i, n, wide ? width : depth), 0.95f, 0.85f, 0.95f, OpeningKind.ShutteredWindow));
+            }
+        }
+        foreach (var face in (Face[])[Face.Right, Face.Left])
+            if (hall.Hip < 0.05f && rng.Chance(0.7f)) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
+        hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = rng.Range(-0.25f, 0.25f) * hall.Width };
+        return new BuildingPlan
+        {
+            Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
+            Clearance = MathF.Max(style.House.Overhang, style.House.GableOverhang) + hall.Jetty,
+        };
+    }
+
+    public static BuildingPlan Barn(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var hall = RollHall(style.Barn, recipe, rng, recipe.BuildingScale);
+        int nx = Math.Max(3, (int)MathF.Round(hall.Width / 3f)) | 1;
+        var openings = new List<Opening> { new(Face.Front, 0, 0, 0, 2.7f, 2.65f, OpeningKind.BarnDoor) };
+        if (hall.Hip < 0.05f) openings.Add(new Opening(Face.Right, 1, 0, 0.5f, 1, 1.1f, OpeningKind.Loft));
+        hall = hall with { BaysX = nx, BaysZ = 2, Openings = openings };
+        return new BuildingPlan { Name = name, Kind = BuildingKind.Barn, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 2.7f, Clearance = style.Barn.Overhang };
+    }
+
+    /// <summary>Chapels stand with the tower to the street, so their hall is turned: its length runs along Z.</summary>
+    public static BuildingPlan Chapel(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var hall = RollHall(style.Chapel, recipe, rng, 1);
+        float tower = 3.1f;
+        var openings = new List<Opening>();
+        foreach (var face in (Face[])[Face.Front, Face.Back])
+            for (int i = 0; i < 3; i++) openings.Add(new Opening(face, 0, Bay(i, 3, hall.Width), 1.15f, 0.9f, 1.8f, OpeningKind.ChapelWindow));
+        hall = hall with { BaysX = 3, BaysZ = 2, Openings = openings };
+        return new BuildingPlan
+        {
+            Name = "Chapel", Kind = BuildingKind.Chapel, Hall = hall, TowerWidth = tower, TowerHeight = hall.RidgeHeight + 1.3f,
+            Half = new Vector2(hall.Depth, hall.Width + tower) / 2 + new Vector2(PlinthMargin), DoorX = 0, DoorWidth = 1.3f, Clearance = 0.8f,
+        };
+    }
+
+    public static BuildingPlan Mill(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        bool post = style.Mill == MillKind.Post;
+        var rng = new Rng(seed);
+        // The post mill's hall is the turning body above the trestle; the tower mill only uses its roof material.
+        var hall = RollHall(style.Barn, recipe, rng, 1) with { Width = 3.8f, Depth = 4.4f, WallHeight = 4.4f, Pitch = 1.15f, Hip = 0, Sag = 0, BaysX = 1, BaysZ = 1 };
+        return new BuildingPlan
+        {
+            Name = "Windmill", Kind = post ? BuildingKind.PostMill : BuildingKind.TowerMill, Hall = hall,
+            Half = post ? new Vector2(2.6f, 2.6f) : new Vector2(3.1f, 3.1f), DoorX = 0, DoorWidth = 1.1f, Clearance = 3f,
+        };
+    }
+
+    private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()
+    {
+        Style = style, Width = rng.Range(style.Length) * scale, Depth = rng.Range(style.Depth) * scale, WallHeight = rng.Range(style.WallHeight),
+        Pitch = MathF.Tan(Math.Clamp(rng.Range(style.Pitch) * recipe.RoofPitch, 25, 62) * MathF.PI / 180),
+        Sag = rng.Range(style.Sag) * recipe.RoofSag, Hip = rng.Range(style.Hip) is > 0.12f and var hip ? hip : 0,
+    };
+
+    private static Vector2 Foundation(HallPlan hall) => new Vector2(hall.Width, hall.Depth) / 2 + new Vector2(PlinthMargin);
+    private static float Bay(int i, int count, float length) => ((i + 0.5f) / count - 0.5f) * length;
+}

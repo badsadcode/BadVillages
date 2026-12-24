@@ -1,0 +1,31 @@
+{
+  "id": "medieval",
+  "name": "Medieval European",
+  "house": {
+    "walls": "timber", "gable": "timber", "roof": 0,
+    "length": [7.2, 9.6], "depth": [5.4, 6.2], "wallHeight": [2.4, 2.6], "pitch": [48, 54],
+    "overhang": 0.4, "gableOverhang": 0.35, "roofThickness": 0.18, "sag": [0.05, 0.25], "hip": [0, 0.4],
+    "upperFloor": 0.5, "gableToStreet": 0.25
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 1,
+    "length": [9.5, 12], "depth": [6.2, 7.2], "wallHeight": [3, 3.4], "pitch": [46, 50],
+    "overhang": 0.5, "gableOverhang": 0.4, "roofThickness": 0.34, "sag": [0.1, 0.3], "hip": [0.3, 0.6]
+  },
+  "chapel": {
+    "walls": "stone", "gable": "stone", "roof": 0,
+    "length": [10, 11], "depth": [6, 6.6], "wallHeight": [4, 4.3], "pitch": [52, 56],
+    "overhang": 0.3, "gableOverhang": 0.15, "roofThickness": 0.16
+  },
+  "steeple": "spire",
+  "mill": "tower",
+  "roofs": ["tiles", "thatch"],
+  "yardFence": "wattle",
+  "chapelFence": "stoneWall",
+  "trees": ["broadleaf", "poplar", "broadleaf", "fruit"],
+  "colors": {
+    "wall": "#e0d2b2", "wallGap": "#b7a584", "boards": "#6e5641", "stone": "#a09a8a", "roof0": "#96573f", "roof1": "#a38c5c",
+    "wood": "#4f3a2a", "door": "#6a4326", "frame": "#57402d", "shutter": "#5d7050", "accent": "#8f3a2a",
+    "grass": "#667d42", "grassDry": "#8f9450", "dirt": "#94805f", "soil": "#66503a", "crop": "#cdb35c", "leaf": "#547436"
+  }
+}

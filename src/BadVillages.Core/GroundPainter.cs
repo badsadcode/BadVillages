@@ -1,0 +1,116 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+/// <summary>Paints grass, roads, yards and fields into one picture for the whole terrain.</summary>
+public static class GroundPainter
+{
+    public static Image Paint(VillagePlan plan, int size)
+    {
+        var t = plan.Terrain;
+        var colors = plan.Style.Colors;
+        Vector3 C(string name) => Image.Color(colors[name]);
+        Vector3 grass = C("grass"), dry = C("grassDry"), dirt = C("dirt"), soil = C("soil"), crop = C("crop");
+        ulong seed = plan.Recipe.Seed + 9000;
+
+        // Distances are kept on the terrain's grid; they are smooth enough to read between its points.
+        var street = Distances(t, [plan.Street]);
+        var lane = Distances(t, plan.Lane is { } l ? [l] : []);
+        var paths = Distances(t, plan.Paths, 5);
+        var walls = new float[Terrain.Side * Terrain.Side];
+        var yards = new float[walls.Length];
+        Parallel.For(0, Terrain.Side, z =>
+        {
+            for (int x = 0; x < Terrain.Side; x++)
+            {
+                var p = t.PointAt(x, z);
+                walls[z * Terrain.Side + x] = plan.Buildings.Count == 0 ? 99 : plan.Buildings.Min(b => b.Footprint.Distance(p));
+                yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind == PlotKind.Farm && q.Area.Contains(p)) ? 1 : 0;
+            }
+        });
+
+        var image = new Image(size, size);
+        float width = plan.Recipe.StreetWidth;
+        Parallel.For(0, size, y =>
+        {
+            for (int x = 0; x < size; x++)
+            {
+                var p = new Vector2((x + 0.5f) / size - 0.5f, (y + 0.5f) / size - 0.5f) * t.Size;
+                float broad = Noise.Fbm(p.X / 26, p.Y / 26, seed, 3), fine = Noise.Fbm(p.X * 1.1f, p.Y * 1.1f, seed + 9, 3, 0.6f);
+                var color = Vector3.Lerp(grass, dry, Math.Clamp(0.32f + broad * 0.8f + fine * 0.25f, 0, 1)) * (0.94f + 0.13f * fine);
+                float steep = t.SlopeAt(p);
+                color = Vector3.Lerp(color, dirt * 0.85f, Curve.Smooth(0.6f, 1.0f, steep + fine * 0.15f) * 0.7f);
+
+                foreach (var f in plan.Fields)
+                {
+                    var q = f.Area.ToLocal(p);
+                    var inside = f.Area.Half - Vector2.Abs(q);
+                    float edge = MathF.Min(inside.X, inside.Y);
+                    if (edge > 0) color = Vector3.Lerp(color, FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f));
+                }
+                foreach (var g in plan.Gardens)
+                    if (g.Contains(p)) color = Vector3.Lerp(color, soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));
+
+                // Bare earth: worn around walls and through farmyards, solid on paths and roads.
+                float wobble = Noise.Fbm(p.X * 0.55f, p.Y * 0.55f, seed + 20, 2) * 0.8f;
+                float bare = 0.75f * Curve.Smooth(1.9f, 0.4f, t.Sample(walls, p) + wobble);
+                bare = MathF.Max(bare, 0.36f * t.Sample(yards, p) * Curve.Smooth(-0.5f, 0.7f, broad + fine));
+                bare = MathF.Max(bare, 0.85f * Curve.Smooth(1.15f, 0.35f, t.Sample(paths, p) + wobble * 0.4f));
+                bare = MathF.Max(bare, Track(t.Sample(lane, p), plan.LaneWidth));
+                bare = MathF.Max(bare, Track(t.Sample(street, p), width));
+                color = Vector3.Lerp(color, dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
+                // Grain at the size of the pixels keeps the ground from looking blurred up close.
+                color *= 0.955f + 0.09f * Noise.Hash(x, y, seed) + 0.05f * Noise.Value(p.X * 4.2f, p.Y * 4.2f, seed + 30);
+                image.Set(x, y, color);
+
+                float Track(float distance, float w)
+                {
+                    float body = Curve.Smooth(w / 2 + 0.5f, w / 2 - 0.35f, distance + wobble * 0.7f);
+                    // Grass survives along the edges and between the wheels.
+                    float ruts = 0.80f + 0.20f * Curve.Smooth(0.7f, 0.2f, MathF.Abs(distance - 0.75f));
+                    return body * ruts;
+                }
+            }
+        });
+        return image;
+    }
+
+    private static Vector3 FieldColor(Field f, Vector2 q, Vector3 soil, Vector3 crop, Vector3 grass, float fine)
+    {
+        // Strips run away from the plot, each with its own crop.
+        float strip = (q.X + f.Area.Half.X) / 5.2f; int i = (int)strip;
+        float across = strip - i, furrow = MathF.Sin(q.X * MathF.Tau / 0.85f);
+        int kind = (int)(Noise.Hash(i, 0, f.Seed) * 4);
+        var color = kind switch
+        {
+            0 => soil * (1.08f + 0.16f * furrow),
+            1 => crop * (0.98f + 0.07f * furrow),
+            2 => Vector3.Lerp(crop, grass, 0.55f) * (1.02f + 0.08f * furrow),
+            _ => grass * (0.86f + 0.10f * furrow),
+        };
+        if (across is < 0.05f or > 0.95f) color = grass * 0.92f;
+        return color * (0.96f + 0.12f * fine);
+    }
+
+    private static float[] Distances(Terrain t, IReadOnlyList<Polyline> lines, float reach = 99)
+    {
+        var map = new float[Terrain.Side * Terrain.Side];
+        Array.Fill(map, reach);
+        foreach (var line in lines)
+        {
+            var min = line.Points.Aggregate(Vector2.Min) - new Vector2(reach);
+            var max = line.Points.Aggregate(Vector2.Max) + new Vector2(reach);
+            Parallel.For(0, Terrain.Side, z =>
+            {
+                for (int x = 0; x < Terrain.Side; x++)
+                {
+                    var p = t.PointAt(x, z);
+                    if (p.X < min.X || p.Y < min.Y || p.X > max.X || p.Y > max.Y) continue;
+                    ref float d = ref map[z * Terrain.Side + x];
+                    d = MathF.Min(d, line.Closest(p).Distance);
+                }
+            });
+        }
+        return map;
+    }
+}

@@ -1,0 +1,256 @@
+using System.Collections.Concurrent;
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+/// <summary>A band across the whole atlas. It repeats sideways, so long walls and beams need no extra triangles.</summary>
+/// <param name="Top">First row, in 1024ths of the atlas.</param>
+/// <param name="Rows">Height, in 1024ths.</param>
+/// <param name="Width">Metres covered before it repeats.</param>
+/// <param name="Height">Metres from the bottom to the top of the band.</param>
+public readonly record struct Strip(int Top, int Rows, float Width, float Height)
+{
+    private const float Guard = 4; // rows never sampled at the edges, against bleeding in small mips
+
+    public float U(float metres) => metres / Width;
+    /// <summary><paramref name="up"/> is 0 at the bottom of the band and 1 at the top.</summary>
+    public float V(float up) => (Top + Guard + (1 - up) * (Rows - 2 * Guard)) / 1024f;
+    public Vector2 Uv(float metres, float up) => new(U(metres), V(up));
+}
+
+/// <summary>A picture in the atlas that does not repeat, such as a door.</summary>
+public readonly record struct Tile(int X, int Y, int W, int H)
+{
+    /// <summary>Both from 0 to 1, starting bottom left.</summary>
+    public Vector2 Uv(float x, float up) => new((X + 1 + x * (W - 2)) / 1024f, (Y + 1 + (1 - up) * (H - 2)) / 1024f);
+}
+
+/// <summary>
+/// The one texture every building and prop of a style shares, painted by code. One texture means one material,
+/// which is what lets a game engine batch the whole village.
+/// </summary>
+public static class Atlas
+{
+    public static readonly Strip Wall = new(0, 176, 8, 2.6f);
+    public static readonly Strip Boards = new(176, 144, 6, 2.6f);
+    public static readonly Strip Stone = new(320, 112, 6, 1.6f);
+    public static readonly Strip Roof0 = new(432, 160, 7, 4.4f);
+    public static readonly Strip Roof1 = new(592, 144, 7, 4.4f);
+    public static readonly Strip Wood = new(736, 48, 4, 0.5f);
+    public static readonly Strip Leaf = new(912, 56, 6, 1.6f);
+
+    public static readonly Tile Door = new(0, 784, 64, 128), ChapelDoor = new(64, 784, 64, 128), BarnDoor = new(128, 784, 128, 128),
+        Window = new(256, 784, 64, 64), Shutter = new(256, 848, 64, 64), ChapelWindow = new(320, 784, 64, 128), Wattle = new(384, 784, 128, 128),
+        LogEnds = new(512, 784, 32, 128), Sail = new(544, 784, 64, 128), Loft = new(608, 784, 64, 64), LogEnd = new(608, 848, 64, 64);
+    public static readonly Tile Iron = Swatch(0), Hay = Swatch(1), Soil = Swatch(2), Water = Swatch(3), Lime = Swatch(4), Accent = Swatch(5),
+        Grass = Swatch(6), Dark = Swatch(7), PlainWood = Swatch(8), Gold = Swatch(9);
+
+    private static Tile Swatch(int i) => new(i * 56, 968, 56, 56);
+
+    private static readonly ConcurrentDictionary<(string, int), Lazy<Image>> Cache = new();
+
+    public static Image Get(BuildingStyle style, int size = 1024) => Cache.GetOrAdd((style.Id, size), _ => new Lazy<Image>(() => Paint(style, size))).Value;
+
+    public static Strip Roof(int index) => index == 0 ? Roof0 : Roof1;
+    public static Strip For(WallKind kind) => kind switch { WallKind.Boards => Boards, WallKind.Stone => Stone, _ => Wall };
+
+    // ---------------------------------------------------------------- painting
+
+    private static Image Paint(BuildingStyle style, int size)
+    {
+        var image = new Image(size, size);
+        Vector3 C(string name) => style.Colors.TryGetValue(name, out var hex) ? Image.Color(hex) : throw new FormatException($"Style '{style.Id}' has no colour '{name}'.");
+        Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"),
+            shutter = C("shutter"), accent = C("accent"), dirt = C("dirt");
+        bool logs = style.House.Walls == WallKind.Logs;
+
+        Fill(Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Boards, (u, v) => Planks(u, v, boards, 34) * Ends(v));
+        Fill(Stone, (u, v) => Stones(u, v, stone));
+        Fill(Roof0, RoofPainter(style.Roofs[0], C("roof0")));
+        Fill(Roof1, RoofPainter(style.Roofs[1], C("roof1")));
+        Fill(Wood, (u, v) => Grain(u, v, wood));
+        Fill(Leaf, (u, v) =>
+        {
+            float n = Noise.Fbm(u * 48, v * 14, 21, 2, 0.6f, 48);
+            return new Vector3(0.80f + n * 0.22f);
+        });
+
+        Put(Door, (x, y) => PanelDoor(x, y, door, frame, 4));
+        Put(ChapelDoor, (x, y) => ArchedDoor(x, y));
+        Put(BarnDoor, (x, y) => BigDoor(x, y));
+        Put(Window, (x, y) => Pane(x, y, frame, 2, 2));
+        Put(Shutter, (x, y) => MathF.Abs(x - 0.5f) > 0.42f || MathF.Abs(y - 0.5f) > 0.44f ? shutter * 0.75f
+            : shutter * (0.86f + 0.18f * MathF.Abs(MathF.Sin(y * MathF.PI * 6))) + (Heart(x, y) ? new Vector3(0.35f) : Vector3.Zero));
+        Put(ChapelWindow, (x, y) =>
+        {
+            bool inside = MathF.Abs(x - 0.5f) < 0.34f && y > 0.06f && (y < 0.72f || Vector2.Distance(new Vector2(x, (y - 0.72f) * 2), new Vector2(0.5f, 0)) < 0.34f);
+            if (!inside) return Vector3.Lerp(stone, frame, 0.4f) * 1.05f;
+            bool lead = MathF.Abs((x * 4 + y * 8) % 1 - 0.5f) > 0.44f || MathF.Abs((x * 4 - y * 8 + 16) % 1 - 0.5f) > 0.44f;
+            return lead ? new Vector3(0.12f) : Glass(x, y) * (0.9f + 0.5f * Noise.Hash((int)(x * 4 + y * 8), (int)(x * 4 - y * 8 + 16), 5));
+        });
+        Put(Wattle, (x, y) =>
+        {
+            int row = (int)(y * 15), stake = (int)(x * 6 + 0.5f);
+            float weave = MathF.Sin((x * 6 + (row % 2)) * MathF.PI), across = y * 15 - row;
+            float light = 0.62f + 0.3f * MathF.Sin(across * MathF.PI) + 0.16f * weave;
+            var twig = Vector3.Lerp(wood, new Vector3(0.62f, 0.5f, 0.34f), 0.55f + 0.3f * Noise.Hash(row, stake, 3));
+            return twig * light;
+        });
+        Put(LogEnds, (x, y) =>
+        {
+            float row = y * LogRows; int i = (int)row;
+            float d = Vector2.Distance(new Vector2(x, row - i), new Vector2(0.5f));
+            if (d > 0.5f) return wall * 0.35f;
+            return Vector3.Lerp(wall, new Vector3(0.78f, 0.62f, 0.42f), 0.6f) * (0.82f + 0.12f * MathF.Sin(d * 42) + 0.1f * Noise.Hash(i, 2, 8)) * (d > 0.42f ? 0.7f : 1);
+        });
+        Put(LogEnd, (x, y) =>
+        {
+            float d = Vector2.Distance(new Vector2(x, y), new Vector2(0.5f)) * 2;
+            return Vector3.Lerp(wood, new Vector3(0.80f, 0.64f, 0.44f), d > 0.86f ? 0.1f : 0.75f) * (0.86f + 0.1f * MathF.Sin(d * 26));
+        });
+        Put(Sail, (x, y) =>
+        {
+            bool lattice = MathF.Abs(x * 4 % 1 - 0.5f) > 0.40f || MathF.Abs(y * 11 % 1 - 0.5f) > 0.40f;
+            return lattice ? wood * 1.1f : new Vector3(0.86f, 0.82f, 0.71f) * (0.92f + 0.08f * Noise.Value(x * 6, y * 12, 4));
+        });
+        Put(Loft, (x, y) => MathF.Max(MathF.Abs(x - 0.5f), MathF.Abs(y - 0.5f)) > 0.42f ? wood * 0.9f : Planks(x * 0.18f, y, boards * 0.85f, 34));
+
+        Plain(Iron, new Vector3(0.24f, 0.25f, 0.27f), 0.06f); Plain(Hay, new Vector3(0.80f, 0.67f, 0.34f), 0.14f); Plain(Soil, C("soil"), 0.1f);
+        Plain(Water, new Vector3(0.20f, 0.34f, 0.38f), 0.03f); Plain(Lime, new Vector3(0.88f, 0.86f, 0.80f), 0.04f); Plain(Accent, accent, 0.05f);
+        Plain(Grass, C("grass"), 0.06f); Plain(Dark, new Vector3(0.10f, 0.09f, 0.08f), 0.02f); Plain(PlainWood, wood * 1.15f, 0.05f); Plain(Gold, new Vector3(0.86f, 0.68f, 0.28f), 0.03f);
+        return image;
+
+        void Fill(Strip s, Func<float, float, Vector3> paint) => Rows(s.Top, s.Rows, 0, 1024, (x, y) => paint(x, Math.Clamp(1 - (y * s.Rows - 4) / (s.Rows - 8), 0, 0.9999f)));
+        void Put(Tile t, Func<float, float, Vector3> paint) => Rows(t.Y, t.H, t.X, t.W, (x, y) => paint(x, 1 - y));
+        void Plain(Tile t, Vector3 color, float noise) => Put(t, (x, y) => color * (1 + noise * Noise.Fbm(x * 9, y * 9, 31, 2)));
+        void Rows(int top, int rows, int left, int width, Func<float, float, Vector3> paint)
+        {
+            float scale = size / 1024f;
+            int x0 = (int)(left * scale), x1 = (int)((left + width) * scale), y0 = (int)(top * scale), y1 = (int)((top + rows) * scale);
+            Parallel.For(y0, y1, y => { for (int x = x0; x < x1; x++) image.Set(x, y, paint((x + 0.5f - x0) / (x1 - x0), (y + 0.5f - y0) / (y1 - y0))); });
+        }
+
+        Vector3 ArchedDoor(float x, float y)
+        {
+            bool inside = MathF.Abs(x - 0.5f) < 0.42f && (y < 0.76f || Vector2.Distance(new Vector2(x, (y - 0.76f) * 2), new Vector2(0.5f, 0)) < 0.42f);
+            if (!inside) return Vector3.Lerp(stone, frame, 0.35f) * (0.95f + 0.08f * Noise.Value(x * 6, y * 10, 9));
+            if (MathF.Abs(y - 0.22f) < 0.025f || MathF.Abs(y - 0.66f) < 0.025f) return new Vector3(0.2f);
+            return Planks(x * 0.2f, y, door * 0.85f, 34) * (MathF.Abs(x - 0.5f) < 0.015f ? 0.4f : 1);
+        }
+
+        Vector3 BigDoor(float x, float y)
+        {
+            float half = x < 0.5f ? x * 2 : (1 - x) * 2; // the two leaves mirror each other
+            if (x is < 0.03f or > 0.97f || y > 0.96f) return wood * 0.85f;
+            if (MathF.Abs(x - 0.5f) < 0.008f) return wood * 0.25f;
+            bool brace = half < 0.12f || half > 0.92f || y < 0.07f || MathF.Abs(y - 0.5f) < 0.035f || y > 0.89f
+                || MathF.Abs((half - 0.1f) / 0.82f - (y < 0.5f ? y * 2 : 2 - y * 2)) < 0.07f;
+            var timber = Vector3.Lerp(wood, new Vector3(0.70f, 0.58f, 0.42f), 0.45f); // paler than the walls, so the door reads from afar
+            return brace ? timber * (1.05f + 0.1f * Noise.Value(x * 30, y * 30, 3)) : Planks(x * 0.35f, y, boards * 0.72f, 34);
+        }
+
+        static bool Heart(float x, float y) => Vector2.Distance(new Vector2(x, y), new Vector2(0.44f, 0.70f)) < 0.07f || Vector2.Distance(new Vector2(x, y), new Vector2(0.56f, 0.70f)) < 0.07f
+            || (y < 0.70f && y > 0.58f && MathF.Abs(x - 0.5f) < (y - 0.56f) * 0.95f);
+    }
+
+    private static float Ends(float v) => (0.72f + 0.28f * Curve.Smooth(0, 0.22f, v)) * (1 - 0.18f * Curve.Smooth(0.82f, 1, v));
+
+    public const int LogRows = 9;
+
+    private static Vector3 Logs(float u, float v, Vector3 wood, Vector3 gap)
+    {
+        float wobble = Noise.Value(u * 10, v * 3, 7, 10) * 0.05f;
+        float row = v * LogRows; int i = (int)row;
+        float across = row - i + wobble, bulge = 1 - MathF.Pow(MathF.Abs(across * 2 - 1), 3);
+        if (across is < 0.09f or > 0.95f) return gap * (0.86f + 0.12f * Noise.Value(u * 60, v * 30, 2, 60)) * Ends(v);
+        float grain = Noise.Fbm(u * 24, row * 5, (ulong)i + 40, 3, 0.6f, 24);
+        float knot = Noise.Hash((int)(u * 22), i, 3) > 0.9f ? Curve.Smooth(0.16f, 0.05f, Vector2.Distance(new Vector2(u * 22 % 1, across), new Vector2(0.5f, 0.55f))) : 0;
+        return wood * (0.62f + 0.42f * bulge + 0.08f * across) * (0.94f + 0.12f * Noise.Hash(i, 1, 6) + 0.14f * grain) * (1 - 0.4f * knot) * Ends(v);
+    }
+
+    private static Vector3 Plaster(float u, float v, Vector3 color, Vector3 dirt)
+    {
+        float blotch = Noise.Fbm(u * 10, v * 4, 11, 4, 0.55f, 10);
+        float splash = Curve.Smooth(0.28f, 0, v + Noise.Fbm(u * 26, 0, 12, 2, 0.5f, 26) * 0.1f);
+        return Vector3.Lerp(color * (0.95f + 0.09f * blotch), dirt * 0.8f, splash * 0.45f) * (1 - 0.14f * Curve.Smooth(0.84f, 1, v));
+    }
+
+    private static Vector3 Planks(float u, float v, Vector3 color, int count)
+    {
+        float x = u * count; int i = (int)x;
+        float across = x - i, edge = across is < 0.05f or > 0.96f ? 0.45f : 1;
+        float grain = Noise.Fbm(u * count * 4, v * 3, (ulong)i + 60, 3, 0.6f, count * 4);
+        return color * (0.86f + 0.26f * Noise.Hash(i % count, 0, 13) + 0.13f * grain) * edge;
+    }
+
+    private static Vector3 Grain(float u, float v, Vector3 color)
+    {
+        float grain = Noise.Fbm(u * 14, v * 9, 17, 3, 0.6f, 14);
+        return color * (1 + 0.16f * grain) * (0.8f + 0.2f * MathF.Sin(v * MathF.PI));
+    }
+
+    private static Vector3 Stones(float u, float v, Vector3 color)
+    {
+        // Cellular pattern on a wrapped grid: the distance to the nearest edge gives the mortar.
+        const int across = 20, up = 6;
+        float x = u * across, y = v * up;
+        float first = 9, second = 9; int id = 0;
+        for (int cy = (int)y - 1; cy <= (int)y + 1; cy++)
+            for (int cx = (int)MathF.Floor(x) - 1; cx <= (int)x + 1; cx++)
+            {
+                int wrapped = (cx + across) % across;
+                var p = new Vector2(cx + 0.5f + (cy & 1) * 0.5f - 0.25f + (Noise.Hash(wrapped, cy + 9, 1) - 0.5f) * 0.5f, cy + 0.5f + (Noise.Hash(wrapped, cy + 9, 2) - 0.5f) * 0.4f);
+                float d = Vector2.Distance(p, new Vector2(x, y) );
+                if (d < first) { second = first; first = d; id = wrapped * 31 + cy; } else if (d < second) second = d;
+            }
+        float edge = second - first;
+        float light = 0.8f + 0.34f * Noise.Hash(id, 3, 4) + 0.1f * Noise.Fbm(u * 60, v * 18, 5, 2, 0.5f, 60);
+        var tone = color * light * (0.72f + 0.28f * Curve.Smooth(0.04f, 0.3f, edge));
+        return edge < 0.09f ? color * 0.58f : tone;
+    }
+
+    private static Func<float, float, Vector3> RoofPainter(RoofKind kind, Vector3 color) => kind switch
+    {
+        RoofKind.Thatch => (u, v) =>
+        {
+            float layer = v * 5 + Noise.Value(u * 22, v * 5, 3, 22) * 0.10f, step = layer - MathF.Floor(layer);
+            float straw = Noise.Value(u * 260, v * 7, 5, 260) * 0.6f + Noise.Value(u * 110, v * 4, 6, 110) * 0.4f;
+            float patch = Noise.Fbm(u * 6, v * 3, 8, 3, 0.5f, 6);
+            return color * (0.78f + 0.24f * Curve.Smooth(0, 0.35f, step) + 0.20f * straw + 0.13f * patch) * (v > 0.94f ? 0.85f : 1);
+        },
+        _ => (u, v) =>
+        {
+            bool tiles = kind == RoofKind.Tiles;
+            int rows = tiles ? 13 : 12, columns = tiles ? 30 : 38;
+            float y = v * rows; int row = (int)y;
+            float x = u * columns + (row & 1) * 0.5f; int column = (int)x % columns;
+            float fx = x - (int)x, fy = y - row, random = Noise.Hash(column, row, 14);
+            float shade = 0.62f + 0.38f * Curve.Smooth(1.0f, 0.62f, fy); // the row above casts a shadow
+            float lip = tiles ? 0.10f + 0.16f * MathF.Pow(MathF.Abs(fx * 2 - 1), 3) : 0.05f + random * 0.12f;
+            if (fy < lip) shade *= 0.62f;
+            if (fx is < 0.05f or > 0.95f) shade *= 0.66f;
+            float curve = tiles ? 0.92f + 0.14f * MathF.Sin(fx * MathF.PI) : 1 + 0.1f * Noise.Value(u * 200, v * 8, 15, 200);
+            float moss = 0.12f * Noise.Fbm(u * 7, v * 4, 16, 3, 0.5f, 7);
+            return color * shade * curve * (0.86f + 0.30f * random + moss);
+        },
+    };
+
+    private static Vector3 Glass(float x, float y) => Vector3.Lerp(new Vector3(0.13f, 0.17f, 0.21f), new Vector3(0.38f, 0.47f, 0.52f), Curve.Smooth(0.5f, 1.3f, x * 0.6f + y));
+
+    private static Vector3 Pane(float x, float y, Vector3 frame, int columns, int rows)
+    {
+        if (x is < 0.13f or > 0.87f || y is < 0.13f or > 0.87f) return frame * (y < 0.13f ? 0.85f : 1);
+        float gx = (x - 0.13f) / 0.74f * columns % 1, gy = (y - 0.13f) / 0.74f * rows % 1;
+        return gx is < 0.07f or > 0.93f || gy is < 0.07f or > 0.93f ? frame * 0.9f : Glass(x, y);
+    }
+
+    private static Vector3 PanelDoor(float x, float y, Vector3 color, Vector3 frame, int planks)
+    {
+        if (x is < 0.1f or > 0.9f || y > 0.95f) return frame;
+        float inner = (x - 0.1f) / 0.8f, p = inner * planks % 1;
+        if (Vector2.Distance(new Vector2(x, y * 2), new Vector2(0.78f, 0.96f)) < 0.045f) return new Vector3(0.16f);
+        if (MathF.Abs(y - 0.18f) < 0.02f || MathF.Abs(y - 0.76f) < 0.02f) return color * 0.62f;
+        return color * (p is < 0.05f or > 0.95f ? 0.55f : 0.92f + 0.12f * Noise.Fbm(x * 30, y * 4, 19, 2)) * (0.8f + 0.2f * Curve.Smooth(0, 0.2f, y));
+    }
+}

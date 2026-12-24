@@ -1,0 +1,85 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+public enum ModelKind { Building, Part, Fence, Prop, Nature }
+
+/// <param name="MaxDistance">Where the next level takes over, in metres. After the last level small things disappear.</param>
+public sealed record ModelLod(MeshData Mesh, float MaxDistance);
+
+/// <summary>A mesh that can stand in the village many times. All models share one material.</summary>
+public sealed record Model(string Name, ModelKind Kind, IReadOnlyList<ModelLod> Lods, BuildingPlan? Plan = null)
+{
+    public float Radius { get; } = MathF.Max(Lods[0].Mesh.Bounds.Min.Length(), Lods[0].Mesh.Bounds.Max.Length());
+}
+
+/// <summary>Every model a village can use, built from the style and the recipe.</summary>
+public sealed class Catalog
+{
+    public const int MaxSteps = 9, MaxRamps = 5;
+    public const float RampRise = 0.3f;
+
+    private readonly List<Model> _models = [];
+    private readonly Dictionary<string, int> _byName = [];
+
+    public IReadOnlyList<Model> Models => _models;
+    public IReadOnlyList<int> Houses { get; }
+    public IReadOnlyList<int> Barns { get; }
+    public int Chapel { get; }
+    public int Mill { get; }
+    public IReadOnlyList<int> Trees { get; }
+
+    public int this[string name] => _byName[name];
+
+    public Catalog(VillageRecipe recipe, BuildingStyle style)
+    {
+        ulong seed = Rng.Key(recipe.Seed, 100);
+        var straw = Atlas.Roof(Math.Max(0, Array.IndexOf(style.Roofs, RoofKind.Thatch)));
+        var leaf = Image.Color(style.Colors["leaf"]);
+
+        int houses = (int)recipe.HomeModels;
+        Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Rng.Key(seed, i))))];
+        Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Rng.Key(seed, 20 + i))))];
+        Chapel = Building(BuildingPlan.Chapel(style, recipe, Rng.Key(seed, 40)));
+        Mill = Building(BuildingPlan.Mill(style, recipe, Rng.Key(seed, 41)));
+        Register(new Model("WindmillSails", ModelKind.Part, [new(BuildingMesher.Sails(0), 50), new(BuildingMesher.Sails(1), 130), new(BuildingMesher.Sails(2), float.PositiveInfinity)]));
+
+        for (int i = 1; i <= MaxSteps; i++) { int n = i; Two("Steps" + n, ModelKind.Part, 60, 200, (b, _) => PropMesher.Steps(b, n)); }
+        for (int i = 1; i <= MaxRamps; i++) { int n = i; Two("Ramp" + n, ModelKind.Part, 60, 260, (b, _) => PropMesher.Ramp(b, n * RampRise)); }
+
+        foreach (var kind in new[] { style.YardFence, style.ChapelFence, FenceKind.Rail }.Distinct())
+        {
+            Three("Fence" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePanel(b, kind, lod));
+            Three("Post" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePost(b, kind, lod));
+            Three("Gate" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.Gate(b, kind, lod));
+        }
+
+        Three("Well", ModelKind.Prop, 30, 80, (b, lod) => PropMesher.Well(b, style, lod));
+        Three("Haystack", ModelKind.Prop, 35, 90, (b, lod) => PropMesher.Haystack(b, straw, lod));
+        Three("Shrine", ModelKind.Prop, 30, 80, (b, lod) => PropMesher.Shrine(b, style, lod));
+        Two("Cart", ModelKind.Prop, 30, 160, (b, lod) => PropMesher.Cart(b, straw, lod));
+        Two("Woodpile", ModelKind.Prop, 25, 140, PropMesher.Woodpile);
+        Two("Barrel", ModelKind.Prop, 20, 100, PropMesher.Barrel);
+        Two("Trough", ModelKind.Prop, 25, 110, (b, _) => PropMesher.Trough(b));
+        Two("Bench", ModelKind.Prop, 25, 100, (b, _) => PropMesher.Bench(b));
+        Two("Grave", ModelKind.Prop, 25, 120, (b, lod) => PropMesher.Grave(b, style, lod));
+        Two("Crops", ModelKind.Prop, 25, 130, (b, lod) => PropMesher.Crops(b, leaf, lod));
+        Trees = [.. style.Trees.Distinct().Select(kind => Three("Tree" + kind, ModelKind.Nature, 40, 110, (b, lod) => PropMesher.Tree(b, kind, leaf, lod)))];
+        if (!_byName.ContainsKey("TreeFruit")) Three("TreeFruit", ModelKind.Nature, 40, 110, (b, lod) => PropMesher.Tree(b, TreeKind.Fruit, leaf, lod));
+        Two("Bush", ModelKind.Nature, 30, 180, (b, lod) => PropMesher.Bush(b, leaf, lod));
+
+        int Building(BuildingPlan plan) => Register(new Model(plan.Name, ModelKind.Building,
+            [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
+        int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>
+            Register(new Model(name, kind, [.. new[] { a, b, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(m => make(m, lod)), d))]));
+        int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
+            Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
+    }
+
+    private int Register(Model model)
+    {
+        _byName.Add(model.Name, _models.Count);
+        _models.Add(model);
+        return _models.Count - 1;
+    }
+}

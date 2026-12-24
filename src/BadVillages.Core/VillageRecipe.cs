@@ -75,7 +75,7 @@ public sealed record VillageRecipe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Materials? Materials { get; init; }
 
-    /// <summary>How buildings are modelled. Only the storybook changes their proportions.</summary>
+    /// <summary>How buildings are modelled. Only the storybook and the wonky ones change their proportions.</summary>
     public HouseDetail Detail { get; init; }
 
     public HomeShape HomeShape { get; init; } = HomeShape.Mixed;

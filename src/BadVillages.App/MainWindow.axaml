@@ -62,6 +62,7 @@
             <ComboBoxItem Content="Flat" ToolTip.Tip="A few hundred triangles each" />
             <ComboBoxItem Content="Detailed" ToolTip.Tip="Real beams, logs and stones, and roofs in layers. Several thousand triangles each" />
             <ComboBoxItem Content="Storybook" ToolTip.Tip="Detailed, with curled eaves, saddle roofs, leaning walls and crooked chimneys" />
+            <ComboBoxItem Content="Wonky" ToolTip.Tip="The storybook taken further: whole buildings lean, twist and bulge, windmills too. Every one differently" />
           </ComboBox>
           <TextBlock Classes="group" Text="Landmark" />
           <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">

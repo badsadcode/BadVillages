@@ -72,6 +72,9 @@ public sealed record HallStyle
     public float Prow { get; init; }
     [JsonIgnore]
     public float Lean { get; init; }
+    /// <summary>How far chimneys rise over the ridge, if not as usual.</summary>
+    [JsonIgnore]
+    public float? ChimneyTop { get; init; }
     /// <summary>Chance of standing with the narrow end to the street.</summary>
     public float GableToStreet { get; init; }
 }
@@ -104,8 +107,12 @@ public sealed record BuildingStyle
     /// <summary>What becomes of its proportions in a picture book.</summary>
     public Storybook Storybook { get; init; } = new();
 
+    /// <summary>How crooked its wonky buildings get.</summary>
+    public Wonk Wonky { get; init; } = new();
+
     /// <summary>The style with those proportions. Its chapel stays a little more serious.</summary>
-    public BuildingStyle AsStorybook() => this with { House = Storybook.Bend(House), Barn = Storybook.Bend(Barn), Chapel = Storybook.Bend(Chapel, 0.6f) };
+    /// <param name="how">1 is the storybook itself, more goes further.</param>
+    public BuildingStyle AsStorybook(float how = 1) => this with { House = Storybook.Bend(House, how), Barn = Storybook.Bend(Barn, how), Chapel = Storybook.Bend(Chapel, 0.6f * how) };
 
     /// <summary>Hex colours by surface; see <see cref="Atlas"/> for the names.</summary>
     public required Dictionary<string, string> Colors { get; init; }

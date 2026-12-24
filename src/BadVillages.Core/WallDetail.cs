@@ -334,7 +334,7 @@ internal static class WallDetail
     public static void Chimney(MeshBuilder b, HallPlan h, float x)
     {
         bool book = b.Detail!.Storybook;
-        float low = h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, ridge = h.RidgeHeight + h.Style.RoofThickness, top = ridge + (book ? 1.15f : 0.75f), lean = book ? 0.16f : 0;
+        float low = h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, ridge = h.RidgeHeight + h.Style.RoofThickness, top = ridge + (h.Style.ChimneyTop ?? (book ? 1.15f : 0.75f)), lean = book ? 0.16f : 0;
         (float Y, float Half, float X)[] rings = [(low, 0.42f, 0), (ridge - 0.25f, 0.41f, 0), (ridge + 0.05f, 0.35f, lean * 0.3f), (top, book ? 0.31f : 0.34f, lean)];
         for (int i = 0; i < rings.Length - 1; i++)
             for (int k = 0; k < 4; k++)

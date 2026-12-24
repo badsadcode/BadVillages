@@ -5,7 +5,7 @@ namespace BadVillages.Core.Tests;
 
 public class DetailTests
 {
-    public static IEnumerable<object[]> Looks() => from style in BuildingStyle.All from detail in new[] { HouseDetail.Detailed, HouseDetail.Storybook } select new object[] { style.Id, detail };
+    public static IEnumerable<object[]> Looks() => from style in BuildingStyle.All from detail in new[] { HouseDetail.Detailed, HouseDetail.Storybook, HouseDetail.Wonky } select new object[] { style.Id, detail };
 
     private static VillageRecipe Recipe(string style, HouseDetail detail, ulong seed) => new()
     {
@@ -22,12 +22,15 @@ public class DetailTests
             foreach (var model in Buildings(Recipe(style, detail, seed)))
             {
                 foreach (var lod in model.Lods) VillageTests.CheckMesh(model.Name, lod.Mesh);
-                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.Kind is BuildingKind.PostMill or BuildingKind.TowerMill ? 150 : 900, 16_000);
-                Assert.True(model.Lods[1].Mesh.TriangleCount <= 700, $"{model.Name}: {model.Lods[1].Mesh.TriangleCount} triangles at the second level");
-                Assert.True(model.Lods[2].Mesh.TriangleCount <= 300, $"{model.Name}: {model.Lods[2].Mesh.TriangleCount} triangles at the last level");
+                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.Kind is BuildingKind.PostMill or BuildingKind.TowerMill ? 150 : 900, detail == HouseDetail.Wonky ? 26_000 : 16_000);
+                // What bends needs more pieces.
+                int more = detail == HouseDetail.Wonky ? 3 : 1;
+                Assert.True(model.Lods[1].Mesh.TriangleCount <= 800 * more, $"{model.Name}: {model.Lods[1].Mesh.TriangleCount} triangles at the second level");
+                Assert.True(model.Lods[2].Mesh.TriangleCount <= 300 * more, $"{model.Name}: {model.Lods[2].Mesh.TriangleCount} triangles at the last level");
                 // Levels take turns without the house growing or shrinking much. A steeple's cross and dragons are only there up close.
                 var (a, b) = (model.Lods[0].Mesh.Bounds, model.Lods[1].Mesh.Bounds);
-                Assert.True(MathF.Abs(a.Max.X - b.Max.X) < 0.45f && MathF.Abs(a.Min.X - b.Min.X) < 0.45f && MathF.Abs(a.Max.Z - b.Max.Z) < 0.45f && MathF.Abs(a.Min.Z - b.Min.Z) < 0.45f, $"{model.Name}: {a} is not {b}");
+                float slack = detail == HouseDetail.Wonky ? 0.6f : 0.45f;
+                Assert.True(MathF.Abs(a.Max.X - b.Max.X) < slack && MathF.Abs(a.Min.X - b.Min.X) < slack && MathF.Abs(a.Max.Z - b.Max.Z) < slack && MathF.Abs(a.Min.Z - b.Min.Z) < slack, $"{model.Name}: {a} is not {b}");
             }
     }
 
@@ -52,8 +55,9 @@ public class DetailTests
         for (ulong seed = 1; seed <= 3; seed++)
             foreach (var model in Buildings(Recipe(style, detail, seed)).Where(m => InteriorPlan.Fits(m.Plan!)))
             {
-                var inside = Interior.Build(model.Plan!, look, seed);
-                var plain = Interior.Build(model.Plan! with { Detail = null }, look, seed);
+                // Before anything bends: a bend moves rooms and walls alike. WonkyBuildingsStayWhole looks at the rest.
+                var inside = Interior.Build(model.Plan! with { Warp = null }, look, seed);
+                var plain = Interior.Build(model.Plan! with { Detail = null, Warp = null }, look, seed);
                 foreach (var part in inside.Parts) VillageTests.CheckMesh($"{model.Name} {part.Name}", part.Mesh);
                 // Logs, rafters and stones belong outdoors. The wall between the hall and a wing is the one that has an outside in a room.
                 foreach (var room in plain.Plan.Rooms)
@@ -79,11 +83,68 @@ public class DetailTests
                         Assert.False(InteriorTests.Blocked([.. inside.Parts.Select(p => p.Mesh)], At(0.2f), At(-InteriorPlan.WallThickness - 0.002f)), $"{model.Name}: a {o.Kind} is walled up");
                     }
                 }
-                var (a, b) = (model.Lods[0].Mesh.Bounds, Bounds(inside));
+                var (a, b) = (model.Lods[0].Mesh.Bounds, Bounds(Interior.Build(model.Plan!, look, seed)));
                 Assert.True(Vector3.Distance(a.Min, b.Min) < 0.05f && Vector3.Distance(a.Max, b.Max) < 0.05f, $"{model.Name}: {a} is not {b}");
             }
 
         static (Vector3 Min, Vector3 Max) Bounds(Interior i) => i.Parts.Select(p => p.Mesh.Bounds).Aggregate((a, b) => (Vector3.Min(a.Min, b.Min), Vector3.Max(a.Max, b.Max)));
+    }
+
+    [Theory, MemberData(nameof(Styles))]
+    public void WonkyBuildingsStayWhole(string style)
+    {
+        var look = BuildingStyle.Find(style);
+        var tops = new List<Vector3>();
+        for (ulong seed = 1; seed <= 3; seed++)
+            foreach (var model in Buildings(Recipe(style, HouseDetail.Wonky, seed)))
+            {
+                var warp = model.Plan!.Warp!;
+                // The ground floor and all below it stay where they are, so steps, paths and the land still fit.
+                foreach (var p in new Vector3[] { new(3, 0, 2), new(-4, -1, 3) }) Assert.Equal(p, warp.At(p));
+                float top = model.Plan.Hall.RidgeHeight;
+                tops.Add(warp.At(new(model.Plan.Shift.X, top, model.Plan.Shift.Y)) - new Vector3(model.Plan.Shift.X, top, model.Plan.Shift.Y));
+                // Nothing folds over: higher stays higher, and right stays right.
+                for (float x = -7; x <= 7; x += 1) for (float y = 0.1f; y < top; y += 0.4f)
+                {
+                    Assert.True(warp.At(new(x, y + 0.1f, 1)).Y > warp.At(new(x, y, 1)).Y + 0.03f);
+                    Assert.True(warp.At(new(x + 0.1f, y, 1)).X > warp.At(new(x, y, 1)).X + 0.05f);
+                }
+                if (Interior.Build(model.Plan, look, seed) is not { } inside || !InteriorPlan.Fits(model.Plan)) continue;
+                var straight = Interior.Build(model.Plan with { Warp = null }, look, seed);
+                foreach (var part in inside.Parts) VillageTests.CheckMesh($"{model.Name} {part.Name}", part.Mesh);
+                foreach (var (door, before) in inside.Doors.Zip(straight.Doors))
+                {
+                    VillageTests.CheckMesh($"{model.Name} {door.Name}", door.Mesh);
+                    // Closed, its corners are where the bent frame has them.
+                    foreach (var v in before.Mesh.Vertices)
+                    {
+                        var want = warp.At(Vector3.Transform(v.Position, Matrix4x4.CreateRotationY(before.Yaw)) + before.Hinge);
+                        Assert.Contains(door.Mesh.Vertices, w => Vector3.Distance(Vector3.Transform(w.Position, Matrix4x4.CreateRotationY(door.Yaw)) + door.Hinge, want) < 0.002f);
+                    }
+                }
+                foreach (var f in inside.Plan.Furnishings)
+                {
+                    var (at, _) = inside.Place(f);
+                    Assert.True(Vector3.Distance(at, inside.At(f.At, inside.Plan.FloorOf(f.Storey))) < 0.7f, $"{model.Name}: the {f.Model} is not where it should be");
+                }
+            }
+        Assert.True(tops.Average(t => new Vector2(t.X, t.Z).Length()) > 0.5f, "hardly wonky at all");
+    }
+
+    public static IEnumerable<object[]> Styles() => BuildingStyle.All.Select(s => new object[] { s.Id });
+
+    [Theory, InlineData("slavic"), InlineData("medieval")]
+    public void SailsHangOnWonkyMills(string style)
+    {
+        var plan = Planner.Plan(new VillageRecipe { Style = style, Seed = 5, Detail = HouseDetail.Wonky, Landmark = Landmark.Windmill });
+        var mill = plan.Buildings.First(b => b.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill);
+        var stands = plan.Instances.First(i => i.Model == mill.Model);
+        var sails = plan.Instances.First(i => i.Model == plan.Catalog["WindmillSails"]);
+        var hub = Vector3.Transform(sails.Position - stands.Position, Quaternion.Inverse(stands.Rotation));
+        // The end of the shaft is there.
+        Assert.Contains(plan.Catalog.Models[mill.Model].Lods[0].Mesh.Vertices, v => Vector3.Distance(v.Position, hub) < 0.35f);
+        // And no wall reaches the turning sails.
+        Assert.DoesNotContain(plan.Catalog.Models[mill.Model].Lods[0].Mesh.Vertices, v => v.Position.Y > hub.Y - BuildingMesher.SailLength && v.Position.Z < hub.Z - 0.1f);
     }
 
     [Theory, MemberData(nameof(Looks))]
@@ -99,6 +160,7 @@ public class DetailTests
     public void EveryStyleHasAStorybookOfItsOwn()
     {
         Assert.Equal(BuildingStyle.All.Count, BuildingStyle.All.Select(s => s.Storybook).Distinct().Count());
+        Assert.Equal(BuildingStyle.All.Count, BuildingStyle.All.Select(s => s.Wonky).Distinct().Count());
         foreach (var style in BuildingStyle.All)
         {
             var book = style.AsStorybook();

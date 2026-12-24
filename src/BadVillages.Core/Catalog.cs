@@ -18,6 +18,8 @@ public sealed class Catalog
 {
     public const int MaxSteps = 9, MaxRamps = 5;
     public const float RampRise = 0.3f;
+    /// <summary>How much further than the storybook the proportions of wonky buildings go.</summary>
+    private const float WonkyBook = 1.4f;
 
     private readonly VillageRecipe _recipe;
     private readonly BuildingStyle _style;
@@ -44,8 +46,8 @@ public sealed class Catalog
 
     public Catalog(VillageRecipe recipe, BuildingStyle style)
     {
-        if (recipe.Detail == HouseDetail.Storybook) style = style.AsStorybook();
-        var detail = recipe.Detail == HouseDetail.Flat ? null : new Detailing(recipe.Detail == HouseDetail.Storybook, style.Roofs, recipe.Look == Look.Rich);
+        if (recipe.Detail >= HouseDetail.Storybook) style = style.AsStorybook(recipe.Detail == HouseDetail.Wonky ? WonkyBook : 1);
+        var detail = recipe.Detail == HouseDetail.Flat ? null : new Detailing(recipe.Detail >= HouseDetail.Storybook, style.Roofs, recipe.Look == Look.Rich);
         (_recipe, _style) = (recipe, style);
         ulong seed = Rng.Key(recipe.Seed, 100);
         var straw = Array.IndexOf(style.Roofs, RoofKind.Thatch) is >= 0 and var thatch ? Atlas.Roof(thatch) : Atlas.Straw;
@@ -110,6 +112,7 @@ public sealed class Catalog
         int Building(BuildingPlan plan)
         {
             plan = (recipe.Materials?.Cover(plan, style) ?? plan) with { Detail = detail };
+            if (recipe.Detail == HouseDetail.Wonky) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Rng.Key(seed, 200), (key, letter) => Rng.Key(key, letter))) };
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         }
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>

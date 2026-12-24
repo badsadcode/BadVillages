@@ -11,6 +11,8 @@ public enum HouseDetail
     Detailed,
     /// <summary>Detailed, and with the proportions of a picture book, which every style has its own of: see <see cref="Storybook"/>.</summary>
     Storybook,
+    /// <summary>The storybook after a few beers: its proportions go further, and whole buildings lean, twist and bulge. See <see cref="Warp"/>.</summary>
+    Wonky,
 }
 
 /// <summary>What the detailed meshers need to know about a building. Only the closest level of detail has it.</summary>
@@ -41,5 +43,6 @@ public sealed record Storybook
     {
         Pitch = [.. s.Pitch.Select(p => MathF.Min(p * (1 + (Pitch - 1) * how), 60))], Flare = Flare * how, Prow = Prow * how, Lean = Lean * how,
         Overhang = s.Overhang + Overhang * how, GableOverhang = MathF.Max(s.GableOverhang, 0.25f) + Overhang * how, RoofThickness = MathF.Max(s.RoofThickness * Thickness, 0.22f), Sag = [.. s.Sag.Select(v => v + Sag * how)],
+        ChimneyTop = how > 1 ? 1.8f : null,
     };
 }

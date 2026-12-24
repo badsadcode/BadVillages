@@ -27,14 +27,28 @@ public sealed class Interior
     {
         var plan = InteriorPlanner.Plan(building, seed);
         var mesher = new InteriorMesher(plan, style);
-        return new Interior { Plan = plan, Parts = mesher.Parts(), Doors = mesher.Doors(), ToBuilding = mesher.ToBuilding };
+        var (parts, doors) = (mesher.Parts(), mesher.Doors());
+        if (building.Warp is { } warp)
+        {
+            parts = [.. parts.Select(p => p with { Mesh = warp.Bend(p.Mesh) })];
+            doors = [.. doors.Select(d => warp.Bend(d.Mesh, d.Hinge, d.Yaw) is var (mesh, hinge) ? d with { Mesh = mesh, Hinge = hinge } : d)];
+        }
+        return new Interior { Plan = plan, Parts = parts, Doors = doors, ToBuilding = mesher.ToBuilding };
     }
+
+    /// <summary>Where a point of the plan ends up in the building, bent if the building is.</summary>
+    public Vector3 At(Vector2 p, float y) => Vector3.Transform(new Vector3(p.X, y, p.Y), ToBuilding) is var at && Plan.Building.Warp is { } warp ? warp.At(at) : at;
 
     /// <summary>Where a piece of furniture stands in the building.</summary>
     public (Vector3 Position, Quaternion Rotation) Place(Furnishing f)
     {
         Matrix4x4.Decompose(ToBuilding, out _, out var turn, out _);
-        return (Vector3.Transform(new Vector3(f.At.X, Plan.FloorOf(f.Storey), f.At.Y), ToBuilding), Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitY, f.Yaw), turn));
+        var rotation = Quaternion.Concatenate(Quaternion.CreateFromAxisAngle(Vector3.UnitY, f.Yaw), turn);
+        float floor = Plan.FloorOf(f.Storey);
+        if (Plan.Building.Warp is not { } warp) return (At(f.At, floor), rotation);
+        // Furniture stays upright in a crooked room. Halfway up it is where it belongs, so it misses the wall by the least at both ends.
+        Vector3 middle = At(f.At, floor + Furniture.Get(f.Model).Height / 2), straight = Vector3.Transform(new Vector3(f.At.X, floor, f.At.Y), ToBuilding);
+        return (middle with { Y = warp.At(straight).Y }, Quaternion.Concatenate(rotation, Quaternion.CreateFromAxisAngle(Vector3.UnitY, warp.TurnAt(straight))));
     }
 
     public int Triangles => Parts.Sum(p => p.Mesh.TriangleCount) + Doors.Sum(d => d.Mesh.TriangleCount) + Plan.Furnishings.Sum(f => Furniture.Mesh(f.Model).TriangleCount);

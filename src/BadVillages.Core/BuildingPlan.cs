@@ -99,6 +99,10 @@ public sealed record BuildingPlan
     public float TowerHeight { get; init; }
     /// <summary>Null for buildings that are modelled with few triangles.</summary>
     public Detailing? Detail { get; init; }
+    /// <summary>What bends the finished building, if anything does.</summary>
+    public Warp? Warp { get; init; }
+    /// <summary>Whether it stands wall to wall with others.</summary>
+    public bool Row { get; init; }
     /// <summary>The trade whose sign hangs beside the door.</summary>
     public Trades Sign { get; init; }
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
@@ -192,7 +196,7 @@ public sealed record BuildingPlan
         }
         hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = Chimney(hall, rng.Range(-0.25f, 0.25f) * hall.Width) };
         hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
-        return new BuildingPlan { Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1, Clearance = 0.3f };
+        return new BuildingPlan { Name = name, Row = true, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1, Clearance = 0.3f };
     }
 
     public static BuildingPlan Barn(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
@@ -229,6 +233,8 @@ public sealed record BuildingPlan
         var rng = new Rng(seed);
         // The post mill's hall is the turning body above the trestle; the tower mill only uses its roof material.
         var hall = RollHall(style.Barn, recipe, rng, 1) with { Width = 3.8f, Depth = 4.4f, WallHeight = 4.4f, Pitch = 1.15f, Hip = 0, Sag = 0, BaysX = 1, BaysZ = 1 };
+        // Its gable is right behind the sails.
+        hall = hall with { Style = hall.Style with { Prow = 0, GableOverhang = MathF.Min(hall.Style.GableOverhang, 0.5f) } };
         return new BuildingPlan
         {
             Name = "Windmill", Kind = post ? BuildingKind.PostMill : BuildingKind.TowerMill, Hall = hall,

@@ -31,6 +31,7 @@
     "flowerBoxes": 0.35, "dormers": 0.5, "noShutters": 0.6
   },
   "storybook": { "pitch": 1.14, "flare": 0.12, "prow": 0.12, "lean": 0.14, "overhang": 0.16, "thickness": 1.7, "sag": 0.34 },
+  "wonky": { "lean": 1.3, "twist": 13, "belly": 0.42, "tilt": 1, "wave": 0.3, "swell": 0.14 },
   "colors": {
     "wall": "#d9d4c4", "wallGap": "#a8a08c", "boards": "#74624f", "stone": "#9a9486", "roof0": "#626872", "roof1": "#8f8058",
     "wood": "#57483a", "door": "#7c2f2c", "frame": "#e3ddcc", "shutter": "#2f5568", "accent": "#5a3f63",

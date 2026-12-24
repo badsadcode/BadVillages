@@ -57,7 +57,7 @@ A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combi
 
 **Draw houses** opens a sheet of squared paper, a metre to the square, with the street at the bottom. Drag rectangles onto it. The largest part becomes the hall, up to 7.5 metres deep and at least 6 by 4.5, and the others lean against it as wings. Green lines show what will be built, and anything that cannot be is named underneath. A house drawn deeper than it is wide turns its gable to the street. Draw up to eight, and homes take turns between them.
 
-### Flat, detailed or storybook
+### Flat, detailed, storybook or wonky
 
 ![The same two houses flat, detailed and storybook, and six more styles from the storybook](docs/images/detail.jpg)
 
@@ -66,8 +66,13 @@ A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combi
 - **Flat**: smooth walls and roofs, a few hundred triangles each. This is the default.
 - **Detailed**: the same buildings with beams that stand out, round logs, battens, corner stones, window frames, rafters under the eaves and roofs in real layers of straw, tiles, slates, shingles or sods. Nothing else in the village moves.
 - **Storybook**: detailed, and with the proportions of a picture book: curled eaves, saddle roofs, walls that lean out, crooked chimneys and steeples. Each style has its own set of these.
+- **Wonky**: the storybook taken much further. Whole buildings lean, twist and bulge, ridges slope, and chimneys give up. Every model is crooked in its own way, windmills too, and every style has its own temper.
 
-A detailed house has about 4,000 to 11,000 triangles up close, a round hut about 1,300. Past 45 metres it is as simple as a flat one, and the number of draw calls stays the same. A typical village goes from about 90,000 to about 210,000 triangles if everything is drawn at its finest, which no camera does. The bodies of windmills stay flat.
+A detailed house has about 4,000 to 11,000 triangles up close, a round hut about 1,300. Past 45 metres it is as simple as a flat one, and the number of draw calls stays the same. A typical village goes from about 90,000 to about 210,000 triangles if everything is drawn at its finest, which no camera does. Windmills never get beams or straw, but wonky ones bend.
+
+![Wonky houses, a chapel, a tavern, a windmill, a taproom and a town](docs/images/wonky.jpg)
+
+Wonky buildings can still be walked into. Rooms, doors and window holes bend with the walls, and furniture stands upright where the bend puts it. The ground floor stays flat, so steps, paths and fences fit as before, and houses in a row lean only to the street or away from it. Bending needs more triangles: a house has about 7,000 to 24,000 up close and up to 2,300 past 45 metres, and that village about 320,000 at its finest.
 
 ### City walls
 

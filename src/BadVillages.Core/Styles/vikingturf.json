@@ -16,5 +16,6 @@
   "runeStone": true,
   "facade": {"walls": ["#ffffff", "#e6e0c8", "#d6e0c8", "#e8d4bc"], "roofs": ["#ffffff", "#f2ecc8", "#dfe8d0"], "paints": ["#8a2f22", "#2f4a5c", "#c49a3c"], "finials": 0.45, "dragons": true, "shields": 0.3, "noShutters": 1},
   "storybook": { "pitch": 1.12, "flare": 0.16, "prow": 0.35, "lean": 0.1, "overhang": 0.1, "thickness": 1.2, "sag": -0.25 },
+  "wonky": { "lean": 1.1, "twist": 16, "belly": 0.4, "tilt": 1.1, "wave": 0.4, "swell": 0.12 },
   "colors": {"wall": "#6c6a40", "wallGap": "#4d3a29", "boards": "#75604b", "stone": "#74757a", "roof0": "#64773a", "roof1": "#5c5046", "wood": "#57432f", "door": "#7a3a28", "frame": "#a08a66", "shutter": "#7a3a28", "accent": "#a8322a", "grass": "#60793f", "grassDry": "#8f9057", "dirt": "#7c6e5a", "soil": "#4c3c30", "crop": "#b8a85c", "leaf": "#5a7842"}
 }

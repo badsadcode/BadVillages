@@ -31,7 +31,7 @@ public static class BuildingMesher
                 FacadeMesher.Sign(b, plan, lod);
                 break;
         }
-        return b.Build();
+        return plan.Warp?.Bend(b.Build(), lod) ?? b.Build();
     }
 
     /// <summary>The mill's sails, turning around their Z axis at the origin.</summary>
@@ -81,7 +81,8 @@ public static class BuildingMesher
     }
 
     /// <summary>Middle of the sails relative to the mill's floor. They face away from the door.</summary>
-    public static Vector3 SailHub(BuildingPlan mill) => mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);
+    public static Vector3 SailHub(BuildingPlan mill) => mill.Warp?.At(Hub(mill)) ?? Hub(mill);
+    private static Vector3 Hub(BuildingPlan mill) => mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);
 
     // ---------------------------------------------------------------- halls
 
@@ -208,7 +209,7 @@ public static class BuildingMesher
         if (h.ChimneyX is { } x)
         {
             if (b.Detail is not null) { WallDetail.Chimney(b, h, x); return; }
-            float top = h.RidgeHeight + h.Style.RoofThickness + 0.75f;
+            float top = h.RidgeHeight + h.Style.RoofThickness + (h.Style.ChimneyTop ?? 0.75f);
             b.Box(Atlas.Stone, new(x - 0.36f, h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, -0.36f), new(x + 0.36f, top, 0.36f), Sides.Around);
             if (lod == 0) b.Box(Atlas.Stone, new(x - 0.44f, top, -0.44f), new(x + 0.44f, top + 0.16f, 0.44f), Sides.Around);
             b.Picture(Atlas.Dark, new(x - 0.44f, top + (lod == 0 ? 0.16f : 0), 0.44f), Vector3.UnitX * 0.88f, -Vector3.UnitZ * 0.88f);
@@ -529,7 +530,7 @@ public static class BuildingMesher
                 b.Box(Atlas.PlainWood, new(-0.52f, y - 0.05f, z), new(0.52f, y, z + 0.27f), Sides.Front | Sides.Top | Sides.Back);
             }
         }
-        b.Beam(new(0, SailHub(plan).Y, -h.Depth / 2 + 0.2f), SailHub(plan), Vector3.UnitX, 0.3f, 0.3f, false);
+        b.Beam(new(0, Hub(plan).Y, -h.Depth / 2 + 0.2f), Hub(plan), Vector3.UnitX, 0.3f, 0.3f, false);
     }
 
     /// <summary>How far the post mill's ladder reaches past its foundation, at 0.75 m below the floor.</summary>
@@ -556,6 +557,6 @@ public static class BuildingMesher
             if (lod == 0) b.Box(Atlas.PlainWood, new(-width / 2 - 0.08f, y - 0.01f, r - 0.6f), new(width / 2 + 0.08f, y + tall + 0.08f, r + 0.04f));
             else if (lod == 1) b.Box(Atlas.PlainWood, new(-width / 2, y, r - 0.6f), new(width / 2, y + tall, r + 0.05f), Sides.Left | Sides.Right | Sides.Top);
         }
-        b.Beam(new(0, SailHub(plan).Y, -1), SailHub(plan), Vector3.UnitX, 0.32f, 0.32f, false);
+        b.Beam(new(0, Hub(plan).Y, -1), Hub(plan), Vector3.UnitX, 0.32f, 0.32f, false);
     }
 }

@@ -81,7 +81,7 @@ public static class Cameras
     public static (Vector3 Eye, Vector3 Target) Indoors(Interior interior)
     {
         var plan = interior.Plan;
-        Vector3 At(Vector2 p, float y) => Vector3.Transform(new Vector3(p.X, y, p.Y), interior.ToBuilding);
+        Vector3 At(Vector2 p, float y) => interior.At(p, y);
         if (plan.Building.Kind == BuildingKind.Chapel) return (At(plan.Door - Vector2.UnitX * 0.8f, 1.65f), At(new Vector2(-plan.Hall.Width / 2, 0), 1.2f));
         var room = (plan.Rooms.FirstOrDefault(r => r.Storey == 0 && r.Area.Grow(0.1f).Contains(plan.Door)) ?? plan.Rooms[0]).Area;
         // Not from behind the open door, nor past it.

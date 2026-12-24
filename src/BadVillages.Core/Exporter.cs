@@ -134,7 +134,7 @@ public static class Exporter
             extras["replaces"] = name;
             extras["rooms"] = new JsonArray([.. plan.Rooms.Select(r =>
             {
-                var middle = Vector3.Transform(new Vector3(r.Area.Center.X, plan.FloorOf(r.Storey), r.Area.Center.Y), interior.ToBuilding);
+                var middle = interior.At(r.Area.Center, plan.FloorOf(r.Storey));
                 var half = Vector3.Abs(Vector3.TransformNormal(new Vector3(r.Area.Width / 2, 0, r.Area.Depth / 2), interior.ToBuilding));
                 return (JsonNode)new JsonObject { ["use"] = r.Use.ToString(), ["storey"] = r.Storey, ["middle"] = Numbers(middle.X, middle.Y, middle.Z), ["half"] = Numbers(half.X, half.Z) };
             })]);

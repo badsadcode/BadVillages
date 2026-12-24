@@ -286,9 +286,14 @@ public static class Exporter
                 ["mole"] = quay.Mole is { } mole ? new JsonObject { ["area"] = Box(mole.Area), ["head"] = Numbers(mole.Head.X, mole.Head.Y, Mole.HeadRadius) } : null,
             };
         if (plan.Rampart is { } city) root["cityWall"] = Wall(city);
-        if (plan.Castle is { } castle) root["castle"] = new JsonObject { ["level"] = MathF.Round(castle.Level, 4), ["area"] = Area(castle.Area), ["wall"] = castle.Wall is { } own ? Wall(own) : null };
+        if (plan.Castle is { } castle) root["castle"] = new JsonObject { ["level"] = MathF.Round(castle.Level, 4), ["area"] = Area(castle.Area), ["wall"] = castle.Wall is { } own ? WithButtresses(Wall(own), own) : null };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 
+        static JsonObject WithButtresses(JsonObject json, Rampart wall)
+        {
+            if (wall.Buttresses.Count > 0) json["buttresses"] = new JsonArray([.. wall.Buttresses.Select(t => (JsonNode)Box(t))]);
+            return json;
+        }
         JsonObject Wall(Rampart wall) => new()
             {
                 ["kind"] = wall.Kind.ToString(), ["height"] = MathF.Round(wall.Height, 4), ["thickness"] = Rampart.Thickness(wall.Kind), ["ring"] = Area(wall.Ring),

@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 16;
+    public const int CurrentVersion = 17;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -147,9 +147,10 @@ public sealed record VillageRecipe
     public float WallHeight { get; init; } = 1;
     public float WallTowers { get; init; } = 34;
 
-    /// <summary>These two only matter where there is a castle.</summary>
+    /// <summary>These three only matter where there is a castle.</summary>
     public float CastleHill { get; init; } = 5;
     public float CastleHeight { get; init; } = 1.2f;
+    public float Buttresses { get; init; } = 1.5f;
 
     public float Fences { get; init; } = 0.85f;
     public float FenceVariety { get; init; } = 0.5f;
@@ -240,6 +241,7 @@ public sealed record VillageRecipe
         }
         if (node is JsonObject earlier && earlier["version"] is JsonValue v && v.TryGetValue(out int saved) && saved < 9 && !earlier.ContainsKey("fenceVariety")) earlier["fenceVariety"] = 0;
         if (node is JsonObject plain && plain["version"] is JsonValue w && w.TryGetValue(out int written) && written < 10 && !plain.ContainsKey("homeShape")) plain["homeShape"] = "rectangles";
+        if (node is JsonObject bare && bare["version"] is JsonValue x && x.TryGetValue(out int kept) && kept < 17 && !bare.ContainsKey("buttresses")) bare["buttresses"] = 0;
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };
@@ -310,6 +312,7 @@ public static class VillageParameters
         new("towers", "City wall", "Between towers", "Metres from one tower to the next", 16, 80, 2, r => r.WallTowers, (r, v) => r with { WallTowers = v }),
         new("castlehill", "Castle", "Hill", "How far the castle's ground is raised above the land around it, in metres, if there is a castle", 0, 12, 0.5f, r => r.CastleHill, (r, v) => r with { CastleHill = v }),
         new("castleheight", "Castle", "Wall height", "Relative to what is usual for the kind of wall", 0.8f, 1.6f, 0.05f, r => r.CastleHeight, (r, v) => r with { CastleHeight = v }),
+        new("buttresses", "Castle", "Buttresses", "How many lean against 10 metres of the castle's walls. Walls of logs get slanted props instead", 0, 3, 0.25f, r => r.Buttresses, (r, v) => r with { Buttresses = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("fencevariety", "Details", "Fence variety", "How often a neighbour has another kind of fence, where the style decides", 0, 1, 0.05f, r => r.FenceVariety, (r, v) => r with { FenceVariety = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),

@@ -171,7 +171,7 @@ With **Draw on the land**, the **Quay** tool puts one along any coast, an island
 
 ![A Mediterranean castle, a castle town behind its wall, castles of brick, logs and fieldstone, and a great hall](docs/images/castle.jpg)
 
-The **Castle** shape is a market town at the foot of a castle. The castle stands on a hill of its own: curtain walls with a tower at every corner and a gatehouse with the street running through it, and in the courtyard the keep, the house of the guards, a stable and a well. **Castle walls** builds all of it from fieldstone, dressed stone, brick, logs, or timber and earth; with the last two it is a stronghold from before there were stone ones. Sliders set the height of the hill and of the walls. With a **City wall** as well, the wall takes the castle in and ends at its towers. If both are of stone, the castle uses the town's.
+The **Castle** shape is a market town at the foot of a castle. The castle stands on a hill of its own: curtain walls with a tower at every corner and a gatehouse with the street running through it, and in the courtyard the keep, the house of the guards, a stable and a well. **Castle walls** builds all of it from fieldstone, dressed stone, brick, logs, or timber and earth; with the last two it is a stronghold from before there were stone ones. Sliders set the height of the hill and of the walls, and how many buttresses lean against them. Walls of logs get slanted props instead. With a **City wall** as well, the wall takes the castle in and ends at its towers. If both are of stone, the castle uses the town's.
 
 The keep has three or four storeys: stores, a great hall with a long table and a high seat, chambers, and stairs all the way up to the battlements. Its rooms can be changed like those of any building.
 
@@ -226,7 +226,7 @@ An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates and towers, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates, towers and buttresses, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.

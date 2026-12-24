@@ -44,6 +44,11 @@ public sealed record WallGate(GateKind Kind, Obb Area, float Passage)
 public sealed record Rampart(CityWall Kind, float Height, Polygon Ring, IReadOnlyList<(Vector2 From, Vector2 To)> Runs, IReadOnlyList<WallGate> Gates, IReadOnlyList<Obb> Towers, IReadOnlyList<Vector2> Joints)
 {
     public const float PanelLength = 3;
+    /// <summary>How far a buttress reaches out from the wall, and half its width.</summary>
+    public const float ButtressReach = 1.25f, ButtressHalf = 0.6f;
+
+    /// <summary>The ground under the buttresses; local +Z points out of town.</summary>
+    public IReadOnlyList<Obb> Buttresses { get; init; } = [];
 
     /// <summary>Whether it is built from something that <see cref="Atlas.Masonry"/> shows.</summary>
     public static bool OfStone(CityWall kind) => kind is CityWall.Fieldstone or CityWall.Ashlar or CityWall.Brick;
@@ -74,6 +79,7 @@ public sealed record Rampart(CityWall Kind, float Height, Polygon Ring, IReadOnl
         float half = Thickness(Kind) / 2;
         foreach (var (from, to) in Runs) yield return Box(from, to, half);
         foreach (var tower in Towers) yield return tower;
+        foreach (var buttress in Buttresses) yield return buttress;
         foreach (var gate in Gates)
         {
             if (gate.Kind == GateKind.Water) { yield return gate.Area; continue; }

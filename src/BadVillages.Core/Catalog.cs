@@ -258,6 +258,7 @@ public sealed class Catalog
     /// <summary>Behind a bend in a palisade, and between two of its panels at different heights.</summary>
     public int WalkLanding(bool castle = false) => Rampart(castle, "WallLanding", (b, m, lod) => m.Landing(b, lod));
     public int WalkStep() => Rampart(false, "WallStep", (b, _, lod) => RampartMesher.WalkStep(b, lod));
+    public int Buttress() => Rampart(true, "Buttress", (b, m, lod) => m.Buttress(b, lod));
     public int WallTower(bool castle = false) => Rampart(castle, "WallTower", (b, m, lod) => m.Tower(b, lod));
     public int WallGate(GateKind kind, float passage, bool castle = false) => Rampart(castle, kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
     /// <param name="water">How far the water is below the banks.</param>

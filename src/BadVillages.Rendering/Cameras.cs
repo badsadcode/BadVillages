@@ -48,7 +48,7 @@ public static class Cameras
                 goto case "overview";
             case "bridge" when plan.Bridges.Count > 0: return Bridge(plan.Bridges[0]);
             case "bridge": goto case "stream";
-            case "wall" when plan.Rampart is { } wall && wall.Gates.OrderBy(g => g.Kind).FirstOrDefault() is { } gate:
+            case "wall" when (plan.Rampart ?? plan.Castle?.Wall) is { } wall && wall.Gates.OrderBy(g => g.Kind).FirstOrDefault() is { } gate:
                 return Clear(gate.Area.Center, t.HeightAt(gate.Area.Center) + 3, from z in new[] { 21f, 17, 25 } from x in new[] { 9f, -9, 4, -4, 14, -14 } where t.Inside(gate.Area.ToWorld(x, z), 0) || z < 20 select gate.Area.ToWorld(x, z));
             case "wall": goto case "overview";
             case "harbour" when plan.Sea is { } sea:

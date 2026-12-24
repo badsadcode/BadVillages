@@ -125,6 +125,33 @@ public class CastleTests
     }
 
     [Fact]
+    public void ButtressesStandClearAgainstTheWalls()
+    {
+        foreach (var kind in Kinds)
+            foreach (var city in (CityWall[])[CityWall.None, kind])
+            {
+                string at = $"{kind}, city wall {city}";
+                var recipe = Town(3) with { CastleWall = kind, CityWall = city, Buttresses = 2 };
+                var plan = Village.Generate(recipe).Plan;
+                var wall = plan.Castle!.Wall!;
+                Assert.True(wall.Buttresses.Count > 4, at);
+                Assert.Equal(wall.Buttresses.Count, plan.Instances.Count(i => i.Model == plan.Catalog.Find("CastleButtress")));
+                foreach (var buttress in wall.Buttresses)
+                {
+                    Assert.False(plan.Castle.Area.Contains(buttress.Center), at);
+                    Assert.DoesNotContain(wall.Towers.Concat(wall.Gates.Select(g => g.Area)), o => o.Overlaps(buttress));
+                    Assert.DoesNotContain(wall.Buttresses, o => o != buttress && o.Overlaps(buttress));
+                    Assert.True(plan.ToWater(buttress.Center) > 0, at);
+                    Assert.True(wall.Runs.Min(r => Rampart.Box(r.From, r.To, Rampart.Thickness(kind) / 2).Distance(buttress.ToWorld(0, -buttress.Half.Y))) < 0.05f, at);
+                }
+                Assert.Empty(Village.Generate(recipe with { Buttresses = 0 }).Plan.Castle!.Wall!.Buttresses);
+            }
+        // Castles saved before there were buttresses stay as they were.
+        Assert.Equal(0, VillageRecipe.FromJson("""{ "version": 16, "shape": "castle" }""").Buttresses);
+        Assert.True(VillageRecipe.FromJson("""{ "shape": "castle" }""").Buttresses > 0);
+    }
+
+    [Fact]
     public void ACastleCanBeDrawn()
     {
         SketchShape road = new(SketchKind.Road, [new(-90, 40), new(0, 35), new(90, 40)]), castle = new(SketchKind.Castle, [new(-28, -50), new(28, -50), new(28, -6), new(-28, -6)]);

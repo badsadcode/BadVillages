@@ -311,7 +311,38 @@ public sealed partial class Planner
     {
         DropHangingTowers();
         if (_plan.Rampart is { } city) PlaceWall(city, false);
-        if (_plan.Castle?.Wall is { } own) PlaceWall(own, true);
+        if (_plan.Castle is { Wall: { } own } castle)
+        {
+            _plan.Castle = castle with { Wall = own with { Buttresses = Buttresses(own) } };
+            PlaceWall(_plan.Castle.Wall, true);
+        }
+    }
+
+    /// <summary>Evenly spread along each stretch of the castle's wall that nothing else stands against.</summary>
+    private List<Obb> Buttresses(Rampart wall)
+    {
+        var found = new List<Obb>();
+        if (_recipe.Buttresses <= 0) return found;
+        float half = Rampart.Thickness(wall.Kind) / 2;
+        var others = wall.Towers.Concat(wall.Gates.Select(g => g.Area)).ToList();
+        foreach (var (from, to) in wall.Runs)
+        {
+            var run = Rampart.Box(from, to, half);
+            Obb At(float x) => new(run.ToWorld(x, half + Rampart.ButtressReach / 2), new Vector2(Rampart.ButtressHalf, Rampart.ButtressReach / 2), run.Yaw);
+            bool Free(float x) => At(x) is var area && !others.Any(o => o.Grow(0.4f).Overlaps(area));
+            float low = -run.Half.X + Rampart.ButtressHalf + 0.4f, high = -low;
+            while (low < high && !Free(low)) low += 0.1f;
+            while (low < high && !Free(high)) high -= 0.1f;
+            int count = (int)MathF.Round((high - low) * _recipe.Buttresses / 10);
+            for (int i = 0; i < count; i++)
+            {
+                var area = At(low + (high - low) * (i + 0.5f) / count);
+                // Not in the moat, on a road, over a drop, or where the city wall arrives.
+                float ground = _terrain.HeightAt(area.ToWorld(0, -area.Half.Y));
+                if (area.Corners().All(p => _plan.ToWater(p) > 0.3f && ToRoad(p) > 0.3f && _terrain.HeightAt(p) > ground - 1.6f) && _plan.Rampart?.Solids().Any(s => s.Grow(0.3f).Overlaps(area)) != true) found.Add(area);
+            }
+        }
+        return found;
     }
 
     private void PlaceWall(Rampart wall, bool castle)
@@ -328,12 +359,14 @@ public sealed partial class Planner
             var way = Vector2.Normalize(end - start) * 0.7f;
             Vector2 from = solid.Contains(start) ? start - way : start, to = solid.Contains(end) ? end + way : end;
             float length = Vector2.Distance(from, to), yaw = Rampart.Box(from, to, 1).Yaw;
+            // Brick panels have small buttresses of their own here and there, which would crowd the large ones.
+            bool plain = castle && wall.Kind == CityWall.Brick && wall.Buttresses.Count > 0;
             int count = Math.Max(1, (int)MathF.Round(length / Rampart.PanelLength));
             for (int i = 0; i < count; i++)
             {
                 Vector2 a = Vector2.Lerp(from, to, i / (float)count), b = Vector2.Lerp(from, to, (i + 1f) / count);
                 walk.Add((a, b, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2));
-                Put(_catalog.WallPanel(Noise.Hash(number, 3, _seed) < 0.5f ? 0 : 1, castle), (a + b) / 2, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2, yaw, length / count / Rampart.PanelLength);
+                Put(_catalog.WallPanel(plain || Noise.Hash(number, 3, _seed) < 0.5f ? 0 : 1, castle), (a + b) / 2, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2, yaw, length / count / Rampart.PanelLength);
                 number++;
             }
         }
@@ -346,6 +379,11 @@ public sealed partial class Planner
             var sum = Vector2.Zero;
             foreach (var (from, to) in wall.Runs) if (Vector2.Distance(from, corner) < 0.1f || Vector2.Distance(to, corner) < 0.1f) sum += Rampart.Box(from, to, 1).AxisZ;
             return MathF.Atan2(sum.X, sum.Y);
+        }
+        foreach (var buttress in wall.Buttresses)
+        {
+            var foot = buttress.ToWorld(0, -buttress.Half.Y - Rampart.Thickness(wall.Kind) / 2);
+            Put(_catalog.Buttress(), foot, _terrain.HeightAt(foot), buttress.Yaw);
         }
         foreach (var tower in wall.Towers)
         {

@@ -52,6 +52,47 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         }
     }
 
+    /// <summary>Leans against the outside of a wall, whose middle is at z = 0: masonry in two steps, or a pair of slanted logs.</summary>
+    public void Buttress(MeshBuilder b, int lod)
+    {
+        const float w = Rampart.ButtressHalf, reach = Rampart.ButtressReach;
+        if (!Rampart.OfStone(kind))
+        {
+            float high = height * 0.62f, foot = _half + reach - 0.2f;
+            // Sawn wood, which is lighter than the wall's logs, or nobody would see it there.
+            Vector3 low = new(0, -0.7f, foot + 0.25f), lean = new Vector3(0, high, _half - 0.05f) - low;
+            using (b.Push(Matrix4x4.CreateRotationX(MathF.Atan2(lean.Z, lean.Y)) * Matrix4x4.CreateTranslation(low)))
+                foreach (int s in (int[])[1, -1]) b.Box(Atlas.Boards, new(s * 0.36f - 0.13f, 0, -0.13f), new(s * 0.36f + 0.13f, lean.Length(), 0.13f), lod == 2 ? Sides.Around : Sides.Around | Sides.Top);
+            if (lod < 2) b.Beam(new(-w, high * 0.45f, _half + reach * 0.42f), new(w, high * 0.45f, _half + reach * 0.42f), Y, 0.15f, 0.15f);
+            if (lod == 0) b.Beam(new(-w, high - 0.12f, _half + 0.1f), new(w, high - 0.12f, _half + 0.1f), Y, 0.18f, 0.18f);
+            return;
+        }
+        // How far each step stands out, where its front ends, and where its slope meets the next one.
+        float top = _walk - 0.5f, near = reach * 0.56f, middle = top * 0.42f;
+        if (lod == 2) { Step(-Deep, reach, top * 0.6f, 0, top); return; }
+        Step(-Deep, reach, middle, near, middle + 0.65f);
+        Step(middle + 0.65f, near, top - 0.75f, 0, top);
+
+        void Step(float low, float out_, float front, float next, float high)
+        {
+            Stones(b, new(0, 0, _half + out_), X, Y, [new(-w, low), new(w, low), new(w, front), new(-w, front)], lod);
+            var up = new Vector3(0, high - front, next - out_);
+            // A slab that sheds the rain, and sticks out a little.
+            const float over = 0.09f, thick = 0.13f;
+            float steep = MathF.Atan2(up.Y, -up.Z);
+            using (b.Push(Matrix4x4.CreateRotationX(steep) * Matrix4x4.CreateTranslation(0, front, _half + out_)))
+                b.Box(Atlas.Stone, new(-w - over, -0.05f, -up.Length()), new(w + over, thick, over), lod == 2 ? Sides.Top | Sides.Front : Sides.Around | Sides.Top | Sides.Bottom);
+            foreach (int s in (int[])[1, -1])
+            {
+                Vector2[] side = [new(0, low), new(out_, low), new(out_, front), new(next, high), new(0, high)];
+                if (next == 0) side = side[..4];
+                // Darker, so that it stands out from a wall of the same stones. The one to the right is seen with the wall on its right.
+                if (s > 0) side = [.. side.Select(p => p with { X = -p.X }).Reverse()];
+                using (b.Shade(0.72f)) Stones(b, new(s * w, 0, _half), Z * -s, Y, [.. side], lod);
+            }
+        }
+    }
+
     /// <summary>Hides the seam where two walls meet at an angle.</summary>
     public void Joint(MeshBuilder b, int lod)
     {

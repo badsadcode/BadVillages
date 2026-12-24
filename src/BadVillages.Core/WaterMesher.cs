@@ -7,6 +7,8 @@ public static class WaterMesher
 {
     /// <summary>How far a stream's surface reaches past its edge.</summary>
     public const float Under = 0.8f;
+    /// <summary>Streams have their texture coordinates this far along U, where no pond reaches, so that a shader can tell them apart.</summary>
+    public const float StreamU = 100;
 
     public static MeshData Build(VillagePlan plan)
     {
@@ -70,8 +72,9 @@ public static class WaterMesher
             {
                 float Mix(float x, float y) => x + (y - x) * t;
                 var p = Vector2.Lerp(rows[a.Row][a.Lane], rows[b.Row][b.Lane], t);
-                return new Vertex(new Vector3(p.X, Mix(Level(a.Row), Level(b.Row)), p.Y), Vector3.UnitY,
-                    new Vector2(Mix(lanes[a.Lane], lanes[b.Lane]), Mix(Along(a.Row), Along(b.Row))) / 4, 0xFFFFFFFF);
+                // A moat stands still like a pond.
+                var uv = line.IsLoop ? p / 4 : new Vector2(StreamU + Mix(lanes[a.Lane], lanes[b.Lane]) / 4, Mix(Along(a.Row), Along(b.Row)) / 4);
+                return new Vertex(new Vector3(p.X, Mix(Level(a.Row), Level(b.Row)), p.Y), Vector3.UnitY, uv, 0xFFFFFFFF);
             }
 
             // How far one gets from an open corner towards a covered one.

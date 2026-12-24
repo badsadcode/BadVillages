@@ -35,7 +35,9 @@ internal static class Shaders
             return pow(color * 1.2, vec3(1.0 / 2.2));
         }
         void water() {
-            vec2 p = vWorld.xz;
+            // In metres; in streams across and along, and the ripples run with the water.
+            vec2 p = vUv * 4.0;
+            if (vUv.x > 50.0) p = vec2(p.x - 400.0, p.y * 0.6 - uTime * 0.9);
             vec2 slope = vec2(cos(p.x * 2.1 + p.y * 0.8 + uTime * 0.9) + 0.6 * cos(p.x * 4.7 - p.y * 2.9 - uTime * 1.3), cos(p.y * 2.4 - p.x * 1.1 + uTime * 0.7) + 0.6 * cos(p.y * 5.1 + p.x * 3.3 + uTime * 1.6));
             vec3 toEye = normalize(uEye - vWorld);
             // Ripples melt together far away instead of glittering.

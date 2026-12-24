@@ -26,7 +26,7 @@ public sealed class GlbBuilder
         return _materials.Count - 1;
     }
 
-    /// <summary>Still water: dark, smooth and a little see-through.</summary>
+    /// <summary>Water: dark, smooth and a little see-through.</summary>
     public int Water(string name)
     {
         _materials.Add(new JsonObject

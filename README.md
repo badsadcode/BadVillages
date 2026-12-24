@@ -100,7 +100,7 @@ Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0.
 
 - Trees are simple stand-ins, meant to be replaced.
 - The whole ground shares one 2048 px picture, so it is blurry at your feet.
-- Water only moves in the app. In a game, scroll the water texture along V for streams, and turn `WaterWheel` and `WindmillSails` around their Z axis.
+- Water only moves in the app. The exported water is a plain material. To make streams flow in a game, give it a moving texture or shader: V runs downstream, one unit every 4 m, and streams have U above 50 while ponds stay below. Turn `WaterWheel` and `WindmillSails` around their Z axis.
 - A stream keeps one width all the way, and has no rapids or waterfalls.
 - On steep or crowded land not every home fits; the app says how many did.
 - Buildings are closed shells, with no interiors yet. No collision shapes are exported.

@@ -29,6 +29,8 @@ public sealed class Catalog
     public int Chapel { get; }
     public int Mill { get; }
     public int Watermill { get; }
+    /// <summary>Only what the recipe asks for.</summary>
+    public IReadOnlyDictionary<Trades, int> Trades { get; }
     public IReadOnlyList<int> Trees { get; }
 
     public int this[string name] => _byName[name];
@@ -71,6 +73,19 @@ public sealed class Catalog
         Two("Bush", ModelKind.Nature, 30, 180, (b, lod) => PropMesher.Bush(b, leaf, lod));
 
         Watermill = Building(BuildingPlan.Watermill(style, recipe, Rng.Key(seed, 42)));
+
+        var trades = new Dictionary<Trades, int>();
+        if (recipe.Trades.HasFlag(Core.Trades.Smithy))
+        {
+            trades[Core.Trades.Smithy] = Building(BuildingPlan.Smithy(style, recipe, Rng.Key(seed, 43)));
+            Two("Anvil", ModelKind.Prop, 25, 110, (b, _) => Furniture.Anvil(b));
+        }
+        if (recipe.Trades.HasFlag(Core.Trades.Tavern))
+        {
+            trades[Core.Trades.Tavern] = Building(BuildingPlan.Tavern(style, recipe, Rng.Key(seed, 44)));
+            Two("TavernTable", ModelKind.Prop, 25, 110, (b, lod) => Furniture.TableSet(b, lod == 0));
+        }
+        Trades = trades;
 
         int Building(BuildingPlan plan) => Register(new Model(plan.Name, ModelKind.Building,
             [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));

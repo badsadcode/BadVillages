@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -29,7 +29,7 @@ public sealed record PlacedBuilding(int Plot, int Model, BuildingPlan Plan, Obb 
     {
         get
         {
-            float half = MathF.Max(Plan.DoorWidth / 2 + 0.2f, 0.75f);
+            float half = MathF.Max(Plan.DoorWidth / 2 + 0.2f, Plan.Kind == BuildingKind.Smithy ? 1.55f : 0.75f);
             return new Obb(Footprint.ToWorld(Plan.DoorX, Footprint.Half.Y + ApproachLength / 2), new Vector2(half, ApproachLength / 2), Footprint.Yaw);
         }
     }
@@ -80,6 +80,8 @@ public sealed class VillagePlan
     /// <summary>Anything the recipe asked for that did not fit.</summary>
     public List<string> Notes { get; } = [];
 
+    /// <summary>Homes, and the trades with their people. This is what the recipe asks for.</summary>
+    public int Households => Homes + Plots.Count(p => p.Kind is PlotKind.Smithy or PlotKind.Tavern);
     public int Homes => Plots.Count(p => p.Kind is PlotKind.Home or PlotKind.Farm);
     /// <summary>The closest street, how far away its middle is, and how far along it.</summary>
     public (Polyline Street, float Distance, float Along) Nearest(Vector2 p)

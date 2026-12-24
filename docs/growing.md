@@ -12,6 +12,12 @@ The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds,
 - A new room is a `RoomUse` and a furniture list. `Put` keeps a piece only if every door, stair, room and other piece can still be reached.
 - The next step towards designing interiors by hand would be to save an `InteriorPlan` in the recipe, the way a `Sketch` is, and to edit that.
 
+## Trades and facades (built)
+
+A trade is a `BuildingKind` with a method in `BuildingPlan`, a flag in `Trades`, a `PlotKind`, a sign in `FacadeMesher.Sign` and a case in `InteriorPlanner`. Its model is only made when the recipe asks for it, and after all others, so recipes without it export the same bytes. A bakery, a potter or a market hall would go the same way.
+
+What a facade can have is listed per style in the `facade` block of its JSON: tints, paints, timber patterns and chances. `Facade.Dress` rolls them from a random stream of its own, in a fixed order, so a new feature has to be rolled *last*.
+
 ## Decay
 
 One value per building, 0 to 1, stored in the plan:

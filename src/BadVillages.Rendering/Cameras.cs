@@ -82,7 +82,10 @@ public static class Cameras
         var walk = new RoomWalk(plan, 0, plan.Door);
         var leaf = Rect.Around(plan.Door - new Vector2(0, 0.4f), new Vector2(0.75f, 0.9f));
         bool Clear(Vector2 p) => walk.Near(p, 0.05f) && Enumerable.Range(0, 9).All(i => !leaf.Contains(Vector2.Lerp(p, target, i / 8f)));
-        float Rate(Vector2 p) => Vector2.Distance(p, target) - (plan.Hearth is { } f && (p.X - target.X) * f.Mouth < 0.8f ? 5 : 0);
+        // Nor through the stair or tall furniture.
+        var tall = plan.Furnishings.Where(f => f.Storey == 0 && Furniture.Get(f.Model).Height > 1.1f).Select(f => f.Area).Concat(plan.Stair is { } s ? [s.Area] : []).ToList();
+        bool Hidden(Vector2 p) => Enumerable.Range(0, 24).Any(i => tall.Any(a => a.Grow(0.25f).Contains(Vector2.Lerp(p, target, i / 24f))));
+        float Rate(Vector2 p) => Vector2.Distance(p, target) - (Hidden(p) ? 4 : 0) - (plan.Hearth is { } f && (p.X - target.X) * f.Mouth < 0.8f ? 5 : 0);
         var eye = (from x in Enumerable.Range(1, 19) from z in Enumerable.Range(1, 19) select new Vector2(room.MinX + room.Width * x / 20, room.MinZ + room.Depth * z / 20)).Where(Clear).DefaultIfEmpty(plan.Door).MaxBy(Rate);
         return (At(eye, 1.65f), At(target, 0.95f));
     }

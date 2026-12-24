@@ -58,6 +58,7 @@ public sealed partial class Planner
         _plan.Paths.Add(out_);
         _occupied.Take(out_, 0.7f);
 
+        if (plot.Kind is PlotKind.Smithy or PlotKind.Tavern) { FurnishTrade(plot, buildings[0], rng); return; }
         bool fenced = plot.Kind == PlotKind.Chapel ? _recipe.Fences > 0 : rng.Chance(_recipe.Fences);
         if (fenced) Fence(plot);
 
@@ -164,6 +165,28 @@ public sealed partial class Planner
         Near(plot, well, 4.5f, "Trough", new Vector2(1, 0.45f), rng);
         Near(plot, well, 6, "Bench", new Vector2(0.9f, 0.4f), rng);
         if (_recipe.Trees > 0) Near(plot, well, 7, _catalog.Models[_catalog.Trees[0]].Name, new Vector2(1.6f), rng, 1.1f, new Vector2(0.35f));
+    }
+
+    /// <summary>Open to the street, with whatever customers need in front.</summary>
+    private void FurnishTrade(Plot plot, PlacedBuilding building, Rng rng)
+    {
+        float props = _recipe.Props;
+        var foot = building.Foot;
+        if (plot.Kind == PlotKind.Smithy)
+        {
+            if (rng.Chance(props * 1.3f)) Near(plot, foot, 3.5f, "Anvil", new Vector2(0.45f, 0.35f), rng);
+            if (rng.Chance(props * 1.3f)) Near(plot, foot, 5, "Trough", new Vector2(1, 0.4f), rng);
+            if (rng.Chance(props)) Near(plot, foot, 7, "Cart", new Vector2(0.9f, 1.9f), rng);
+            foreach (var (name, half) in ((string, Vector2)[])[("Woodpile", new(1.1f, 0.45f)), ("Barrel", new(0.38f, 0.38f)), ("Woodpile", new(1.1f, 0.45f))])
+                if (rng.Chance(props * 1.2f)) Against(building, name, half, rng, name == "Barrel");
+            return;
+        }
+        for (int i = 0; i < 3; i++) if (rng.Chance(props * 1.2f)) Near(plot, foot, 8, "TavernTable", new Vector2(0.85f, 0.9f), rng);
+        foreach (var (name, half) in ((string, Vector2)[])[("Barrel", new(0.38f, 0.38f)), ("Bench", new(0.85f, 0.25f)), ("Barrel", new(0.38f, 0.38f))])
+            if (rng.Chance(props * 1.2f)) Against(building, name, half, rng, true);
+        if (rng.Chance(props)) Near(plot, foot, 9, "Cart", new Vector2(0.9f, 1.9f), rng);
+        if (rng.Chance(props)) Near(plot, foot, 9, "Trough", new Vector2(1, 0.4f), rng);
+        if (rng.Chance(props)) Against(building, "Woodpile", new Vector2(1.1f, 0.45f), rng, false);
     }
 
     private void FurnishChurchyard(Plot plot, PlacedBuilding chapel, Rng rng)
@@ -295,7 +318,7 @@ public sealed partial class Planner
             _plan.Instances.Add(new Instance(b.Model, at, turn, Vector3.One));
             if (b.Approach is { } approach)
             {
-                var start = b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + (b.Plan.Kind == BuildingKind.House && b.Plan.Hall.Porch ? PorchReach : 0));
+                var start = b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + (b.Plan.Hall.Porch ? PorchReach : 0));
                 _plan.Instances.Add(new Instance(approach, new Vector3(start.X, b.Floor, start.Y), turn, Vector3.One));
             }
             if (b.Plan.Kind == BuildingKind.WaterMill) HangWheel(b);

@@ -54,6 +54,8 @@ public sealed record BuildingStyle
     public required TreeKind[] Trees { get; init; }
     /// <summary>Wayside shrine at the village entrance.</summary>
     public bool Shrine { get; init; }
+    /// <summary>How much its houses can differ from each other.</summary>
+    public FacadeStyle? Facade { get; init; }
     /// <summary>Hex colours by surface; see <see cref="Atlas"/> for the names.</summary>
     public required Dictionary<string, string> Colors { get; init; }
 

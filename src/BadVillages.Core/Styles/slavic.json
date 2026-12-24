@@ -25,6 +25,11 @@
   "chapelFence": "picket",
   "trees": ["birch", "broadleaf", "conifer", "poplar", "fruit"],
   "shrine": true,
+  "facade": {
+    "walls": ["#ffffff", "#d8cbbb", "#fff0d8", "#c9d2da", "#e8c7a4"], "roofs": ["#ffffff", "#dcd8c8", "#e6eadb", "#fff2dc"],
+    "paints": ["#a8402f", "#3f7a4c", "#d9a13b", "#f0ead8", "#2f6f8f"],
+    "crowns": 0.6, "finials": 0.6, "flowerBoxes": 0.45, "dormers": 0.3, "noShutters": 0.15
+  },
   "colors": {
     "wall": "#8a6440", "wallGap": "#d9cfb8", "boards": "#7d6248", "stone": "#8d8a80", "roof0": "#998660", "roof1": "#6f5a48",
     "wood": "#6b4e34", "door": "#3f6f78", "frame": "#eae4d2", "shutter": "#3d7a9c", "accent": "#b8452f",

@@ -23,6 +23,7 @@ public static class BuildingMesher
             default:
                 Plinth(b, plan.Half, lod);
                 Hall(b, plan.Hall, lod);
+                FacadeMesher.Sign(b, plan, lod);
                 break;
         }
         return b.Build();
@@ -97,9 +98,10 @@ public static class BuildingMesher
             foreach (var face in Enum.GetValues<Face>())
             {
                 var wall = WallOf(face, width, depth, storey * h.WallHeight);
-                b.Panel(Atlas.For(s.Walls), wall.At(-wall.Width / 2, 0), wall.Right, Vector3.UnitY, wall.Width, h.WallHeight, (int)face * 1.7f + storey);
+                var walls = h.WallsOf(storey);
+                using (b.Shade(OuterTint(h, storey))) b.Panel(Atlas.For(walls), wall.At(-wall.Width / 2, 0), wall.Right, Vector3.UnitY, wall.Width, h.WallHeight, (int)face * 1.7f + storey);
                 int bays = face is Face.Front or Face.Back ? h.BaysX : h.BaysZ;
-                if (s.Walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, bays, lod);
+                if (walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, bays, lod);
                 if (s.Walls == WallKind.Logs && lod == 0) LogCorners(b, wall, h.WallHeight);
             }
             if (storey > 0 && lod < 2)
@@ -111,12 +113,16 @@ public static class BuildingMesher
         {
             int storey = Math.Min(o.Storey, h.Storeys - 1);
             var wall = WallOf(o.Face, h.Width + storey * h.Jetty * 2, h.Depth + storey * h.Jetty * 2, o.Storey * h.WallHeight);
-            Opening(b, o, wall, lod);
+            Opening(b, o, wall, lod, h.Facade);
         }
-        roof.Build(b, Atlas.Roof(s.Roof), lod, true);
+        using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
+        FacadeMesher.Roof(b, h, roof, lod);
         if (lod < 2) Chimney(b, h, lod);
         if (h.Porch) Porch(b, h, lod);
     }
+
+    /// <summary>Paint is for plaster and logs, not for stone.</summary>
+    internal static Vector3 OuterTint(HallPlan h, int storey) => h.WallsOf(storey) == WallKind.Stone ? Vector3.One : h.Facade.Walls;
 
     internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip);
 
@@ -139,6 +145,7 @@ public static class BuildingMesher
         var strip = Atlas.For(h.Style.Gable);
         // Where a hip cuts the tip off, the top is an edge instead of a point.
         float flat = MathF.Max(0, half - peak / h.Pitch);
+        using (b.Shade(h.Style.Gable is WallKind.Timber or WallKind.Plaster ? h.Facade.Walls : Vector3.One))
         if (flat < 0.02f)
             b.Triangle(wall.At(-half, 0), wall.At(half, 0), wall.At(0, peak), strip.Uv(0, 0), strip.Uv(wall.Width, 0), strip.Uv(half, MathF.Min(1, peak / strip.Height)));
         else
@@ -182,9 +189,38 @@ public static class BuildingMesher
         for (int i = 0; i < bays; i++)
         {
             float x0 = ((float)i / bays - 0.5f) * wall.Width, x1 = ((float)(i + 1) / bays - 0.5f) * wall.Width;
-            if (here.Any(o => o.Along > x0 && o.Along < x1)) continue;
-            bool lean = i < bays / 2f;
-            FlatBeam(b, wall, new(lean ? x0 : x1, top - 0.2f), new(lean ? x1 : x0, 0.2f), 0.16f, lod);
+            var inBay = here.FirstOrDefault(o => o.Along > x0 && o.Along < x1);
+            float middle = (x0 + x1) / 2;
+            if (inBay is not null)
+            {
+                // Some patterns go on below the windows.
+                if (lod > 0 || inBay.Sill < 0.8f || h.Facade.Framing is not (Framing.Crosses or Framing.Studs)) continue;
+                float sill = inBay.Sill - 0.1f;
+                // A flower box hides this one.
+                if (!(h.Facade.FlowerBoxes && inBay is { Face: Face.Front, Kind: OpeningKind.ShutteredWindow })) FlatBeam(b, wall, new(x0, sill), new(x1, sill), 0.12f, 1);
+                if (h.Facade.Framing == Framing.Studs) FlatBeam(b, wall, new(middle, 0.2f), new(middle, sill), 0.12f, 1);
+                else { FlatBeam(b, wall, new(x0, sill), new(x1, 0.2f), 0.12f, 1); FlatBeam(b, wall, new(x1, sill), new(x0, 0.2f), 0.12f, 1); }
+                continue;
+            }
+            // The richer patterns do without the narrow sides of their timbers.
+            switch (h.Facade.Framing)
+            {
+                case Framing.Crosses:
+                    FlatBeam(b, wall, new(x0, top - 0.2f), new(x1, 0.2f), 0.15f, 1); FlatBeam(b, wall, new(x1, top - 0.2f), new(x0, 0.2f), 0.15f, 1);
+                    break;
+                case Framing.Studs:
+                    foreach (float x in (float[])[x0 + (x1 - x0) / 3, x1 - (x1 - x0) / 3]) FlatBeam(b, wall, new(x, 0.2f), new(x, top - 0.2f), 0.14f, 1);
+                    FlatBeam(b, wall, new(x0, top * 0.5f), new(x1, top * 0.5f), 0.14f, 1);
+                    break;
+                case Framing.Chevrons:
+                    FlatBeam(b, wall, new(x0, 0.2f), new(middle, top * 0.62f), 0.15f, 1); FlatBeam(b, wall, new(x1, 0.2f), new(middle, top * 0.62f), 0.15f, 1);
+                    FlatBeam(b, wall, new(middle, top * 0.62f), new(middle, top - 0.2f), 0.15f, 1);
+                    break;
+                default:
+                    bool lean = i < bays / 2f;
+                    FlatBeam(b, wall, new(lean ? x0 : x1, top - 0.2f), new(lean ? x1 : x0, 0.2f), 0.16f, lod);
+                    break;
+            }
         }
     }
 
@@ -218,7 +254,7 @@ public static class BuildingMesher
         }
     }
 
-    internal static void Opening(MeshBuilder b, Opening o, Wall wall, int lod)
+    internal static void Opening(MeshBuilder b, Opening o, Wall wall, int lod, Facade? facade = null)
     {
         var tile = o.Kind switch
         {
@@ -232,11 +268,7 @@ public static class BuildingMesher
         b.Picture(Atlas.PlainWood, wall.At(left + o.Width, o.Sill, depth), back, up);
         b.Picture(Atlas.PlainWood, wall.At(left, o.Sill), -back, up);
         b.Picture(Atlas.PlainWood, wall.At(left, o.Sill + o.Height, depth), across, back);
-        if (o.Kind != OpeningKind.ShutteredWindow) return;
-        b.Picture(Atlas.Shutter, wall.At(left - 0.42f, o.Sill, 0.06f), wall.Right * 0.4f, up);
-        b.Picture(Atlas.Shutter, wall.At(left + o.Width + 0.02f, o.Sill, 0.06f), wall.Right * 0.4f, up);
-        b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill - 0.07f, 0.17f), wall.Right * (o.Width + 0.1f), Vector3.UnitY * 0.07f);
-        b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill, 0.17f), wall.Right * (o.Width + 0.1f), -wall.Out * 0.17f);
+        if (o.Kind is OpeningKind.Window or OpeningKind.ShutteredWindow) FacadeMesher.Trim(b, o, wall, facade ?? Facade.Plain);
     }
 
     internal static void PorchFloor(MeshBuilder b, HallPlan h) =>

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
 
 /// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
@@ -31,6 +31,10 @@ public sealed record HallPlan
     public int BaysX { get; init; } = 1;
     public int BaysZ { get; init; } = 1;
     public IReadOnlyList<Opening> Openings { get; init; } = [];
+    public Facade Facade { get; init; } = Facade.Plain;
+
+    /// <summary>What a storey's outer walls are made of.</summary>
+    public WallKind WallsOf(int storey) => storey == 0 && Facade.StoneGround ? WallKind.Stone : Style.Walls;
 
     public float TopHeight => WallHeight * Storeys;
     public float RoofWidth => Width + Jetty * 2 * (Storeys - 1);
@@ -61,6 +65,10 @@ public sealed record BuildingPlan
     /// <summary>Side of the square tower; chapels only.</summary>
     public float TowerWidth { get; init; }
     public float TowerHeight { get; init; }
+    /// <summary>The trade whose sign hangs beside the door.</summary>
+    public Trades Sign { get; init; }
+    /// <summary>Doors for carts have a ramp instead of steps.</summary>
+    public bool HasRamp => Kind is BuildingKind.Barn or BuildingKind.Smithy;
 
     public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
     {
@@ -89,6 +97,7 @@ public sealed record BuildingPlan
         foreach (var face in (Face[])[Face.Right, Face.Left])
             if (hall.Hip < 0.05f && rng.Chance(0.7f)) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
         hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = rng.Range(-0.25f, 0.25f) * hall.Width };
+        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed);
         return new BuildingPlan
         {
             Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
@@ -156,6 +165,65 @@ public sealed record BuildingPlan
             ],
         };
         return new BuildingPlan { Name = "Watermill", Kind = BuildingKind.WaterMill, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1.3f, Clearance = look.Overhang };
+    }
+
+    /// <summary>A workshop with a wide door, open up to the roof, and a forge under its chimney. No thatch over the sparks.</summary>
+    public static BuildingPlan Smithy(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var walls = style.Chapel.Walls == WallKind.Stone ? WallKind.Stone : style.House.Walls;
+        var look = style.Barn with
+        {
+            Walls = walls, Gable = WallKind.Boards, Roof = Math.Max(0, Array.FindIndex(style.Roofs, r => r != RoofKind.Thatch)), RoofThickness = 0.16f,
+            Length = [7.8f, 8.6f], Depth = [5.8f, 6.3f], WallHeight = [3, 3.15f], Hip = [0, 0],
+        };
+        var hall = RollHall(look, recipe, rng, 1);
+        int side = rng.Chance(0.5f) ? 1 : -1;
+        const float sill = 1.1f, width = 0.85f, height = 0.95f;
+        hall = hall with
+        {
+            BaysX = 3, BaysZ = 2, ChimneyX = side * (hall.Width / 2 - 1.55f),
+            Openings =
+            [
+                new(Face.Front, 0, 0, 0, 2.2f, 2.45f, OpeningKind.BarnDoor), new(Face.Front, 0, Bay(side > 0 ? 0 : 2, 3, hall.Width), sill, width, height, OpeningKind.ShutteredWindow),
+                new(Face.Back, 0, 0, sill, width, height, OpeningKind.ShutteredWindow), new(side > 0 ? Face.Left : Face.Right, 0, Bay(0, 2, hall.Depth), sill, width, height, OpeningKind.ShutteredWindow),
+                new(Face.Right, 1, 0, 0.5f, 0.9f, 1, OpeningKind.Loft), new(Face.Left, 1, 0, 0.5f, 0.9f, 1, OpeningKind.Loft),
+            ],
+        };
+        return new BuildingPlan { Name = "Smithy", Kind = BuildingKind.Smithy, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 2.2f, Clearance = look.Overhang, Sign = Trades.Smithy };
+    }
+
+    /// <summary>A long house with a taproom. It has guest rooms upstairs where the style builds that high, else at one end.</summary>
+    public static BuildingPlan Tavern(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        bool tall = style.House.UpperFloor > 0;
+        var look = style.House with { Length = tall ? [11.2f, 12.4f] : [13, 14.4f], Depth = [6.6f, 7.2f], WallHeight = [2.7f, 2.8f], Hip = [0, 0] };
+        var hall = RollHall(look, recipe, rng, 1) with { Storeys = tall ? 2 : 1, Jetty = tall ? 0.28f : 0, Porch = style.House.Porch > 0 };
+        int nx = (int)MathF.Round(hall.Width / 1.9f), nz = tall ? 3 : 2, side = rng.Chance(0.5f) ? 1 : -1;
+        // The kitchen is two bays wide and lies behind the chimney, so its wall meets no window. The door is on the taproom's side.
+        int door = side > 0 ? 1 + rng.Index(nx / 2 - 1) : nx - 2 - rng.Index(nx / 2 - 1);
+        var openings = new List<Opening> { new(Face.Front, 0, Bay(door, nx, hall.Width), 0, 1.1f, 2.05f, OpeningKind.Door) };
+        for (int storey = 0; storey < hall.Storeys; storey++)
+        {
+            float width = hall.Width + storey * hall.Jetty * 2, depth = hall.Depth + storey * hall.Jetty * 2;
+            foreach (var face in Enum.GetValues<Face>())
+            {
+                bool wide = face is Face.Front or Face.Back;
+                int n = wide ? nx : nz;
+                for (int i = 0; i < n; i++)
+                    if (rng.Chance(face == Face.Front ? 0.95f : 0.45f) && !(face == Face.Front && storey == 0 && i == door))
+                        openings.Add(new Opening(face, storey, Bay(i, n, wide ? width : depth), 0.95f, 0.85f, 0.95f, OpeningKind.ShutteredWindow));
+            }
+        }
+        foreach (var face in (Face[])[Face.Right, Face.Left]) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
+        hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = side * (hall.Width / 2 - hall.Width / nx * 2 - 0.7f) };
+        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed);
+        return new BuildingPlan
+        {
+            Name = "Tavern", Kind = BuildingKind.Tavern, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1.1f,
+            Clearance = MathF.Max(look.Overhang, look.GableOverhang) + hall.Jetty, Sign = Trades.Tavern,
+        };
     }
 
     private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()

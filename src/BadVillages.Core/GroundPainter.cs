@@ -29,7 +29,7 @@ public static class GroundPainter
             {
                 var p = t.PointAt(x, z);
                 walls[z * Terrain.Side + x] = plan.Buildings.Count == 0 ? 99 : plan.Buildings.Min(b => b.Footprint.Distance(p));
-                yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind == PlotKind.Farm && q.Area.Contains(p)) ? 1 : 0;
+                yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind is PlotKind.Farm or PlotKind.Smithy or PlotKind.Tavern && q.Area.Contains(p)) ? 1 : 0;
             }
         });
 

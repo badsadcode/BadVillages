@@ -18,14 +18,25 @@ public sealed partial class Planner
     private readonly ulong _seed;
 
     /// <param name="land">Existing ground to build on. Without it the recipe makes its own hills.</param>
-    public static VillagePlan Plan(VillageRecipe recipe, Land? land = null) => new Planner(recipe.Checked(), land).Run();
+    public static VillagePlan Plan(VillageRecipe recipe, Land? land = null) => Plan(recipe.Checked(), land, true);
 
-    private Planner(VillageRecipe recipe, Land? land)
+    private static VillagePlan Plan(VillageRecipe recipe, Land? land, bool trades)
+    {
+        var plan = new Planner(recipe, land, trades).Run();
+        if (plan.Homes >= 3 || !trades || !plan.Plots.Any(p => p.Kind is PlotKind.Smithy or PlotKind.Tavern)) return plan;
+        // In a hamlet or on cramped land they would take the place of the people they serve.
+        var without = Plan(recipe, land, false);
+        if (without.Homes <= plan.Homes) return plan;
+        without.Notes.Add("Too few homes fit for a smithy or a tavern, so there is none.");
+        return without;
+    }
+
+    private Planner(VillageRecipe recipe, Land? land, bool trades)
     {
         _recipe = recipe;
         _seed = recipe.Seed;
         _style = BuildingStyle.Find(recipe.Style);
-        _catalog = new Catalog(recipe, _style);
+        _catalog = new Catalog(trades ? recipe : recipe with { Trades = Trades.None }, _style);
         _terrain = Terrain.Create(recipe, land);
         var (sketch, streets) = ReadSketch();
         _plan = new VillagePlan
@@ -67,7 +78,7 @@ public sealed partial class Planner
         RemoveUnreachable();
         PlaceInstances();
         if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
-        else if (_plan.Homes < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Homes} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
+        else if (_plan.Households < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Households} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
         return _plan;
     }
 
@@ -113,26 +124,39 @@ public sealed partial class Planner
             if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
         }
         if (_plan.Greens.Count == 0) Centre(PlotKind.Green, -chapelSide, 15, 13);
+        // The tavern wants to be in the middle of things. The smithy is one of the plots along the way.
+        if (_catalog.Trades.TryGetValue(Trades.Tavern, out int tavern) && _catalog.Models[tavern].Plan is { } inn)
+        {
+            float width = inn.Half.X * 2 + 4, depth = inn.Half.Y * 2 + 12;
+            if (!Centre(PlotKind.Tavern, -chapelSide, width, depth) && !Centre(PlotKind.Tavern, chapelSide, width, depth)) _plan.Notes.Add("No level spot for the tavern beside the street.");
+        }
+        var smithy = _catalog.Trades.TryGetValue(Trades.Smithy, out int forge) ? _catalog.Models[forge].Plan : null;
 
-        int homes = (int)_recipe.Homes, built = 0;
+        // The smith and the innkeeper live where they work, so each takes the place of one home.
+        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind == PlotKind.Tavern), built = 0;
         while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
             row.Turns++;
             float sign = row.Way == 0 ? 1 : -1, width = _recipe.PlotWidth * rng.Range(0.88f, 1.15f), depth = _recipe.PlotDepth * rng.Range(0.88f, 1.1f);
             var kind = rng.Chance(_recipe.Farms) ? PlotKind.Farm : PlotKind.Home;
             if (kind == PlotKind.Home) depth *= 0.82f;
+            bool trade = smithy is not null && built >= Math.Min(3, homes / 2);
+            if (trade) (kind, width, depth) = (PlotKind.Smithy, smithy!.Half.X * 2 + 4, smithy.Half.Y * 2 + 10);
             float gap = _recipe.Spacing * rng.Range(0.6f, 1.4f);
             bool placed = false;
             while (!placed)
             {
                 float at = row.Taken + sign * (gap + width / 2);
                 if (row.Past(at, width)) break;
-                if (!row.Before(at, width)) foreach (float shrink in (float[])[1, 0.85f, 0.72f])
+                if (!row.Before(at, width)) foreach (float shrink in trade ? (float[])[1] : [1, 0.85f, 0.72f])
                     if (TryPlot(row.Street, kind, row.Side, at, width, depth * shrink)) { placed = true; break; }
                 row.Taken += sign * (placed ? gap + width : 3);
             }
-            if (placed) built++; else row.Full = true;
+            if (!placed) row.Full = true;
+            else if (trade) { smithy = null; homes--; }
+            else built++;
         }
+        if (smithy is not null) _plan.Notes.Add("No level spot for the smithy beside the street.");
 
         // A single street grows evenly to all sides. Several fill up from the heart of the village.
         float Rank(Row row) => heart is { } h ? Vector2.Distance(At(row.Street, row.Taken).Position, h) : row.Turns;
@@ -237,6 +261,8 @@ public sealed partial class Planner
             case PlotKind.Chapel: Add(plot, _catalog.Chapel, 0, a.Half.Y - 5.5f - Half(_catalog.Chapel).Y, 0); return;
             case PlotKind.Windmill: Add(plot, _catalog.Mill, 0, 0, 0); return;
             case PlotKind.Watermill: Add(plot, _catalog.Watermill, 0, Half(_catalog.Watermill).Y - a.Half.Y, 0); return;
+            case PlotKind.Smithy: Add(plot, _catalog.Trades[Trades.Smithy], 0, a.Half.Y - 6 - Half(_catalog.Trades[Trades.Smithy]).Y, 0); return;
+            case PlotKind.Tavern: Add(plot, _catalog.Trades[Trades.Tavern], 0, a.Half.Y - 7.5f - Half(_catalog.Trades[Trades.Tavern]).Y, 0); return;
             case PlotKind.Green: return;
         }
 
@@ -406,7 +432,7 @@ public sealed partial class Planner
         if (b.Plan.Kind == BuildingKind.PostMill)
             return Drop(BuildingMesher.MillStairReach) < 0.7f ? b with { ApproachLength = BuildingMesher.MillStairReach } : null;
         float porch = b.Plan.Hall.Porch ? PorchReach : 0;
-        if (b.Plan.Kind == BuildingKind.Barn)
+        if (b.Plan.HasRamp)
         {
             for (int n = 1; n <= Catalog.MaxRamps; n++)
             {

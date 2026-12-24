@@ -1,14 +1,19 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
 public enum Landmark { None, Chapel, Windmill, Both }
 
+/// <summary>Buildings where somebody works. A village has at most one of each.</summary>
+[Flags]
+public enum Trades { None = 0, Smithy = 1, Tavern = 2, All = Smithy | Tavern }
+
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -20,6 +25,7 @@ public sealed record VillageRecipe
     public ulong Seed { get; init; } = 1;
     public string Style { get; init; } = "slavic";
     public Landmark Landmark { get; init; } = Landmark.Both;
+    public Trades Trades { get; init; } = Trades.All;
     public VillageShape Shape { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
@@ -46,6 +52,7 @@ public sealed record VillageRecipe
     public float BuildingScale { get; init; } = 1;
     public float RoofPitch { get; init; } = 1;
     public float RoofSag { get; init; } = 1;
+    public float Facades { get; init; } = 0.7f;
 
     public float Fences { get; init; } = 0.85f;
     public float Props { get; init; } = 0.7f;
@@ -57,7 +64,14 @@ public sealed record VillageRecipe
     /// <summary>Reads a recipe, puts out-of-range numbers back in range and rejects what it does not understand.</summary>
     public static VillageRecipe FromJson(string json)
     {
-        var recipe = JsonSerializer.Deserialize<VillageRecipe>(json, Json) ?? throw new FormatException("The recipe is empty.");
+        var node = JsonNode.Parse(json);
+        // Villages from before there were trades and facades keep looking the way they did.
+        if (node is JsonObject old && old["version"] is JsonValue version && version.TryGetValue(out int number) && number < 4)
+        {
+            if (!old.ContainsKey("trades")) old["trades"] = "none";
+            if (!old.ContainsKey("facades")) old["facades"] = 0;
+        }
+        var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };
     }
@@ -67,6 +81,7 @@ public sealed record VillageRecipe
     {
         _ = BuildingStyle.Find(Style);
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
+        if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         return VillageParameters.All.Aggregate(this, (r, p) => p.With(r, p.Get(r)));
     }
@@ -96,7 +111,7 @@ public static class VillageParameters
         new("streamwidth", "Land", "Stream width", "Metres, if there is a stream", 3, 8, 0.25f, r => r.StreamWidth, (r, v) => r with { StreamWidth = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
         new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
-        new("homes", "Plots", "Homes", "How many to build, if they fit", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),
+        new("homes", "Plots", "Homes", "How many to build, if they fit. A smithy and a tavern count as one each", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),
         new("plotwidth", "Plots", "Plot width", "Metres along the street", 16, 32, 0.5f, r => r.PlotWidth, (r, v) => r with { PlotWidth = v }),
         new("plotdepth", "Plots", "Plot depth", "Metres back from the street", 22, 46, 0.5f, r => r.PlotDepth, (r, v) => r with { PlotDepth = v }),
         new("spacing", "Plots", "Spacing", "Metres between plots", 0.5f, 14, 0.5f, r => r.Spacing, (r, v) => r with { Spacing = v }),
@@ -105,6 +120,7 @@ public static class VillageParameters
         new("scale", "Buildings", "House size", "Length and depth of houses and barns", 0.8f, 1.25f, 0.05f, r => r.BuildingScale, (r, v) => r with { BuildingScale = v }),
         new("pitch", "Buildings", "Roof steepness", "Relative to the style", 0.7f, 1.3f, 0.05f, r => r.RoofPitch, (r, v) => r with { RoofPitch = v }),
         new("sag", "Buildings", "Roof sag", "How tired the ridges look", 0, 2.5f, 0.1f, r => r.RoofSag, (r, v) => r with { RoofSag = v }),
+        new("facades", "Buildings", "Facades", "How much houses differ: paint, timber patterns, dormers, flower boxes, stone ground floors", 0, 1, 0.05f, r => r.Facades, (r, v) => r with { Facades = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),
         new("fields", "Details", "Fields", "Share of plots with a field behind them", 0, 1, 0.05f, r => r.Fields, (r, v) => r with { Fields = v }),

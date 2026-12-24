@@ -26,6 +26,7 @@ static int Run(string[] args)
     if (options.Remove("seed", out var seed)) recipe = recipe with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new FormatException($"--seed needs a whole number, not '{seed}'.") };
     if (options.Remove("landmark", out var landmark)) recipe = recipe with { Landmark = Enum.TryParse<Landmark>(landmark, true, out var l) && Enum.IsDefined(l) ? l : throw new FormatException($"--landmark is one of: {string.Join(", ", Enum.GetNames<Landmark>()).ToLowerInvariant()}.") };
     if (options.Remove("shape", out var shape)) recipe = recipe with { Shape = Enum.TryParse<VillageShape>(shape, true, out var kindOfShape) && Enum.IsDefined(kindOfShape) ? kindOfShape : throw new FormatException($"--shape is one of: {string.Join(", ", Enum.GetNames<VillageShape>()).ToLowerInvariant()}.") };
+    if (options.Remove("trades", out var trades)) recipe = recipe with { Trades = Enum.TryParse<Trades>(trades, true, out var t) && (t & ~Trades.All) == 0 ? t : throw new FormatException("--trades is none, all, or a list like smithy,tavern.") };
     if (options.Remove("stream", out var stream)) recipe = recipe with { Stream = stream is "yes" or "no" ? stream == "yes" : throw new FormatException("--stream is yes or no.") };
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
@@ -76,7 +77,7 @@ static int Run(string[] args)
 
 static void Stats(Village village)
 {
-    Console.WriteLine($"  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings, {village.Instances.Count} objects from {village.Instances.Select(i => i.Model).Distinct().Count()} meshes, {(village.Water.TriangleCount > 0 ? 3 : 2)} materials");
+    Console.WriteLine($"  {village.Plan.Households} homes, {village.Plan.Buildings.Count} buildings, {village.Instances.Count} objects from {village.Instances.Select(i => i.Model).Distinct().Count()} meshes, {(village.Water.TriangleCount > 0 ? 3 : 2)} materials");
     for (int level = 0; level < 3; level++)
     {
         var c = village.Cost(level);
@@ -174,7 +175,7 @@ static void Help()
 
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
-        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both,
+        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
         --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
 
         """);

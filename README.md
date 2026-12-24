@@ -11,6 +11,7 @@ Makes small, game-ready villages from a recipe and a seed. The same recipe alway
 | ![Medieval ring](docs/images/ring.jpg) | ![A pond on a long green](docs/images/pond.jpg) |
 | ![A watermill](docs/images/watermill.jpg) | ![A stone bridge](docs/images/bridge.jpg) |
 | ![Rooms in a medieval house](docs/images/rooms.jpg) | ![A stove in a Slavic cottage](docs/images/indoors.jpg) |
+| ![Eight facades, no two alike](docs/images/facades.jpg) | ![A smithy and a taproom](docs/images/trades.jpg) |
 
 ## Run it
 
@@ -22,6 +23,14 @@ dotnet run -c Release --project src/BadVillages.App
 
 Every setting is a slider on the right; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe, Ctrl+E exports.
+
+### Smithy, tavern and facades
+
+A village has a **smithy** and a **tavern** unless you untick them. The tavern stands near the middle, with tables in front, and has a bar, a kitchen and guest beds. The smithy has a wide door, a forge, an anvil and bellows. Each hangs out a sign and takes the place of one of the homes you asked for. Where fewer than three homes would be left, the village does without them.
+
+The **Facades** slider says how much houses may differ: colours of walls, roofs and shutters, dormers and flower boxes, and per style timber patterns and stone ground floors, or carved window crowns and crossed boards on the ridge. It never changes a house's size, doors or where its windows are. Only the house *models* differ, so for more variety raise **House models** too, at one draw call each.
+
+Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades.
 
 ### Shapes, and drawing your own
 
@@ -39,7 +48,7 @@ A stream flows from its higher end to its lower one and digs its own valley, so 
 
 ### Going inside
 
-Pick a house, barn, chapel or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews or millstones. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+Pick a house, barn, chapel, smithy, tavern or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
 
 The command line does the same without a window:
 
@@ -56,7 +65,7 @@ dotnet test -c Release
 
 ## What you get
 
-A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a chapel, a windmill on a hill or a watermill on a stream, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
+A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a smithy, a tavern, a chapel, a windmill on a hill or a watermill on a stream, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
 
 An export writes, in metres and with +Y up:
 
@@ -78,7 +87,7 @@ In Godot, turn on mipmaps for the shared atlas if single models shimmer in the d
 - `Storey0`, `Storey1` and `Roof` are separate nodes. Hide the upper ones to look in from above.
 - Each door is a node with its origin on the hinge. Turn it around Y; `openBy` in its extras is how far it is open now.
 - Furniture is separate too, so it can be moved, replaced or picked up. `rooms` in the root's extras says what each room is and where.
-- One interior has about 1,400 to 5,000 triangles and 8 to 17 draw calls, all with one material.
+- One interior has about 1,500 to 6,000 triangles and 11 to 23 draw calls, a two-storey tavern up to about 8,500 and 34, all with one material.
 
 ## In your own world
 
@@ -104,12 +113,12 @@ Seed 767765, default settings, one atlas material and one ground material (water
 
 | | Slavic | Medieval |
 |---|---|---|
-| Triangles, LOD0 / 1 / 2 | 74,294 / 42,479 / 16,539 | 69,566 / 35,531 / 12,945 |
-| Draw calls, copies batched | 39 | 37 |
+| Triangles, LOD0 / 1 / 2 | 71,919 / 39,422 / 15,113 | 69,176 / 34,500 / 12,105 |
+| Draw calls, copies batched | 42 | 43 |
 | Draw calls, merged layout | 17 | 17 |
-| Draw calls with neither | 1,471 | 1,470 |
+| Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 s to generate once warm.
 
 ## Known limits
 
@@ -123,7 +132,7 @@ Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0.
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
 - [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

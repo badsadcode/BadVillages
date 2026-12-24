@@ -70,6 +70,8 @@ public sealed partial class MainWindow : Window
         StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Edit("style", r => r with { Style = BuildingStyle.All[StyleList.SelectedIndex].Id }); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         ShapeList.SelectionChanged += (_, _) => { if (!_updating && ShapeList.SelectedIndex >= 0) PickShape((VillageShape)ShapeList.SelectedIndex); };
+        foreach (var (box, trade) in new[] { (SmithyBox, Trades.Smithy), (TavernBox, Trades.Tavern) })
+            box.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("trades", r => r with { Trades = box.IsChecked == true ? r.Trades | trade : r.Trades & ~trade }); };
         StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
         Viewport.Editor = Sketcher;
         Viewport.Moved += Sketcher.InvalidateVisual;
@@ -174,6 +176,8 @@ public sealed partial class MainWindow : Window
         if (NameBox.Text != r.Name) NameBox.Text = r.Name;
         StyleList.SelectedIndex = BuildingStyle.All.ToList().FindIndex(s => s.Id == r.Style);
         LandmarkList.SelectedIndex = (int)r.Landmark;
+        SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
+        TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         ShapeList.SelectedIndex = (int)r.Shape;
         bool drawn = r.Shape == VillageShape.Drawn;
         // A drawing has the streams that are in it.
@@ -256,7 +260,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var cost = village.Cost(level);
-        CostText.Text = $"LOD{level} everywhere: {cost.Triangles:N0} triangles, {cost.GroundTriangles:N0} of them ground  ·  {cost.Batches} draw calls if the engine batches copies, {cost.Objects:N0} if not  ·  {(village.Water.TriangleCount > 0 ? 3 : 2)} materials  ·  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings";
+        CostText.Text = $"LOD{level} everywhere: {cost.Triangles:N0} triangles, {cost.GroundTriangles:N0} of them ground  ·  {cost.Batches} draw calls if the engine batches copies, {cost.Objects:N0} if not  ·  {(village.Water.TriangleCount > 0 ? 3 : 2)} materials  ·  {village.Plan.Households} homes, {village.Plan.Buildings.Count} buildings";
     }
 
     /// <summary>Little maps of what other seeds give with the current settings.</summary>

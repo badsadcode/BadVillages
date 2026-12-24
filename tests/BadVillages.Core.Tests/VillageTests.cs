@@ -166,7 +166,8 @@ public class VillageTests
             foreach (var m in village.Models)
             {
                 for (int i = 1; i < m.Lods.Count; i++) Assert.True(m.Lods[i].Mesh.TriangleCount <= m.Lods[i - 1].Mesh.TriangleCount, $"{m.Name} LOD{i} is no cheaper");
-                int limit = m.Kind == ModelKind.Building ? 1300 : 400;
+                // There is only one tavern, and it is large.
+                int limit = m.Plan?.Kind == BuildingKind.Tavern ? 1800 : m.Kind == ModelKind.Building ? 1300 : 400;
                 Assert.InRange(m.Lods[0].Mesh.TriangleCount, 2, limit);
                 if (m.Kind == ModelKind.Building) Assert.InRange(m.Lods[2].Mesh.TriangleCount, 20, 330);
                 Assert.All(m.Lods, l => CheckMesh(m.Name, l.Mesh));
@@ -319,7 +320,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors"];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors"];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Equal(keys.Count, keys.Distinct().Count());

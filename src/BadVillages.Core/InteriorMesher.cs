@@ -29,6 +29,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
                 if (IsChapel) { ChapelPlinths(b, plan.Building, 0); EntranceRoom(b); }
                 else Plinth(b, plan.Building.Half, 0);
                 if (_hall.Porch) PorchFloor(b, _hall);
+                FacadeMesher.Sign(b, plan.Building, 0);
             }
             using (b.Push(ToBuilding)) Storey(b, storey);
             parts.Add(new InteriorPart("Storey" + storey, storey, b.Build()));
@@ -68,12 +69,12 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
             var holes = here.Select(HoleOf).OfType<Hole>().ToList();
             var niches = here.Where(o => o.Kind == OpeningKind.ChapelWindow).ToList();
             if (IsChapel && face == Face.Right) holes.Add(new Hole(-InteriorPlan.ArchWidth / 2, InteriorPlan.ArchWidth / 2, 0, InteriorPlan.ArchHeight));
-            Sheet(b, Walls, wall, 0, h.WallHeight, h.WallHeight, holes, (int)face * 1.7f + storey);
+            using (b.Shade(OuterTint(h, storey))) Sheet(b, Atlas.For(h.WallsOf(storey)), wall, 0, h.WallHeight, h.WallHeight, holes, (int)face * 1.7f + storey);
             float top = h.WallHeight + (face is Face.Front or Face.Back ? InnerTop : 0);
             using (b.Shade(0.94f)) Sheet(b, Walls, InnerOf(wall), 0, top, top, [.. holes.Select(Mirror), .. niches.Select(o => new Hole(-o.Along - o.Width / 2, -o.Along + o.Width / 2, o.Sill, o.Sill + o.Height))], (int)face * 2.3f + storey);
-            if (h.Style.Walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, face is Face.Front or Face.Back ? h.BaysX : h.BaysZ, 0, true);
+            if (h.WallsOf(storey) is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, face is Face.Front or Face.Back ? h.BaysX : h.BaysZ, 0, true);
             if (h.Style.Walls == WallKind.Logs) LogCorners(b, wall, h.WallHeight);
-            foreach (var o in here) OpenUp(b, o, wall);
+            foreach (var o in here) OpenUp(b, o, wall, h.Facade);
             if (IsChapel && face == Face.Right) Reveal(b, wall, holes[^1], 0, false);
         }
         var inside = InteriorPlan.Inside(h, storey);
@@ -93,10 +94,11 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
         if (plan.Hearth is { } hearth)
         {
             float top = floor + h.WallHeight;
-            if (storey == 0) Fireplace(b, hearth);
+            if (plan.Building.Kind == BuildingKind.Smithy) Forge(b, hearth);
+            else if (storey == 0) Fireplace(b, hearth);
             else b.Box(Atlas.Lime, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, top, 0.36f), Sides.Around);
             // Only seen while the storey above is hidden.
-            b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 ? top - Slab : top, 0.36f), Sides.Top);
+            b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
         }
         if (storey == 0 && plan.Stair is { } stair) Stairs(b, stair);
     }
@@ -144,7 +146,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
         else b.Picture(Atlas.PlainWood, wall.At(h.X0, h.Y0 + Lift, front), across, -deep);
     }
 
-    private static void OpenUp(MeshBuilder b, Opening o, Wall wall)
+    private static void OpenUp(MeshBuilder b, Opening o, Wall wall, Facade facade)
     {
         float left = o.Along - o.Width / 2, right = left + o.Width, top = o.Sill + o.Height;
         switch (o.Kind)
@@ -167,11 +169,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
                 float x = (hole.X0 + hole.X1) / 2, y = (hole.Y0 + hole.Y1) / 2;
                 b.Beam(wall.At(hole.X0, y, 0.03f), wall.At(hole.X1, y, 0.03f), Vector3.UnitY, 0.045f, 0.035f, false);
                 b.Beam(wall.At(x, hole.Y0, 0.03f), wall.At(x, hole.Y1, 0.03f), wall.Right, 0.045f, 0.035f, false);
-                if (o.Kind != OpeningKind.ShutteredWindow) return;
-                b.Picture(Atlas.Shutter, wall.At(left - 0.42f, o.Sill, 0.06f), wall.Right * 0.4f, Vector3.UnitY * o.Height);
-                b.Picture(Atlas.Shutter, wall.At(right + 0.02f, o.Sill, 0.06f), wall.Right * 0.4f, Vector3.UnitY * o.Height);
-                b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill - 0.07f, 0.17f), wall.Right * (o.Width + 0.1f), Vector3.UnitY * 0.07f);
-                b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill, 0.17f), wall.Right * (o.Width + 0.1f), -wall.Out * 0.17f);
+                FacadeMesher.Trim(b, o, wall, facade);
                 return;
             default:
                 var frame = new Hole(left - DoorFrame, right + DoorFrame, 0, top + DoorFrame);
@@ -247,7 +245,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
     {
         float y = plan.FloorOf(room.Storey);
         foreach (var r in Without(room.Area, hole))
-            if (room.Use == RoomUse.Barn) b.Picture(Atlas.Soil, new(r.MinX, y, r.MaxZ), new(r.Width, 0, 0), new(0, 0, -r.Depth));
+            if (room.Use is RoomUse.Barn or RoomUse.Forge) b.Picture(Atlas.Soil, new(r.MinX, y, r.MaxZ), new(r.Width, 0, 0), new(0, 0, -r.Depth));
             else b.Panel(room.Use is RoomUse.Nave or RoomUse.Entrance ? Atlas.Stone : Atlas.Boards, new(r.MinX, y, r.MaxZ), Vector3.UnitX, -Vector3.UnitZ, r.Width, r.Depth, r.MinX);
     }
 
@@ -370,6 +368,34 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
         void Lime(Vector3 min, Vector3 max, Sides sides) => b.Box(Atlas.Lime, min, max, sides);
     }
 
+    /// <summary>A raised bed of coals between stone cheeks, with a hood into the chimney.</summary>
+    private void Forge(MeshBuilder b, Hearth hearth)
+    {
+        var a = hearth.Area;
+        const float bed = 0.78f, open = 1.55f, lintel = 1.72f, hood = 2.35f, cheek = 0.2f;
+        float length = a.Width, back = hearth.Mouth > 0 ? a.MinX : a.MaxX, stack = (hearth.ChimneyX - back) * hearth.Mouth, w = a.Depth / 2;
+        using var _ = b.Push(hearth.Mouth > 0 ? Matrix4x4.CreateTranslation(back, 0, 0) : Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(back, 0, 0));
+        b.Box(Atlas.Stone, new(0, 0, -w), new(length, bed, w));
+        b.Box(Atlas.Stone, new(0, bed, -w), new(cheek, open, w), Sides.Around);
+        foreach (int s in (int[])[1, -1]) b.Box(Atlas.Stone, new(length - 0.24f, bed, s > 0 ? w - cheek : -w), new(length - 0.04f, open, s > 0 ? w : -w + cheek), Sides.Around);
+        b.Box(Atlas.Wood, new(0, open, -w), new(length, lintel, w), Sides.Around);
+        b.Box(Atlas.Dark, new(0, open, -w), new(length, lintel, w), Sides.Bottom);
+        // Coals, glowing in the middle.
+        using (b.Push(Matrix4x4.CreateTranslation(length * 0.55f, bed, 0)))
+        {
+            b.Lathe([new(0.34f, 0), new(0.26f, 0.09f), new(0, 0.13f)], 8, Atlas.Dark);
+            using (b.Shade(new Vector3(1, 0.42f, 0.18f))) b.Lathe([new(0.17f, 0.105f), new(0.12f, 0.16f), new(0, 0.19f)], 7, Atlas.Gold);
+        }
+        b.Beam(new(length * 0.6f, bed + 0.17f, 0.05f), new(length + 0.18f, bed + 0.2f, 0.34f), Vector3.UnitY, 0.035f, 0.035f);
+        Vector3[] low = [new(0, lintel, w), new(length, lintel, w), new(length, lintel, -w), new(0, lintel, -w)];
+        float x0 = stack - 0.36f, x1 = stack + 0.36f;
+        Vector3[] high = [new(x0, hood, 0.36f), new(x1, hood, 0.36f), new(x1, hood, -0.36f), new(x0, hood, -0.36f)];
+        using (b.Shade(0.8f))
+            for (int i = 0; i < 4; i++)
+                b.Quad(low[i], low[(i + 1) % 4], high[(i + 1) % 4], high[i], Atlas.Stone.Uv(0, 0), Atlas.Stone.Uv(w * 2, 0), Atlas.Stone.Uv(w * 2 - 0.3f, 0.5f), Atlas.Stone.Uv(0.3f, 0.5f));
+        b.Box(Atlas.Stone, new(x0, hood, -0.36f), new(x1, _hall.WallHeight, 0.36f), Sides.Around);
+    }
+
     // ---------------------------------------------------------------- roof
 
     private void Roof(MeshBuilder b)
@@ -387,16 +413,20 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
             BuildingMesher.Opening(b, o, wall, 0);
             if (plan.OpenRoof) b.Picture(Atlas.Loft, wall.At(o.Along + o.Width / 2, o.Sill, -T - 0.03f), -wall.Right * o.Width, Vector3.UnitY * o.Height);
         }
-        roof.Build(b, Atlas.Roof(h.Style.Roof), 0, true);
+        using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(h.Style.Roof), 0, true);
+        FacadeMesher.Roof(b, h, roof, 0);
         Chimney(b, h, 0);
         if (h.Porch) Porch(b, h, 0, true);
         if (!plan.OpenRoof) { Ceiling(b, InteriorPlan.Inside(h, h.Storeys - 1), h.TopHeight - Slab); return; }
 
         roof.Underside(b);
+        if (plan.Hearth is { } forge) b.Box(Atlas.Stone, new(forge.ChimneyX - 0.36f, h.TopHeight, -0.36f), new(forge.ChimneyX + 0.36f, h.RidgeHeight, 0.36f), Sides.Around);
         // Ties across the hall, with a post up to the ridge.
         for (int i = 1; i < h.BaysX + 1; i++)
         {
-            float x = (i / (h.BaysX + 1f) - 0.5f) * h.Width, half = h.Depth / 2 - T, y = h.TopHeight, sag = h.Sag * (1 - x * x / (roof.HalfLength * roof.HalfLength));
+            float x = (i / (h.BaysX + 1f) - 0.5f) * h.Width;
+            if (plan.Hearth is { } fire && MathF.Abs(x - fire.ChimneyX) < 0.5f) continue;
+            float half = h.Depth / 2 - T, y = h.TopHeight, sag = h.Sag * (1 - x * x / (roof.HalfLength * roof.HalfLength));
             b.Beam(new(x, y, -half), new(x, y, half), Vector3.UnitX, 0.2f, 0.22f, false);
             b.Beam(new(x, y, 0), new(x, roof.UnderAt(x, 0) - sag, 0), Vector3.UnitX, 0.18f, 0.18f, false);
             foreach (int s in (int[])[1, -1])

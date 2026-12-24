@@ -70,6 +70,12 @@
             <ComboBoxItem Content="None" /><ComboBoxItem Content="Palisade of logs" /><ComboBoxItem Content="Fieldstone, round towers" />
             <ComboBoxItem Content="Dressed stone, battlements" /><ComboBoxItem Content="Brick, roofed walk" />
           </ComboBox>
+          <TextBlock Classes="group" Text="Fences" />
+          <Grid ColumnDefinitions="58,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Yards" VerticalAlignment="Center" /><ComboBox x:Name="YardFenceList" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Towards the street and behind town houses" />
+            <TextBlock Grid.Row="1" Text="Farms" VerticalAlignment="Center" /><ComboBox x:Name="FarmFenceList" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="The sides and back of farms" />
+            <TextBlock Grid.Row="2" Text="Chapel" VerticalAlignment="Center" /><ComboBox x:Name="ChapelFenceList" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Around the churchyard" />
+          </Grid>
           <TextBlock Classes="group" Text="Shape" />
           <ListBox x:Name="ShapeList" Classes="shapes">
             <ListBoxItem ToolTip.Tip="One street with houses on both sides"><StackPanel><Path Data="M2,13 C9,5 19,17 26,8" /><TextBlock Text="Street" /></StackPanel></ListBoxItem>

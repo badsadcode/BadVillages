@@ -23,6 +23,7 @@
   "roofs": ["thatch", "turf"],
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
+  "otherFences": { "yard": ["hedge", "stakes"], "farm": ["stoneWall", "stakes"], "chapel": ["hedge"] },
   "trees": ["birch", "broadleaf", "conifer", "birch"],
   "facade": {
     "walls": ["#ffffff"], "roofs": ["#ffffff", "#e8dcc4", "#d6cdbd", "#f4e6c4"],

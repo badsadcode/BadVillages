@@ -42,6 +42,10 @@ Round huts (`round` in a style's `house` block is the chance of one) are a `Hall
 
 Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what is usual for a hamlet, a village and a town, and `Planner.DividePlots` lines rows of town houses up wall to wall. 
 
+## Fences (built)
+
+`Planner.PickFence` decides per plot, with dice of its own. A new kind is a value at the end of `FenceKind`, a panel, post and gate in `FenceMesher`, a name in the app's `FenceNames`, and an entry in `otherFences` of the styles it suits. Models are only made for kinds that a village uses.
+
 ## City walls (built)
 
 `Planner.RaiseWall` runs after the houses are placed. `Outline` draws a line around everything that has to be inside, `Fit` turns it into a `Rampart` (runs, gates, towers, joints) or says where it does not work, and then that spot is taken inside and the line drawn again. If no line works, `Planner.Walled` plans once more with plots further from the end of the land. `RampartMesher` builds the pieces.

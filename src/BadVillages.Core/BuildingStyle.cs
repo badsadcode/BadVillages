@@ -5,7 +5,34 @@ namespace BadVillages.Core;
 
 public enum WallKind { Logs, Timber, Plaster, Boards, Stone, Clay }
 public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate }
-public enum FenceKind { Picket, Wattle, Rail, StoneWall }
+public enum FenceKind
+{
+    Picket, Wattle, Rail, StoneWall,
+    /// <summary>Tall and closed, nobody looks in.</summary>
+    Boards,
+    /// <summary>Rough pointed stakes side by side.</summary>
+    Stakes,
+    /// <summary>Two rails with a cross between them.</summary>
+    Crossed,
+    /// <summary>Split rails stacked in a zigzag.</summary>
+    Zigzag,
+    /// <summary>Slanting poles tied between pairs of uprights.</summary>
+    Roundpole,
+    Hedge,
+    /// <summary>Railings on a stone foot.</summary>
+    Iron,
+    /// <summary>A plastered wall under a small roof.</summary>
+    Plaster,
+}
+
+/// <summary>Fences that suit a style besides its usual ones.</summary>
+public sealed record FenceChoice
+{
+    public FenceKind[] Yard { get; init; } = [];
+    /// <summary>For the sides and back of a farm.</summary>
+    public FenceKind[] Farm { get; init; } = [];
+    public FenceKind[] Chapel { get; init; } = [];
+}
 public enum SteepleKind { Onion, Spire, Low }
 public enum MillKind { Post, Tower }
 public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar }
@@ -53,6 +80,7 @@ public sealed record BuildingStyle
     public required RoofKind[] Roofs { get; init; }
     public required FenceKind YardFence { get; init; }
     public required FenceKind ChapelFence { get; init; }
+    public FenceChoice OtherFences { get; init; } = new();
     public required TreeKind[] Trees { get; init; }
     /// <summary>Wayside shrine at the village entrance.</summary>
     public bool Shrine { get; init; }

@@ -58,13 +58,19 @@ Pick one on the left, for any settlement and style:
 
 The wall goes around all homes and farms; mills may stay outside. Streets get a gatehouse, tracks a small gate and streams a grated arch. Two sliders set its height and how far apart the towers are. The stone matches the style's foundations, and *City walls* on the Materials page changes it. Where the land is too tight, plots move in a little to make room, which can cost a few homes. If that does not help either, the app says so and leaves the wall out.
 
+### Fences
+
+![Tall boards, stakes, crossed rails, a hedge, zigzag rails, leaning poles, iron railings and a plastered wall](docs/images/fences.jpg)
+
+There are twelve kinds: pickets, wattle, rails, stone walls, tall boards, stakes, crossed rails, zigzag rails, leaning poles, hedges, iron railings and plastered walls. Left to the style, neighbours differ: each style has a few kinds that suit it, and **Fence variety** says how often a plot uses one of those instead of the usual fence. In a town, that adds about 6 to 8 draw calls. Or pick one kind for yards, for farms or for the chapel (`--yardfence hedge --farmfence stakes --chapelfence iron`). **Fences** still sets how many plots have one at all.
+
 ### Smithy, tavern and facades
 
 A village has a **smithy** and a **tavern** unless you untick them. The tavern stands near the middle, with tables in front, and has a bar, a kitchen and guest beds. The smithy has a wide door, a forge, an anvil and bellows. Each hangs out a sign and takes the place of one of the homes you asked for. Where fewer than three homes would be left, the village does without them.
 
 The **Facades** slider says how much houses may differ: colours of walls, roofs and shutters, dormers and flower boxes, and per style timber patterns and stone ground floors, or carved window crowns and crossed boards on the ridge. It never changes a house's size, doors or where its windows are. Only the house *models* differ, so for more variety raise **House models** too, at one draw call each.
 
-Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures.
+Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures, and only the style's usual fences.
 
 ### Rich textures
 

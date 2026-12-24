@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 8;
+    public const int CurrentVersion = 9;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -49,6 +49,14 @@ public sealed record VillageRecipe
     public Trades Trades { get; init; } = Trades.All;
     /// <summary>Around everything but the mills.</summary>
     public CityWall CityWall { get; init; }
+    /// <summary>Around yards and towards the street. Null leaves it to the style, and to <see cref="FenceVariety"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FenceKind? YardFence { get; init; }
+    /// <summary>Around the sides and back of farms.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FenceKind? FarmFence { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FenceKind? ChapelFence { get; init; }
     public VillageShape Shape { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
@@ -85,6 +93,7 @@ public sealed record VillageRecipe
     public float WallTowers { get; init; } = 34;
 
     public float Fences { get; init; } = 0.85f;
+    public float FenceVariety { get; init; } = 0.5f;
     public float Props { get; init; } = 0.7f;
     public float Fields { get; init; } = 0.8f;
     public float Trees { get; init; } = 0.6f;
@@ -136,6 +145,7 @@ public sealed record VillageRecipe
             if (number < 4 && !old.ContainsKey("trades")) old["trades"] = "none";
             if (number < 4 && !old.ContainsKey("facades")) old["facades"] = 0;
         }
+        if (node is JsonObject earlier && earlier["version"] is JsonValue v && v.TryGetValue(out int saved) && saved < 9 && !earlier.ContainsKey("fenceVariety")) earlier["fenceVariety"] = 0;
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };
@@ -150,6 +160,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
         if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
+        foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         var sound = this with { Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
@@ -193,6 +204,7 @@ public static class VillageParameters
         new("wallheight", "City wall", "Height", "Relative to what is usual for the kind of wall, if there is one", 0.7f, 1.5f, 0.05f, r => r.WallHeight, (r, v) => r with { WallHeight = v }),
         new("towers", "City wall", "Between towers", "Metres from one tower to the next", 16, 80, 2, r => r.WallTowers, (r, v) => r with { WallTowers = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
+        new("fencevariety", "Details", "Fence variety", "How often a neighbour has another kind of fence, where the style decides", 0, 1, 0.05f, r => r.FenceVariety, (r, v) => r with { FenceVariety = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),
         new("fields", "Details", "Fields", "Share of plots with a field behind them", 0, 1, 0.05f, r => r.Fields, (r, v) => r with { Fields = v }),
         new("trees", "Details", "Trees", "Simple stand-ins for real vegetation", 0, 1, 0.05f, r => r.Trees, (r, v) => r with { Trees = v }),

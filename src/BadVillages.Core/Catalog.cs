@@ -62,11 +62,7 @@ public sealed class Catalog
         for (int i = 1; i <= MaxRamps; i++) { int n = i; Two("Ramp" + n, ModelKind.Part, 60, 260, (b, _) => PropMesher.Ramp(b, n * RampRise)); }
 
         foreach (var kind in new[] { style.YardFence, style.ChapelFence, FenceKind.Rail }.Distinct())
-        {
-            Three("Fence" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePanel(b, kind, lod));
-            Three("Post" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePost(b, kind, lod));
-            Three("Gate" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.Gate(b, kind, lod));
-        }
+            NeedFence(kind);
 
         Three("Well", ModelKind.Prop, 30, 80, (b, lod) => PropMesher.Well(b, style, lod));
         Three("Haystack", ModelKind.Prop, 35, 90, (b, lod) => PropMesher.Haystack(b, straw, lod));
@@ -102,10 +98,20 @@ public sealed class Catalog
             plan = recipe.Materials?.Cover(plan, style) ?? plan;
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         }
-        int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>
-            Register(new Model(name, kind, [.. new[] { a, b, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(m => make(m, lod)), d))]));
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
             Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
+    }
+
+    private int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>
+        Register(new Model(name, kind, [.. new[] { a, b, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(m => make(m, lod)), d))]));
+
+    /// <summary>Adds the panel, post and gate of a fence, unless they are here already.</summary>
+    public void NeedFence(FenceKind kind)
+    {
+        if (Find("Fence" + kind) is not null) return;
+        Three("Fence" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePanel(b, kind, _style, lod));
+        Three("Post" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.FencePost(b, kind, _style, lod));
+        Three("Gate" + kind, ModelKind.Fence, 28, 75, (b, lod) => PropMesher.Gate(b, kind, _style, lod));
     }
 
     // Some models depend on where they stand. The planner orders them, so they are only here if the village has one.

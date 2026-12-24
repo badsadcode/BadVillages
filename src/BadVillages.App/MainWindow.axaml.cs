@@ -30,6 +30,9 @@ public sealed partial class MainWindow : Window
     private string? _folder;
     private string? _pictures;
 
+    /// <summary>In the order of <see cref="FenceKind"/>, after leaving it to the style.</summary>
+    private static readonly string[] FenceNames = ["As in the style", "Pickets", "Wattle", "Rails", "Stone wall", "Tall boards", "Stakes", "Crossed rails", "Zigzag rails", "Leaning poles", "Hedge", "Iron railings", "Plastered wall"];
+
     /// <summary>For the XAML previewer.</summary>
     public MainWindow() : this(null) { }
 
@@ -77,6 +80,12 @@ public sealed partial class MainWindow : Window
         SettlementList.SelectionChanged += (_, _) => { if (!_updating && SettlementList.SelectedIndex >= 0) _session.Edit("settlement", r => r.As((Settlement)SettlementList.SelectedIndex)); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         WallList.SelectionChanged += (_, _) => { if (!_updating && WallList.SelectedIndex >= 0) _session.Edit("citywall", r => r with { CityWall = (CityWall)WallList.SelectedIndex }); };
+        foreach (var (list, key, set) in new (ComboBox, string, Func<VillageRecipe, FenceKind?, VillageRecipe>)[]
+            { (YardFenceList, "yardfence", (r, k) => r with { YardFence = k }), (FarmFenceList, "farmfence", (r, k) => r with { FarmFence = k }), (ChapelFenceList, "chapelfence", (r, k) => r with { ChapelFence = k }) })
+        {
+            list.ItemsSource = FenceNames;
+            list.SelectionChanged += (_, _) => { if (!_updating && list.SelectedIndex >= 0) _session.Edit(key, r => set(r, list.SelectedIndex == 0 ? null : (FenceKind)(list.SelectedIndex - 1))); };
+        }
         ShapeList.SelectionChanged += (_, _) => { if (!_updating && ShapeList.SelectedIndex >= 0) PickShape((VillageShape)ShapeList.SelectedIndex); };
         RichBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("look", r => r with { Look = RichBox.IsChecked == true ? Look.Rich : Look.Simple }); };
         foreach (var (box, trade) in new[] { (SmithyBox, Trades.Smithy), (TavernBox, Trades.Tavern) })
@@ -114,7 +123,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -190,6 +199,7 @@ public sealed partial class MainWindow : Window
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;
+        (YardFenceList.SelectedIndex, FarmFenceList.SelectedIndex, ChapelFenceList.SelectedIndex) = ((int?)r.YardFence + 1 ?? 0, (int?)r.FarmFence + 1 ?? 0, (int?)r.ChapelFence + 1 ?? 0);
         ShapeList.SelectedIndex = (int)r.Shape;
         bool drawn = r.Shape == VillageShape.Drawn;
         // A drawing has the streams that are in it.

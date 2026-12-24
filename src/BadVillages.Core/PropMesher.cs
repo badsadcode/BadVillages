@@ -53,7 +53,7 @@ public static class PropMesher
     // ---------------------------------------------------------------- fences
 
     /// <summary>One panel along X, centred, without posts.</summary>
-    public static void FencePanel(MeshBuilder b, FenceKind kind, int lod)
+    public static void FencePanel(MeshBuilder b, FenceKind kind, BuildingStyle style, int lod)
     {
         const float half = PanelLength / 2;
         switch (kind)
@@ -89,6 +89,7 @@ public static class PropMesher
                 b.Box(Atlas.Stone, new(-half, -Buried - 0.2f, -0.2f), new(half, 0.95f, 0.2f), Sides.Front | Sides.Back | Sides.Top);
                 if (lod == 0) using (b.Shade(1.1f)) b.Box(Atlas.Stone, new(-half, 0.95f, -0.26f), new(half, 1.06f, 0.26f), Sides.Front | Sides.Back | Sides.Top);
                 break;
+            default: FenceMesher.Panel(b, kind, style, lod); break;
         }
 
         void Rail(float y, float width)
@@ -98,27 +99,29 @@ public static class PropMesher
         }
     }
 
-    public static void FencePost(MeshBuilder b, FenceKind kind, int lod)
+    public static void FencePost(MeshBuilder b, FenceKind kind, BuildingStyle style, int lod)
     {
-        if (kind == FenceKind.StoneWall) b.Box(Atlas.Stone, new(-0.28f, -Buried - 0.2f, -0.28f), new(0.28f, 1.2f, 0.28f));
+        if (kind > FenceKind.StoneWall) FenceMesher.Post(b, kind, style, lod);
+        else if (kind == FenceKind.StoneWall) b.Box(Atlas.Stone, new(-0.28f, -Buried - 0.2f, -0.28f), new(0.28f, 1.2f, 0.28f));
         else Post(b, kind == FenceKind.Wattle ? 0.11f : 0.14f, FenceHeight + 0.05f, lod);
     }
 
-    private static void Post(MeshBuilder b, float width, float height, int lod)
+    internal static void Post(MeshBuilder b, float width, float height, int lod)
     {
         b.Beam(new(0, -Buried, 0), new(0, height, 0), Vector3.UnitX, width, width, false);
         if (lod == 0) b.Picture(Atlas.PlainWood, new(-width / 2, height, width / 2), Vector3.UnitX * width, -Vector3.UnitZ * width);
     }
 
     /// <summary>Two posts and a leaf standing open, turned into the yard (-Z).</summary>
-    public static void Gate(MeshBuilder b, FenceKind kind, int lod)
+    public static void Gate(MeshBuilder b, FenceKind kind, BuildingStyle style, int lod)
     {
+        if (kind > FenceKind.StoneWall) { FenceMesher.Gate(b, kind, style, lod); return; }
         foreach (int s in (int[])[1, -1])
             using (b.Push(Place(s * GateWidth / 2, 0, 0)))
                 if (kind == FenceKind.StoneWall) b.Box(Atlas.Stone, new(-0.3f, -Buried - 0.2f, -0.3f), new(0.3f, 1.7f, 0.3f)); else Post(b, 0.18f, 1.5f, lod);
         if (kind == FenceKind.StoneWall) return;
         using (b.Push(Matrix4x4.CreateScale(0.7f, 1, 1) * Place(-GateWidth / 2 - 0.02f, 0, -0.78f, MathF.PI / 2 - 0.12f)))
-            FencePanel(b, kind == FenceKind.Wattle ? FenceKind.Picket : kind, Math.Max(lod, 1));
+            FencePanel(b, kind == FenceKind.Wattle ? FenceKind.Picket : kind, style, Math.Max(lod, 1));
     }
 
     // ---------------------------------------------------------------- yard and green
@@ -306,7 +309,7 @@ public static class PropMesher
     // ---------------------------------------------------------------- stand-in trees
 
     /// <summary>The style's leaf colour (sRGB), varied. The leaf band in the atlas is grey, so one band serves every plant.</summary>
-    private static Vector3 LeafTint(Vector3 leaf, float brightness, float yellow) =>
+    internal static Vector3 LeafTint(Vector3 leaf, float brightness, float yellow) =>
         new Vector3(MathF.Pow(leaf.X, 2.2f) * (1 + yellow), MathF.Pow(leaf.Y, 2.2f), MathF.Pow(leaf.Z, 2.2f) * (1 - yellow)) * brightness * 1.5f;
 
     public static void Tree(MeshBuilder b, TreeKind kind, Vector3 leaf, int lod)

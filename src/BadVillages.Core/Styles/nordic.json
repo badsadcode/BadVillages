@@ -23,6 +23,7 @@
   "roofs": ["turf", "shingles"],
   "yardFence": "rail",
   "chapelFence": "stoneWall",
+  "otherFences": { "yard": ["roundpole", "picket", "crossed"], "farm": ["roundpole"], "chapel": ["picket", "iron"] },
   "trees": ["conifer", "birch", "conifer", "birch", "fruit"],
   "facade": {
     "walls": ["#c4604c", "#ffffff", "#ffd48a", "#b0522f", "#9a8c84", "#cdd6d2"], "roofs": ["#ffffff", "#f2ecc8", "#dfe8d0"],

@@ -23,6 +23,7 @@
   "roofs": ["shingles", "turf"],
   "yardFence": "rail",
   "chapelFence": "picket",
+  "otherFences": { "yard": ["zigzag", "crossed", "stakes"], "farm": ["zigzag"], "chapel": ["crossed", "stoneWall"] },
   "trees": ["conifer", "conifer", "conifer", "birch", "broadleaf"],
   "facade": {
     "walls": ["#ffffff", "#e2c8ac", "#c9b49c", "#ffe9cf", "#d8ccc0"], "roofs": ["#ffffff", "#d8d2cc", "#e6d6c0", "#cfd6c4"],

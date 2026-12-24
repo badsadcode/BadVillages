@@ -24,6 +24,7 @@
   "roofs": ["thatch", "shingles"],
   "yardFence": "picket",
   "chapelFence": "picket",
+  "otherFences": { "yard": ["stakes", "boards", "wattle"], "farm": ["roundpole", "crossed"], "chapel": ["boards", "hedge"] },
   "trees": ["birch", "broadleaf", "conifer", "poplar", "fruit"],
   "shrine": true,
   "facade": {

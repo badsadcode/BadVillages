@@ -110,7 +110,7 @@ public sealed partial class Planner
         if (fenced)
         {
             float gate = PropMesher.GateWidth / 2, at = rng.Signed() * (x - gate - 0.6f);
-            var kind = _style.YardFence;
+            var kind = PickFence(plot, _recipe.YardFence, _style.YardFence, _style.OtherFences.Yard, 2, 0);
             Fence(plot.Area, new(x, wall), new(x, z), kind);
             Fence(plot.Area, new(x, z), new(at + gate, z), kind);
             _plan.Fences.Add(new FenceRun(plot.Area.ToWorld(at + gate, z), plot.Area.ToWorld(at - gate, z), kind, true));
@@ -143,12 +143,28 @@ public sealed partial class Planner
     /// <summary>Steepest ground a villager will walk on, rise over run.</summary>
     public const float MaxWalkSlope = 0.75f;
 
+    /// <summary>What a plot is fenced with: what the recipe says, or the style's usual kind, or sometimes another that suits it.</summary>
+    /// <param name="most">Other kinds in one village. Each costs up to three draw calls.</param>
+    /// <param name="use">Keeps the dice for yards, farms and chapels apart.</param>
+    private FenceKind PickFence(Plot plot, FenceKind? wish, FenceKind usual, FenceKind[] others, int most, int use)
+    {
+        var kind = wish ?? usual;
+        if (wish is null && others.Length > 0 && _recipe.FenceVariety > 0)
+        {
+            var here = others.OrderBy(k => Noise.Hash((int)k, 40 + use, _seed)).Take(most).ToArray();
+            var rng = Stream(60000 + plot.Id * 4 + use);
+            if (rng.Chance(_recipe.FenceVariety)) kind = here[(int)(rng.Value() * 0.999f * here.Length)];
+        }
+        _catalog.NeedFence(kind);
+        return kind;
+    }
+
     private void Fence(Plot plot)
     {
         var a = plot.Area;
         float x = a.Half.X - 0.3f, z = a.Half.Y - 0.3f, gate = PropMesher.GateWidth / 2;
-        var front = plot.Kind == PlotKind.Chapel ? _style.ChapelFence : _style.YardFence;
-        var rest = plot.Kind == PlotKind.Farm ? FenceKind.Rail : front;
+        var front = plot.Kind == PlotKind.Chapel ? PickFence(plot, _recipe.ChapelFence, _style.ChapelFence, _style.OtherFences.Chapel, 1, 2) : PickFence(plot, _recipe.YardFence, _style.YardFence, _style.OtherFences.Yard, 2, 0);
+        var rest = plot.Kind == PlotKind.Farm ? PickFence(plot, _recipe.FarmFence, FenceKind.Rail, _style.OtherFences.Farm, 1, 1) : front;
         void Run(Vector2 from, Vector2 to, FenceKind kind) => Fence(a, from, to, kind);
         Run(new(-x, z), new(plot.GateX - gate, z), front);
         _plan.Fences.Add(new FenceRun(a.ToWorld(plot.GateX - gate, z), a.ToWorld(plot.GateX + gate, z), front, true));

@@ -14,7 +14,8 @@ public sealed class GlbBuilder
     /// <param name="uri">Refers to a file next to the GLB instead of embedding the picture.</param>
     public int Material(string name, Image image, bool repeat, string? uri = null)
     {
-        _samplers.Add(new JsonObject { ["magFilter"] = 9729, ["minFilter"] = 9987, ["wrapS"] = repeat ? 10497 : 33071, ["wrapT"] = 33071 });
+        int wrap = repeat ? 10497 : 33071; // the same both ways: Godot has one switch and clamps when they differ
+        _samplers.Add(new JsonObject { ["magFilter"] = 9729, ["minFilter"] = 9987, ["wrapS"] = wrap, ["wrapT"] = wrap });
         _images.Add(uri is not null ? new JsonObject { ["uri"] = uri } : new JsonObject { ["name"] = name, ["mimeType"] = "image/png", ["bufferView"] = View(image.ToPng(), null) });
         _textures.Add(new JsonObject { ["sampler"] = _samplers.Count - 1, ["source"] = _images.Count - 1 });
         _materials.Add(new JsonObject

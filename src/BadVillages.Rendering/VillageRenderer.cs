@@ -279,7 +279,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         Parameter(TextureParameterName.TextureMinFilter, (int)GLEnum.LinearMipmapLinear);
         Parameter(TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
         Parameter(TextureParameterName.TextureWrapS, (int)(repeat ? GLEnum.Repeat : GLEnum.ClampToEdge));
-        Parameter(TextureParameterName.TextureWrapT, (int)GLEnum.ClampToEdge);
+        Parameter(TextureParameterName.TextureWrapT, (int)(repeat ? GLEnum.Repeat : GLEnum.ClampToEdge));
         _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)0x84FE, 8f); // anisotropy: walls and roads are seen at flat angles
         _gl.GetError(); // not every GLES driver knows it
         return texture;

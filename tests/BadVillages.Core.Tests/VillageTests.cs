@@ -189,6 +189,7 @@ public class VillageTests
                         triangles += (int)gltf["accessors"]![(int)gltf["meshes"]![(int)mesh]!["primitives"]![0]!["indices"]!]!["count"]! / 3;
                 Assert.Equal(village.Cost(level).Triangles, triangles);
                 Assert.Equal(2, gltf["materials"]!.AsArray().Count);
+                foreach (var sampler in gltf["samplers"]!.AsArray()) Assert.Equal((int)sampler!["wrapS"]!, (int)sampler["wrapT"]!); // Godot smears the atlas otherwise
             }
             Assert.Equal(village.Recipe, VillageRecipe.FromJson(File.ReadAllText(files.Single(f => f.EndsWith(".village.json", StringComparison.Ordinal)))));
             Assert.NotNull(JsonNode.Parse(File.ReadAllText(files.Single(f => f.EndsWith(".layout.json", StringComparison.Ordinal)))));
@@ -256,5 +257,23 @@ public class VillageTests
             }
             throw new InvalidOperationException($"No ground under {p}.");
         }
+    }
+
+    /// <summary>The command line gives every setting an option of its own, beside these.</summary>
+    [Fact]
+    public void SettingKeysDoNotClashWithCommandLineOptions()
+    {
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground"];
+        var keys = VillageParameters.All.Select(p => p.Key).ToList();
+        Assert.Empty(keys.Intersect(taken));
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void SeedMapsAreRepeatableAndDiffer()
+    {
+        byte[] Map(ulong seed) => MapPainter.Paint(Planner.Plan(new VillageRecipe { Seed = seed }), 108).Pixels;
+        Assert.Equal(Map(3), Map(3));
+        Assert.NotEqual(Map(3), Map(4));
     }
 }

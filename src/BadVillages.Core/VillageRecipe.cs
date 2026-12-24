@@ -92,7 +92,7 @@ public static class VillageParameters
         new("plotdepth", "Plots", "Plot depth", "Metres back from the street", 22, 46, 0.5f, r => r.PlotDepth, (r, v) => r with { PlotDepth = v }),
         new("spacing", "Plots", "Spacing", "Metres between plots", 0.5f, 14, 0.5f, r => r.Spacing, (r, v) => r with { Spacing = v }),
         new("farms", "Plots", "Farms", "Share of homes with a barn", 0, 1, 0.05f, r => r.Farms, (r, v) => r with { Farms = v }),
-        new("models", "Buildings", "House models", "Different houses to build. Fewer means fewer draw calls", 1, 8, 1, r => r.HomeModels, (r, v) => r with { HomeModels = v }),
+        new("variety", "Buildings", "House models", "Different houses to build. Fewer means fewer draw calls", 1, 8, 1, r => r.HomeModels, (r, v) => r with { HomeModels = v }),
         new("scale", "Buildings", "House size", "Length and depth of houses and barns", 0.8f, 1.25f, 0.05f, r => r.BuildingScale, (r, v) => r with { BuildingScale = v }),
         new("pitch", "Buildings", "Roof steepness", "Relative to the style", 0.7f, 1.3f, 0.05f, r => r.RoofPitch, (r, v) => r with { RoofPitch = v }),
         new("sag", "Buildings", "Roof sag", "How tired the ridges look", 0, 2.5f, 0.1f, r => r.RoofSag, (r, v) => r with { RoofSag = v }),

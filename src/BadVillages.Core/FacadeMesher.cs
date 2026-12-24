@@ -67,6 +67,7 @@ internal static class FacadeMesher
     {
         var f = h.Facade;
         foreach (float x in f.Dormers) Dormer(b, h, x, lod);
+        if (h.FrontGable > 0) FrontGable(b, h, lod);
         if (!f.Finials || lod == 2) return;
         float top = roof.RidgeY + roof.Thickness;
         foreach (int end in (int[])[1, -1])
@@ -75,6 +76,26 @@ internal static class FacadeMesher
                 float x = end * (roof.HalfLength + 0.03f + side * 0.02f);
                 b.Beam(new(x, top - 0.6f * h.Pitch, side * 0.6f), new(x, top + 0.42f * h.Pitch, side * -0.42f), Vector3.UnitX, 0.05f, 0.13f, lod == 0);
             }
+    }
+
+    /// <summary>The front wall carried up into a gable, with a roof of its own that runs back into the main one.</summary>
+    private static void FrontGable(MeshBuilder b, HallPlan h, int lod)
+    {
+        float half = h.FrontGable / 2, peak = half * h.Pitch, front = h.RoofDepth / 2 + 0.01f, length = half + 0.25f;
+        var wall = new BuildingMesher.Wall(new(0, h.TopHeight, front), Vector3.UnitX, Vector3.UnitZ, h.FrontGable);
+        var strip = Atlas.For(h.Style.Gable);
+        using (b.Shade(BuildingMesher.GableTint(h)))
+            b.Triangle(wall.At(-half, 0), wall.At(half, 0), wall.At(0, peak), strip.Uv(0, 0), strip.Uv(half * 2, 0), strip.Uv(half, MathF.Min(1, peak / strip.Height)));
+        if (h.Style.Gable == WallKind.Timber && lod < 2)
+        {
+            float rail = peak * 0.52f, reach = half * (1 - rail / peak);
+            BuildingMesher.FlatBeam(b, wall, new(-reach, rail), new(reach, rail), 0.16f, lod);
+            BuildingMesher.FlatBeam(b, wall, new(0, rail), new(0, peak - 0.05f), 0.16f, lod);
+            foreach (int s in (int[])[1, -1]) BuildingMesher.FlatBeam(b, wall, new(s * half * 0.72f, 0.1f), new(s * half * 0.3f, rail), 0.15f, lod);
+        }
+        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, front - length / 2)))
+        using (b.Shade(h.Facade.Roof))
+            new RoofShape(length, h.FrontGable, h.TopHeight, h.Pitch, 0.12f, 0.24f, h.Style.RoofThickness * 0.9f, 0, 0).Build(b, Atlas.Roof(h.Style.Roof), Math.Max(lod, 1), false);
     }
 
     private static void Dormer(MeshBuilder b, HallPlan h, float x, int lod)

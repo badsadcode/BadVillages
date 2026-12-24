@@ -6,14 +6,14 @@ namespace BadVillages.Rendering;
 /// <summary>What the renderer shows: a village on its slab of land, or one model on a lawn.</summary>
 /// <param name="Turning">Models that turn around their Z axis, in radians per second.</param>
 public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instance> Instances, IReadOnlyList<MeshData> Ground, Image GroundTexture, Image Atlas,
-    MeshData? Water, MeshData Skirt, Vector3 Center, float Radius, IReadOnlyDictionary<int, float> Turning, Func<Vector2, float> HeightAt, float LandSize = 0, Image? AtlasNormal = null)
+    MeshData? Water, MeshData Skirt, Vector3 Center, float Radius, IReadOnlyDictionary<int, float> Turning, Func<Vector2, float> HeightAt, float LandSize = 0, Image? AtlasNormal = null, bool Paved = false)
 {
     public static ViewScene Of(Village village)
     {
         var t = village.Plan.Terrain;
         float half = t.Size / 2, middle = t.HeightAt(Vector2.Zero);
         return new ViewScene(village.Models, village.Instances, village.Ground, village.GroundTexture, village.Atlas, village.Water.TriangleCount > 0 ? village.Water : null, Edge(village.Plan), new Vector3(0, middle, 0), half * 1.35f,
-            TurningModels(village), p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))), t.Size, village.AtlasNormal);
+            TurningModels(village), p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))), t.Size, village.AtlasNormal, village.Plan.Paved);
     }
 
     private static Dictionary<int, float> TurningModels(Village village)

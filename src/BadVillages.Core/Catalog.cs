@@ -25,6 +25,8 @@ public sealed class Catalog
 
     public IReadOnlyList<Model> Models => _models;
     public IReadOnlyList<int> Houses { get; }
+    /// <summary>What a town's streets are lined with; elsewhere empty.</summary>
+    public IReadOnlyList<int> Townhouses { get; } = [];
     public IReadOnlyList<int> Barns { get; }
     public int Chapel { get; }
     public int Mill { get; }
@@ -38,10 +40,15 @@ public sealed class Catalog
     public Catalog(VillageRecipe recipe, BuildingStyle style)
     {
         ulong seed = Rng.Key(recipe.Seed, 100);
-        var straw = Atlas.Roof(Math.Max(0, Array.IndexOf(style.Roofs, RoofKind.Thatch)));
+        var straw = Array.IndexOf(style.Roofs, RoofKind.Thatch) is >= 0 and var thatch ? Atlas.Roof(thatch) : Atlas.Straw;
         var leaf = Image.Color(style.Colors["leaf"]);
 
         int houses = (int)recipe.HomeModels;
+        if (recipe.Settlement == Settlement.Town)
+        {
+            Townhouses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.Townhouse(style, recipe, "Townhouse" + (char)('A' + i), Rng.Key(seed, 60 + i))))];
+            houses = Math.Min(houses, 2); // for the few farms
+        }
         Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Rng.Key(seed, i))))];
         Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Rng.Key(seed, 20 + i))))];
         Chapel = Building(BuildingPlan.Chapel(style, recipe, Rng.Key(seed, 40)));
@@ -104,6 +111,10 @@ public sealed class Catalog
         ModelLod Lod(int lod, float distance) => new(PropMesher.Make(b => BridgeMesher.Build(b, kind, width, length, drop, lod)), distance);
         return _bridges[(kind, width, length, drop)] = Register(new Model("Bridge" + (_bridges.Count + 1), ModelKind.Part, [Lod(0, 45), Lod(1, 120), Lod(2, float.PositiveInfinity)]));
     }
+
+    /// <summary>A market stall under a striped cloth, in one of three colours.</summary>
+    public int Stall(int color) => Find("Stall" + (char)('A' + color)) ?? Register(new Model("Stall" + (char)('A' + color), ModelKind.Prop,
+        [.. new[] { 30f, 85, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => PropMesher.Stall(b, color, lod)), d))]));
 
     /// <param name="shaftBehind">Whether the shaft points to -Z instead of +Z.</param>
     public int Wheel(bool shaftBehind) => Find("WaterWheel") ?? Register(new Model("WaterWheel", ModelKind.Part,

@@ -21,6 +21,8 @@ static int Run(string[] args)
     string Take(string key, string fallback) => options.Remove(key, out var value) ? value : fallback;
 
     var recipe = options.Remove("recipe", out var file) ? VillageRecipe.FromJson(File.ReadAllText(file)) : new VillageRecipe();
+    // First, because it moves the settings that are given one by one below.
+    if (options.Remove("settlement", out var place)) recipe = recipe.As(Enum.TryParse<Settlement>(place, true, out var size_) && Enum.IsDefined(size_) ? size_ : throw new FormatException($"--settlement is one of: {string.Join(", ", Enum.GetNames<Settlement>()).ToLowerInvariant()}."));
     if (options.Remove("name", out var name)) recipe = recipe with { Name = name };
     if (options.Remove("style", out var style)) recipe = recipe with { Style = style };
     if (options.Remove("seed", out var seed)) recipe = recipe with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new FormatException($"--seed needs a whole number, not '{seed}'.") };
@@ -179,8 +181,8 @@ static void Help()
 
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
-        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
-        --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
+        Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
+        --shape street|crossroads|ring|longgreen|market|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
 
         """);
     foreach (var p in VillageParameters.All) Console.WriteLine($"  --{p.Key,-11} {p.Min,5} to {p.Max,-5} {p.Label}. {p.Help}");

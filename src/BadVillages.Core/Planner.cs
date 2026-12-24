@@ -43,6 +43,7 @@ public sealed partial class Planner
         {
             Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Sketch = sketch, Streets = streets,
             Tracks = [.. sketch.Of(SketchKind.Track).Select(s => s.ToLine())], Greens = [.. sketch.Of(SketchKind.Green).Select(s => s.ToArea())],
+            Squares = [.. sketch.Of(SketchKind.Square).Select(s => s.ToArea())],
         };
     }
 
@@ -50,6 +51,7 @@ public sealed partial class Planner
     {
         ShapeStreams();
         GradeRoads();
+        LevelSquares();
         BridgeStreams();
         DigPonds();
         CutChannels();
@@ -72,6 +74,7 @@ public sealed partial class Planner
         MarkRoads();
         foreach (var plot in _plan.Plots.ToList()) FurnishPlot(plot);
         FurnishGreens();
+        FurnishSquares();
         PlantBanks();
         LayFields();
         Scatter();
@@ -110,20 +113,20 @@ public sealed partial class Planner
         var rng = Stream(300);
         var heart = Heart();
         float Start(Polyline street) => heart is { } h ? street.Closest(h).Along : street.Length / 2;
-        float middle = Start(_plan.Streets[0]) + rng.Signed() * 8;
+        float first = Start(_plan.Streets[0]) + rng.Signed() * 8;
         float verge = _recipe.StreetWidth / 2 + 1.1f;
         int chapelSide = rng.Chance(0.5f) ? 1 : -1;
         var rows = new List<Row>();
         foreach (var street in _plan.Streets)
             foreach (int side in (int[])[1, -1])
-                for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == _plan.Streets[0] ? middle : Start(street)));
+                for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == _plan.Streets[0] ? first : Start(street)));
         if (_recipe.Landmark is Landmark.Chapel or Landmark.Both)
         {
             var plan = _catalog.Models[_catalog.Chapel].Plan!;
             float width = plan.Half.X * 2 + 11, depth = plan.Half.Y * 2 + 10;
-            if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
+            if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth) && !Elsewhere(PlotKind.Chapel, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
         }
-        if (_plan.Greens.Count == 0) Centre(PlotKind.Green, -chapelSide, 15, 13);
+        if (!_plan.Commons.Any()) Centre(PlotKind.Green, -chapelSide, 15, 13);
         // The tavern wants to be in the middle of things. The smithy is one of the plots along the way.
         if (_catalog.Trades.TryGetValue(Trades.Tavern, out int tavern) && _catalog.Models[tavern].Plan is { } inn)
         {
@@ -133,6 +136,8 @@ public sealed partial class Planner
         var smithy = _catalog.Trades.TryGetValue(Trades.Smithy, out int forge) ? _catalog.Models[forge].Plan : null;
 
         // The smith and the innkeeper live where they work, so each takes the place of one home.
+        bool town = _recipe.Settlement == Settlement.Town, hamlet = _recipe.Settlement == Settlement.Hamlet;
+        int previous = -1;
         int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind == PlotKind.Tavern), built = 0;
         while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
@@ -140,17 +145,33 @@ public sealed partial class Planner
             float sign = row.Way == 0 ? 1 : -1, width = _recipe.PlotWidth * rng.Range(0.88f, 1.15f), depth = _recipe.PlotDepth * rng.Range(0.88f, 1.1f);
             var kind = rng.Chance(_recipe.Farms) ? PlotKind.Farm : PlotKind.Home;
             if (kind == PlotKind.Home) depth *= 0.82f;
-            bool trade = smithy is not null && built >= Math.Min(3, homes / 2);
+            bool trade = smithy is not null && built >= (town ? homes / 2 : Math.Min(3, homes / 2));
+            float[] shrinks = trade ? [1] : [1, 0.85f, 0.72f];
+            float setback = hamlet && !trade ? rng.Value() * rng.Value() * 16 : 0, turn = hamlet && !trade ? rng.Signed() * 0.2f : 0;
+            int model = -1;
+            // A town's farms lie at its edge, where the houses end.
+            if (town && !trade && built < homes * (1 - _recipe.Farms))
+            {
+                do model = _catalog.Townhouses[rng.Index(_catalog.Townhouses.Count)]; while (model == previous && _catalog.Townhouses.Count > 1);
+                var house = _catalog.Models[model].Plan!;
+                depth = _recipe.PlotDepth * rng.Range(0.62f, 0.8f);
+                (kind, width) = (PlotKind.Townhouse, house.Half.X * 2 + house.Clearance);
+                // On corners there is no room for a yard, only for the house.
+                shrinks = [1, (house.Half.Y * 2 + 3.2f) / depth];
+            }
+            else if (town && !trade) (kind, depth) = (PlotKind.Farm, _recipe.PlotDepth);
             if (trade) (kind, width, depth) = (PlotKind.Smithy, smithy!.Half.X * 2 + 4, smithy.Half.Y * 2 + 10);
             float gap = _recipe.Spacing * rng.Range(0.6f, 1.4f);
+            // Rows of houses, with a passage to the yards here and there.
+            if (kind == PlotKind.Townhouse) gap = _recipe.Spacing - 0.2f + (rng.Chance(0.16f) ? 1.3f : 0);
             bool placed = false;
             while (!placed)
             {
                 float at = row.Taken + sign * (gap + width / 2);
                 if (row.Past(at, width)) break;
-                if (!row.Before(at, width)) foreach (float shrink in trade ? (float[])[1] : [1, 0.85f, 0.72f])
-                    if (TryPlot(row.Street, kind, row.Side, at, width, depth * shrink)) { placed = true; break; }
-                row.Taken += sign * (placed ? gap + width : 3);
+                if (!row.Before(at, width)) foreach (float shrink in shrinks)
+                    if (TryPlot(row.Street, kind, row.Side, at, width, depth * shrink, setback, turn, model)) { previous = model; placed = true; break; }
+                row.Taken += sign * (placed ? gap + width : town ? 1.5f : 3);
             }
             if (!placed) row.Full = true;
             else if (trade) { smithy = null; homes--; }
@@ -163,9 +184,14 @@ public sealed partial class Planner
 
         static (Vector2 Position, Vector2 Tangent) At(Polyline street, float at) => street.At(street.IsLoop ? (at % street.Length + street.Length) % street.Length : at);
 
-        bool Centre(PlotKind kind, int side, float width, float depth)
+        // Where many streets meet, the next one may have what the first one lacks.
+        bool Elsewhere(PlotKind kind, float width, float depth) => _recipe.Settlement == Settlement.Town &&
+            _plan.Streets.Any(street => ((int[])[1, -1]).Any(side => Centre(kind, side, width, depth, street)));
+
+        bool Centre(PlotKind kind, int side, float width, float depth, Polyline? street = null)
         {
-            var street = _plan.Streets[0];
+            float middle = street is null ? first : Start(street);
+            street ??= _plan.Streets[0];
             // The most level spot wins, with a small preference for the middle of the village.
             float? best = null;
             float lowest = float.MaxValue;
@@ -181,24 +207,32 @@ public sealed partial class Planner
             return true;
         }
 
-        bool TryPlot(Polyline street, PlotKind kind, int side, float at, float width, float depth)
+        bool TryPlot(Polyline street, PlotKind kind, int side, float at, float width, float depth, float setback = 0, float turn = 0, int model = -1)
         {
             var (position, tangent) = At(street, at);
             var away = new Vector2(-tangent.Y, tangent.X) * side;
             // Local +Z points back at the street.
-            var area = new Obb(position + away * (verge + depth / 2), new Vector2(width, depth) / 2, MathF.Atan2(-away.X, -away.Y));
+            var area = new Obb(position + away * (verge + setback + depth / 2), new Vector2(width, depth) / 2, MathF.Atan2(-away.X, -away.Y) + turn);
+            // Around a corner a row of houses starts anew.
+            if (model >= 0 && (MathF.Abs(Vector2.Dot(At(street, at - width / 2).Tangent, away)) > 0.16f || MathF.Abs(Vector2.Dot(At(street, at + width / 2).Tangent, away)) > 0.16f)) return false;
             if (area.Corners().Any(c => !_terrain.Inside(c, 3))) return false;
             if (_plan.Plots.Any(p => p.Area.Grow(0.25f).Overlaps(area))) return false;
             if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
             if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;
-            if (_plan.Greens.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) return false;
+            if (_plan.Commons.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) return false;
+            // The way from the gate must not cross somebody else's yard.
+            if (setback + MathF.Abs(turn) > 0 && _plan.Nearest(area.ToWorld(0, depth / 2)) is var way && _plan.Plots.Any(p => new Polyline([area.ToWorld(0, depth / 2), way.Street.At(way.Along).Position]) is var walk && Enumerable.Range(0, 9).Any(i => p.Area.Distance(walk.At(walk.Length * i / 8).Position) < 2.5f))) return false;
             float front = _terrain.HeightAt(area.ToWorld(0, depth / 2)), back = _terrain.HeightAt(area.ToWorld(0, -depth / 2));
             float left_ = _terrain.HeightAt(area.ToWorld(-width / 2, 0)), right_ = _terrain.HeightAt(area.ToWorld(width / 2, 0));
             if (MathF.Abs(front - back) / depth > 0.42f || MathF.Abs(left_ - right_) / width > 0.36f) return false;
+            if (model >= 0) _chosen[_plan.Plots.Count] = model;
             _plan.Plots.Add(new Plot(_plan.Plots.Count, kind, area));
             return true;
         }
     }
+
+    /// <summary>The house a town plot was made to measure for.</summary>
+    private readonly Dictionary<int, int> _chosen = [];
 
     /// <summary>Mills want wind: the highest free spot not too far from the street, with a track leading up.</summary>
     private void PlaceWindmill()
@@ -213,7 +247,7 @@ public sealed partial class Planner
                 var p = new Vector2(x, z);
                 float street = _plan.Nearest(p).Distance;
                 if (street < 20 || _plan.Plots.Any(q => q.Area.Distance(p) < half * 1.5f)) continue;
-                if (_plan.ToWater(p) < half * 1.6f || _plan.Greens.Any(g => g.Distance(p, 20) < half * 1.5f) || _plan.Tracks.Any(t => t.Closest(p).Distance < half * 1.6f)) continue;
+                if (_plan.ToWater(p) < half * 1.6f || _plan.Commons.Any(g => g.Distance(p, 20) < half * 1.5f) || _plan.Tracks.Any(t => t.Closest(p).Distance < half * 1.6f)) continue;
                 float score = _terrain.HeightAt(p) - street * 0.035f - _terrain.SlopeAt(p) * 8;
                 if (score > bestScore) (best, bestScore) = (p, score);
             }
@@ -264,6 +298,7 @@ public sealed partial class Planner
             case PlotKind.Smithy: Add(plot, _catalog.Trades[Trades.Smithy], 0, a.Half.Y - 6 - Half(_catalog.Trades[Trades.Smithy]).Y, 0); return;
             case PlotKind.Tavern: Add(plot, _catalog.Trades[Trades.Tavern], 0, a.Half.Y - 7.5f - Half(_catalog.Trades[Trades.Tavern]).Y, 0); return;
             case PlotKind.Green: return;
+            case PlotKind.Townhouse: Add(plot, _chosen[plot.Id], 0, a.Half.Y - rng.Range(1.15f, 1.5f) - Half(_chosen[plot.Id]).Y, 0); return;
         }
 
         // The house: long side or narrow side to the street, always with the door towards the street or the yard.
@@ -382,7 +417,7 @@ public sealed partial class Planner
     /// <summary>Gates are opposite the main door, as far as the plot allows.</summary>
     private static float GateFor(Plot plot, PlacedBuilding house)
     {
-        float limit = plot.Area.Half.X - 2;
+        float limit = plot.Area.Half.X - (plot.Kind == PlotKind.Townhouse ? 0.6f : 2);
         return Math.Clamp(plot.Area.ToLocal((house with { ApproachLength = 1 }).Foot).X, -limit, limit);
     }
 

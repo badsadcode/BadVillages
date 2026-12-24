@@ -5,7 +5,8 @@ namespace BadVillages.Core;
 /// <summary>Paints grass, roads, yards and fields into one picture for the whole terrain.</summary>
 public static class GroundPainter
 {
-    /// <remarks>With the rich look, alpha says how much is earth instead of grass, which tells <see cref="GroundDetail"/> where to go.</remarks>
+    /// <remarks>With the rich look, alpha says how much is earth instead of grass, which tells <see cref="GroundDetail"/> where to go.
+    /// Where some of the ground is paved, 0 to a half is grass to earth and a half to 1 earth to paving; see <see cref="Split"/>.</remarks>
     /// <param name="overlay">Only what the village did to the ground; alpha says how much of the grass is gone. For land that has its own look.</param>
     public static Image Paint(VillagePlan plan, int size, bool overlay = false)
     {
@@ -23,6 +24,8 @@ public static class GroundPainter
         var water = ToWater(plan);
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
+        var paved = plan.Paved ? Paving(plan, street) : null;
+        var cobble = Vector3.Lerp(C("stone"), dirt, 0.22f);
         var walls = new float[Terrain.Side * Terrain.Side];
         var yards = new float[walls.Length];
         Parallel.For(0, Terrain.Side, z =>
@@ -99,12 +102,21 @@ public static class GroundPainter
                     Cover(dirt * (0.72f + 0.1f * fine), 0.8f * Curve.Smooth(0.9f, 0.1f, shore + wobble * 0.6f) * (1 - bare));
                     Cover(soil * 0.45f, Curve.Smooth(0, -2.2f, shore) * (1 - bare));
                 }
+                float paving = 0;
+                if (paved is not null)
+                {
+                    // The edge crumbles stone by stone.
+                    float worn = Noise.Fbm(p.X * 0.8f, p.Y * 0.8f, seed + 50, 2) * 0.35f + 0.25f * (Noise.Hash((int)MathF.Floor(p.X * 5), (int)MathF.Floor(p.Y * 5), seed + 51) - 0.5f);
+                    paving = Curve.Smooth(0.42f, 0.58f, t.Sample(paved, p) + worn * 0.6f);
+                    if (channel is not null) paving *= Curve.Smooth(0.05f, -0.3f, t.Sample(channel, p));
+                    if (paving > 0) Cover(Cobbles(p, fine, broad), paving);
+                }
                 if (overlay) color = added / covered;
                 // Grain at the size of the pixels keeps the ground from looking blurred up close.
                 color *= 0.955f + 0.09f * Noise.Hash(x, y, seed) + 0.05f * Noise.Value(p.X * 4.2f, p.Y * 4.2f, seed + 30);
                 image.Set(x, y, color);
                 if (overlay) image.Pixels[(y * size + x) * 4 + 3] = (byte)(covered * 255);
-                if (rich) image.Pixels[(y * size + x) * 4 + 3] = (byte)(earth * 255);
+                if (rich) image.Pixels[(y * size + x) * 4 + 3] = (byte)((paved is null ? earth : MathF.Max(earth * 0.5f, 0.5f * paving + 0.5f * paving * paving)) * 255);
 
                 float Track(float distance, float w)
                 {
@@ -116,6 +128,14 @@ public static class GroundPainter
             }
         });
         return image;
+
+        // Pale where feet polish it, darker and greener where nobody walks.
+        Vector3 Cobbles(Vector2 p, float fine, float broad)
+        {
+            float worn = Noise.Fbm(p.X / 5, p.Y / 5, seed + 52, 3), stone = Noise.Hash((int)MathF.Floor(p.X * 5.5f), (int)MathF.Floor(p.Y * 5.5f), seed + 53);
+            var color = cobble * (0.94f + 0.16f * worn + 0.08f * fine + 0.10f * (stone - 0.5f));
+            return Vector3.Lerp(color, grass * 0.9f, 0.16f * Curve.Smooth(0.1f, 0.5f, broad - worn * 0.5f));
+        }
 
         // Darker clover, bleached tips and flowers that keep together.
         Vector3 Meadow(Vector2 p, Vector3 color, float broad, float fine)
@@ -140,6 +160,51 @@ public static class GroundPainter
         }
     }
 
+    /// <summary>How much every point of the grid is paved: squares with the road around them, and in a town the streets up to the houses.</summary>
+    private static float[] Paving(VillagePlan plan, float[] street)
+    {
+        var t = plan.Terrain;
+        var squares = Distances(t, plan.Squares);
+        bool town = plan.Recipe.Settlement == Settlement.Town;
+        float half = plan.Recipe.StreetWidth / 2;
+        var fronts = plan.Plots.Where(p => p.Kind is PlotKind.Townhouse or PlotKind.Tavern or PlotKind.Smithy or PlotKind.Chapel).Select(p => p.Area).ToList();
+        var map = new float[street.Length];
+        Parallel.For(0, map.Length, i =>
+        {
+            var p = t.PointAt(i % Terrain.Side, i / Terrain.Side);
+            float share = Curve.Smooth(half + 1.4f, half - 0.4f, squares[i]);
+            if (town && street[i] < half + 6 && fronts.Count > 0)
+            {
+                // Beyond the last houses the street goes on as earth.
+                float urban = Curve.Smooth(20, 9, fronts.Min(f => f.Distance(p)));
+                share = MathF.Max(share, urban * Curve.Smooth(half + 1.1f, half + 0.1f, street[i]));
+                foreach (var plot in plan.Plots)
+                {
+                    if (plot.Kind != PlotKind.Townhouse || !plot.Area.Grow(1.4f).Contains(p)) continue;
+                    // In front of a house up to its wall, and a little into the passage beside it.
+                    float along = plot.Area.ToLocal(p).Y - plot.Area.Half.Y;
+                    share = MathF.Max(share, Curve.Smooth(-3.2f, -1.6f, along));
+                }
+            }
+            map[i] = share;
+        });
+        return map;
+    }
+
+    /// <summary>What the alpha of a paved village's ground says: how much is earth or paving instead of grass, and how much is paving.</summary>
+    public static (Image Earth, Image Paving) Split(Image ground)
+    {
+        Image earth = new(ground.Width, ground.Height), paving = new(ground.Width, ground.Height);
+        for (int y = 0; y < ground.Height; y++)
+            for (int x = 0; x < ground.Width; x++)
+            {
+                float a = ground.Pixels[(y * ground.Width + x) * 4 + 3] / 255f * 2;
+                earth.Set(x, y, new Vector3(MathF.Min(a, 1)));
+                paving.Set(x, y, new Vector3(MathF.Max(a - 1, 0)));
+            }
+        return (earth, paving);
+    }
+
     /// <summary>
     /// How much of the wild has to go, one pixel per height sample: white on plots, fields and roads, fading out over
     /// the clearing around them.
@@ -150,7 +215,7 @@ public static class GroundPainter
         var t = plan.Terrain;
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
-        var greens = Distances(t, plan.Greens);
+        var greens = Distances(t, [.. plan.Commons]);
         var water = ToWater(plan);
         var image = new Image(Terrain.Side, Terrain.Side);
         Parallel.For(0, Terrain.Side, z =>

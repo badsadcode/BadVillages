@@ -73,6 +73,7 @@ public sealed record Facade
 
     private static List<float> PlaceDormers(HallPlan hall, float shift)
     {
+        if (hall.FrontGable > 0) return [];
         var roof = BuildingMesher.RoofOf(hall);
         // Its little ridge has to end in the slope, well below the main one.
         if ((hall.RoofDepth / 2 - DormerSetback) * hall.Pitch - hall.Sag < DormerHeight + DormerWidth / 2 * DormerPitch + 0.6f) return [];

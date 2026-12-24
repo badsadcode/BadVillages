@@ -252,8 +252,57 @@ public static class RichAtlas
     {
         RoofKind.Thatch => (u, v) => Thatch(u, v, color),
         RoofKind.Tiles => (u, v) => Tiles(u, v, color),
+        RoofKind.Turf => (u, v) => Turf(u, v, color),
+        RoofKind.Slate => (u, v) => Slates(u, v, color),
         _ => (u, v) => Shingles(u, v, color),
     };
+
+    /// <summary>Sods with grass that hangs over a strip of earth at the eaves.</summary>
+    private static Dot Turf(float u, float v, Vector3 color)
+    {
+        float patch = Noise.Fbm(u * 6, v * 3, 60, 4, 0.55f, 6), tuft = Noise.Fbm(u * 44, v * 26, 61, 3, 0.55f, 44);
+        // Blades of three sizes, bent by the wind.
+        float lean = u + v * 0.012f * MathF.Sin(u * MathF.Tau * 3), blade = Noise.Value(lean * 520, v * 60, 62, 520) * 0.6f + Noise.Value(lean * 210, v * 34, 63, 210) * 0.4f;
+        float hem = 0.035f + 0.02f * Noise.Value(u * 260, 0, 64, 260) + 0.015f * Noise.Value(u * 40, 0, 65, 40);
+        if (v < hem) return new Dot(new Vector3(0.34f, 0.26f, 0.18f) * (0.85f + 0.3f * blade), -0.01f);
+        float dry = Curve.Smooth(-0.05f, 0.55f, patch + 0.25f * tuft), moss = Curve.Smooth(0.15f, 0.5f, Noise.Fbm(u * 14, v * 8, 66, 3, 0.55f, 14));
+        var tone = Vector3.Lerp(color, new Vector3(0.62f, 0.57f, 0.32f), dry * 0.5f);
+        tone = Vector3.Lerp(tone, Moss * 0.85f, moss * 0.45f);
+        tone = Vary(tone, 0.92f + 0.20f * blade + 0.20f * tuft, 0.05f * tuft);
+        // A few flowers, each a couple of centimetres.
+        float fx = u * 160, fy = v * 100; int cx = (int)fx, cy = (int)fy;
+        float roll = Noise.Hash(cx, cy, 67);
+        if (roll > 0.975f && patch < 0.25f && Vector2.Distance(new Vector2(fx - cx, fy - cy), new Vector2(0.5f)) < 0.34f)
+            tone = roll > 0.988f ? new Vector3(0.90f, 0.88f, 0.80f) : new Vector3(0.86f, 0.72f, 0.28f);
+        return new Dot(tone, 0.020f * tuft + 0.010f * blade + 0.02f);
+    }
+
+    /// <summary>Thin split stone: straight edges, and every one its own grey, blue or purple.</summary>
+    private static Dot Slates(float u, float v, Vector3 color)
+    {
+        const int rows = 15, columns = 26;
+        float y = v * rows, fy = y - (int)y; int row = (int)y;
+        var (column, fx) = At(row);
+        float lip = 0.03f + 0.05f * Noise.Hash(column, row, 70) + 0.025f * Noise.Value(u * 400, row, 71, 400);
+        if (fy < lip) { row--; fy += 1; (column, fx) = At(row); }
+        float random = Noise.Hash(column, row, 72), other = Noise.Hash(column, row, 73), side = MathF.Min(fx, 1 - fx);
+        float layers = Noise.Fbm(fx * 5 + column * 7, v * 60 + fx * 3, (ulong)(row + 80), 3, 0.6f), weather = Noise.Fbm(u * 7, v * 4, 74, 4, 0.55f, 7);
+        // Split stone breaks in thin steps.
+        float step = MathF.Floor((layers + 1) * 3) / 6;
+        var tone = Vary(color, 0.78f + 0.36f * random + 0.10f * layers + 0.08f * weather, 0.20f * (other - 0.5f)) * (random > 0.95f ? 0.75f : 1);
+        tone *= 1 - 0.45f * Curve.Smooth(0.66f, 1.05f, fy);
+        float lichen = Curve.Smooth(0.34f, 0.44f, Noise.Fbm(u * 70, v * 44, 75, 3, 0.5f, 70) + 0.35f * weather);
+        tone = Vector3.Lerp(tone, new Vector3(0.66f, 0.65f, 0.50f), lichen * 0.35f);
+        float joint = Curve.Smooth(0.015f, 0.045f, side);
+        return new Dot(tone * (0.45f + 0.55f * joint), 0.022f * (1 - fy) + 0.008f * random + 0.004f * step + 0.010f * (other - 0.5f) * (fx * 2 - 1) - 0.012f * (1 - joint));
+
+        (int, float) At(int r)
+        {
+            float x = u * columns + (r & 1) * 0.5f + 0.16f * Noise.Value(u * columns, r * 5.3f, 76, columns);
+            int c = (int)MathF.Floor(x);
+            return ((c + columns) % columns, x - c);
+        }
+    }
 
     private static Dot Thatch(float u, float v, Vector3 color)
     {

@@ -6,10 +6,10 @@ using System.Text.Json.Serialization;
 namespace BadVillages.Core;
 
 /// <summary>Which sketch a village starts from.</summary>
-public enum VillageShape { Street, Crossroads, Ring, LongGreen, Drawn }
+public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Drawn }
 
-/// <summary>A road has plots along it, a track does not. Greens and ponds are areas, a stream is a line that finds its own way down.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream }
+/// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -43,7 +43,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
         var raw = new Polyline(stroke);
         int n = Math.Clamp((int)(raw.Length / 3), 2, 400);
         var line = Enumerable.Range(0, n + 1).Select(i => raw.At(raw.Length * i / n).Position).ToArray();
-        bool area = kind is SketchKind.Green or SketchKind.Pond, closes = area || raw.Length > 40 && Vector2.Distance(line[0], line[^1]) < 7;
+        bool area = Encloses(kind), closes = area || raw.Length > 40 && Vector2.Distance(line[0], line[^1]) < 7;
         for (int pass = 0; pass < 3; pass++)
         {
             var before = line.ToArray();
@@ -73,7 +73,8 @@ public sealed class SketchShape : IEquatable<SketchShape>
         }
     }
 
-    public bool IsArea => Kind is SketchKind.Green or SketchKind.Pond;
+    public bool IsArea => Encloses(Kind);
+    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square;
     /// <summary>A line that ends where it starts: a ring road, or a moat.</summary>
     public bool IsLoop => !IsArea && Points.Count > 3 && Points[0] == Points[^1];
     public string Name => Kind.ToString().ToLowerInvariant();
@@ -87,7 +88,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
 }
 
 /// <summary>
-/// The general shape of a village: its roads, greens, ponds and streams. The generator draws one for every
+/// The general shape of a village: its roads, greens, squares, ponds and streams. The generator draws one for every
 /// <see cref="VillageShape"/>, people can draw their own, and the planner cannot tell the difference.
 /// </summary>
 [JsonConverter(typeof(SketchJson))]

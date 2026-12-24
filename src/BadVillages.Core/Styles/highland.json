@@ -1,0 +1,37 @@
+{
+  "id": "highland",
+  "name": "Highland stone",
+  "house": {
+    "walls": "stone", "gable": "stone", "roof": 0,
+    "length": [8, 10.6], "depth": [5.2, 5.8], "wallHeight": [2.3, 2.5], "pitch": [42, 47],
+    "overhang": 0.25, "gableOverhang": 0.12, "roofThickness": 0.14, "sag": [0.02, 0.12],
+    "upperFloor": 0.3, "gableToStreet": 0.15
+  },
+  "barn": {
+    "walls": "stone", "gable": "stone", "roof": 1,
+    "length": [9.5, 12], "depth": [6, 6.8], "wallHeight": [2.8, 3.2], "pitch": [42, 47],
+    "overhang": 0.35, "gableOverhang": 0.25, "roofThickness": 0.34, "sag": [0.08, 0.25], "hip": [0.2, 0.6]
+  },
+  "chapel": {
+    "walls": "stone", "gable": "stone", "roof": 0,
+    "length": [10, 11], "depth": [5.8, 6.4], "wallHeight": [3.8, 4.2], "pitch": [50, 55],
+    "overhang": 0.25, "gableOverhang": 0.12, "roofThickness": 0.14
+  },
+  "steeple": "spire",
+  "mill": "tower",
+  "bridge": "stone",
+  "roofs": ["slate", "thatch"],
+  "yardFence": "stoneWall",
+  "chapelFence": "stoneWall",
+  "trees": ["broadleaf", "conifer", "birch", "fruit"],
+  "facade": {
+    "walls": ["#ffffff"], "roofs": ["#ffffff", "#e2dcea", "#dfeae2", "#ece4d8"],
+    "paints": ["#7c2f2c", "#2f5568", "#d8d2c0", "#3f5e45"],
+    "flowerBoxes": 0.35, "dormers": 0.5, "noShutters": 0.6
+  },
+  "colors": {
+    "wall": "#d9d4c4", "wallGap": "#a8a08c", "boards": "#74624f", "stone": "#9a9486", "roof0": "#626872", "roof1": "#8f8058",
+    "wood": "#57483a", "door": "#7c2f2c", "frame": "#e3ddcc", "shutter": "#2f5568", "accent": "#5a3f63",
+    "grass": "#64783f", "grassDry": "#918b55", "dirt": "#857862", "soil": "#574737", "crop": "#bfa75c", "leaf": "#50703a"
+  }
+}

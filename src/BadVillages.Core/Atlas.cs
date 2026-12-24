@@ -8,11 +8,12 @@ namespace BadVillages.Core;
 /// <param name="Rows">Height, in 1024ths.</param>
 /// <param name="Width">Metres covered before it repeats.</param>
 /// <param name="Height">Metres from the bottom to the top of the band.</param>
-public readonly record struct Strip(int Top, int Rows, float Width, float Height)
+/// <param name="Start">Where it begins, as a share of the atlas. Only for a band that is too narrow to repeat.</param>
+public readonly record struct Strip(int Top, int Rows, float Width, float Height, float Start = 0)
 {
     private const float Guard = 4; // rows never sampled at the edges, against bleeding in small mips
 
-    public float U(float metres) => metres / Width;
+    public float U(float metres) => Start == 0 ? metres / Width : Start + metres / Width; // a plain sum would turn -0 into 0 and change every exported file
     /// <summary><paramref name="up"/> is 0 at the bottom of the band and 1 at the top.</summary>
     public float V(float up) => (Top + Guard + (1 - up) * (Rows - 2 * Guard)) / 1024f;
     public Vector2 Uv(float metres, float up) => new(U(metres), V(up));
@@ -46,6 +47,9 @@ public static class Atlas
     public static readonly Tile PaintedShutter = new(672, 784, 64, 64);
     public static readonly Tile Iron = Swatch(0), Hay = Swatch(1), Soil = Swatch(2), Water = Swatch(3), Lime = Swatch(4), Accent = Swatch(5),
         Grass = Swatch(6), Dark = Swatch(7), PlainWood = Swatch(8), Gold = Swatch(9);
+
+    /// <summary>For haystacks where no roof is thatched: a thin slice of <see cref="Hay"/>, which is all a band can take from it.</summary>
+    public static readonly Strip Straw = new(968, 56, 1e5f, 1.2f, 84 / 1024f);
 
     private static Tile Swatch(int i) => new(i * 56, 968, 56, 56);
 
@@ -220,6 +224,12 @@ public static class Atlas
             float straw = Noise.Value(u * 260, v * 7, 5, 260) * 0.6f + Noise.Value(u * 110, v * 4, 6, 110) * 0.4f;
             float patch = Noise.Fbm(u * 6, v * 3, 8, 3, 0.5f, 6);
             return color * (0.78f + 0.24f * Curve.Smooth(0, 0.35f, step) + 0.20f * straw + 0.13f * patch) * (v > 0.94f ? 0.85f : 1);
+        },
+        RoofKind.Turf => (u, v) =>
+        {
+            float tuft = Noise.Fbm(u * 60, v * 34, 8, 3, 0.55f, 60), patch = Noise.Fbm(u * 6, v * 3, 9, 3, 0.5f, 6);
+            var tone = Vector3.Lerp(color, new Vector3(0.62f, 0.58f, 0.32f), Curve.Smooth(0, 0.6f, patch) * 0.5f) * (0.95f + 0.22f * tuft);
+            return v < 0.04f ? new Vector3(0.36f, 0.28f, 0.19f) * (1 + 0.2f * tuft) : tone;
         },
         _ => (u, v) =>
         {

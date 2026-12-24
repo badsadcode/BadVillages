@@ -3,8 +3,8 @@ using System.Numerics;
 namespace BadVillages.Core;
 
 /// <summary>
-/// Two small tiles that repeat over the ground picture and carry what it is too coarse for: blades of grass, and earth
-/// with pebbles. Red is light and shade, on average exactly half, so twice red times the picture keeps its colours.
+/// Three small tiles that repeat over the ground picture and carry what it is too coarse for: blades of grass, and earth
+/// with pebbles, and cobbles. Red is light and shade, on average exactly half, so twice red times the picture keeps its colours.
 /// Green and blue are the slope, like the red and green of a normal map.
 /// </summary>
 public static class GroundDetail
@@ -13,9 +13,10 @@ public static class GroundDetail
     public const float TileSize = 3;
     private const int Side = 1024;
 
-    private static readonly Lazy<Image> GrassTile = new(PaintGrass), EarthTile = new(PaintEarth);
+    private static readonly Lazy<Image> GrassTile = new(PaintGrass), EarthTile = new(PaintEarth), PavingTile = new(PaintPaving);
     public static Image Grass => GrassTile.Value;
     public static Image Earth => EarthTile.Value;
+    public static Image Paving => PavingTile.Value;
 
     private static Image PaintGrass()
     {
@@ -80,6 +81,40 @@ public static class GroundDetail
                 }
         }
         return Finish(light, height, 0.6f);
+    }
+
+    /// <summary>Rounded stones in wavering rows, with sand between them.</summary>
+    private static Image PaintPaving()
+    {
+        const int rows = 18, across = 16;
+        var height = new float[Side * Side];
+        var light = new float[Side * Side];
+        // Every row has its own stones, each a little off its place. Points wrap around, so the tile repeats.
+        (float X, float Y, float Rx, float Ry, float Tone) Stone(int c, int r)
+        {
+            int cw = (c % across + across) % across, rw = (r % rows + rows) % rows;
+            float Roll(int k) => Noise.Hash(cw, rw, (ulong)(80 + k));
+            return (c + 0.5f + r % 2 * 0.5f + (Roll(0) - 0.5f) * 0.3f, r + 0.5f + (Roll(1) - 0.5f) * 0.22f, 0.40f + 0.11f * Roll(2), 0.41f + 0.08f * Roll(3), Roll(4) - 0.5f);
+        }
+        Parallel.For(0, Side, y =>
+        {
+            for (int x = 0; x < Side; x++)
+            {
+                float u = (x + 0.5f) / Side * across, v = (y + 0.5f) / Side * rows, best = -1, tone = 0;
+                for (int r = (int)v - 1; r <= (int)v + 1; r++)
+                    for (int c = (int)u - 2; c <= (int)u + 2; c++)
+                    {
+                        // Rows past the edge are the first ones again, shift included.
+                        var s = Stone(c, r + rows);
+                        float dx = MathF.Abs(u - s.X) / s.Rx, dy = MathF.Abs(v - (s.Y - rows)) / s.Ry, d = MathF.Pow(MathF.Pow(dx, 3) + MathF.Pow(dy, 3), 1 / 3f);
+                        if (1 - d > best) (best, tone) = (1 - d, s.Tone);
+                    }
+                float grit = Tiling(x, y, 200, 90), dent = Tiling(x, y, 40, 91), top = Curve.Smooth(0, 0.34f, best);
+                light[y * Side + x] = top <= 0 ? 0.30f + 0.05f * grit : 0.34f + 0.20f * top + 0.13f * tone + 0.025f * dent + 0.02f * grit;
+                height[y * Side + x] = 0.018f * top + 0.0016f * dent + 0.0005f * grit;
+            }
+        });
+        return Finish(light, height, 0.8f);
     }
 
     private static Image Finish(float[] light, float[] height, float relief)

@@ -4,9 +4,9 @@ using System.Text.Json.Serialization;
 namespace BadVillages.Core;
 
 public enum WallKind { Logs, Timber, Plaster, Boards, Stone }
-public enum RoofKind { Thatch, Shingles, Tiles }
+public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate }
 public enum FenceKind { Picket, Wattle, Rail, StoneWall }
-public enum SteepleKind { Onion, Spire }
+public enum SteepleKind { Onion, Spire, Low }
 public enum MillKind { Post, Tower }
 public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar }
 

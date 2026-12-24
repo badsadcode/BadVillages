@@ -7,10 +7,12 @@ The ground of a village is one picture, about 10 cm per pixel on 200 m of land. 
 | `Ground` texture inside the GLB | Colours of the whole land |
 | `<name>_ground_earth.png` | Same square as the picture: black is grass, white is bare earth |
 | `ground_grass_detail.png`, `ground_earth_detail.png` | Tiles of 3 x 3 m. Red is light (half means unchanged), green and blue are the slope |
+| `<name>_ground_paving.png` | Only if something is paved: white is cobbles |
+| `ground_paving_detail.png` | Comes with it, and works like the other two tiles |
 
 Load all but the first as plain numbers, not as sRGB colours.
 
-For each pixel: pick the grass or the earth tile by the map, multiply the picture by twice the tile's red, and tilt the normal by its green and blue. Without any of this the GLB still looks right, only soft up close.
+For each pixel: pick the grass or the earth tile by the map, lay the cobbles over it where the paving map says so, multiply the picture by twice the tile's red, and tilt the normal by its green and blue. Without any of this the GLB still looks right, only soft up close.
 
 ## In Godot 4
 
@@ -25,7 +27,11 @@ func dress_ground(village: Node, folder: String, name: String) -> void:
 	look.set_shader_parameter("earth_map", load(folder + "/" + name + "_ground_earth.png"))
 	look.set_shader_parameter("grass_detail", load(folder + "/ground_grass_detail.png"))
 	look.set_shader_parameter("earth_detail", load(folder + "/ground_earth_detail.png"))
+	var paving := folder + "/" + name + "_ground_paving.png"
+	if ResourceLoader.exists(paving):
+		look.set_shader_parameter("paving_map", load(paving))
+		look.set_shader_parameter("paving_detail", load(folder + "/ground_paving_detail.png"))
 	ground.material_override = look
 ```
 
-Turn on **Mipmaps > Generate** in the import settings of the three PNG files, or the ground shimmers in the distance.
+Turn on **Mipmaps > Generate** in the import settings of these PNG files, or the ground shimmers in the distance.

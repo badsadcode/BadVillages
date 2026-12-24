@@ -124,6 +124,9 @@ public static class BuildingMesher
     /// <summary>Paint is for plaster and logs, not for stone.</summary>
     internal static Vector3 OuterTint(HallPlan h, int storey) => h.WallsOf(storey) == WallKind.Stone ? Vector3.One : h.Facade.Walls;
 
+    /// <summary>Boards take the colour of the walls only where the walls are boards too.</summary>
+    internal static Vector3 GableTint(HallPlan h) => h.Style.Gable is WallKind.Timber or WallKind.Plaster || (h.Style.Gable, h.Style.Walls) == (WallKind.Boards, WallKind.Boards) ? h.Facade.Walls : Vector3.One;
+
     internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip);
 
     internal static void Chimney(MeshBuilder b, HallPlan h, int lod)
@@ -145,7 +148,7 @@ public static class BuildingMesher
         var strip = Atlas.For(h.Style.Gable);
         // Where a hip cuts the tip off, the top is an edge instead of a point.
         float flat = MathF.Max(0, half - peak / h.Pitch);
-        using (b.Shade(h.Style.Gable is WallKind.Timber or WallKind.Plaster ? h.Facade.Walls : Vector3.One))
+        using (b.Shade(GableTint(h)))
         if (flat < 0.02f)
             b.Triangle(wall.At(-half, 0), wall.At(half, 0), wall.At(0, peak), strip.Uv(0, 0), strip.Uv(wall.Width, 0), strip.Uv(half, MathF.Min(1, peak / strip.Height)));
         else
@@ -364,6 +367,11 @@ public static class BuildingMesher
                 Vector2[] profile = lod == 2 ? [new(1.15f, height + 0.9f), new(1.75f, height + 2), new(0.3f, height + 3.6f), new(0, tip)]
                     : [new(1.2f, height + 0.9f), new(1.65f, height + 1.35f), new(1.8f, height + 1.9f), new(1.5f, height + 2.5f), new(0.8f, height + 3.05f), new(0.32f, height + 3.5f), new(0.1f, height + 4.2f), new(0, tip)];
                 b.Lathe(profile, lod == 0 ? 10 : lod == 1 ? 7 : 5, cover, MathF.PI / 8);
+            }
+            else if (style.Steeple == SteepleKind.Low)
+            {
+                tip = height + 1.5f;
+                Pyramid(b, cover, r * 1.16f, 0, height - 0.15f, tip);
             }
             else
             {

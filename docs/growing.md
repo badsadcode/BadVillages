@@ -38,4 +38,4 @@ A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, f
 
 ## Bigger places
 
-Towns, castles and moats need another planner, not another style: `Planner` lines plots up along roads. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.
+Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what is usual for a hamlet, a village and a town, and `Planner.DividePlots` lines rows of town houses up wall to wall. City walls and castles would need a planner step of their own. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.

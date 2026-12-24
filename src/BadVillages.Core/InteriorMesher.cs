@@ -68,14 +68,15 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
             var here = h.Openings.Where(o => o.Face == face && o.Storey == storey).ToList();
             var holes = here.Select(HoleOf).OfType<Hole>().ToList();
             var niches = here.Where(o => o.Kind == OpeningKind.ChapelWindow).ToList();
-            if (IsChapel && face == Face.Right) holes.Add(new Hole(-InteriorPlan.ArchWidth / 2, InteriorPlan.ArchWidth / 2, 0, InteriorPlan.ArchHeight));
+            bool arch = IsChapel && face == Face.Right;
+            if (arch) holes.Add(new Hole(-InteriorPlan.ArchWidth / 2, InteriorPlan.ArchWidth / 2, 0, InteriorPlan.ArchHeight));
             using (b.Shade(OuterTint(h, storey))) Sheet(b, Atlas.For(h.WallsOf(storey)), wall, 0, h.WallHeight, h.WallHeight, holes, (int)face * 1.7f + storey);
             float top = h.WallHeight + (face is Face.Front or Face.Back ? InnerTop : 0);
             using (b.Shade(0.94f)) Sheet(b, Walls, InnerOf(wall), 0, top, top, [.. holes.Select(Mirror), .. niches.Select(o => new Hole(-o.Along - o.Width / 2, -o.Along + o.Width / 2, o.Sill, o.Sill + o.Height))], (int)face * 2.3f + storey);
-            if (h.WallsOf(storey) is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, face is Face.Front or Face.Back ? h.BaysX : h.BaysZ, 0, true);
+            if (h.WallsOf(storey) is WallKind.Timber or WallKind.Boards) Frame(b, arch ? h with { Openings = [.. h.Openings, new Opening(face, 0, 0, 0, InteriorPlan.ArchWidth, InteriorPlan.ArchHeight, OpeningKind.Door)] } : h, wall, face, storey, face is Face.Front or Face.Back ? h.BaysX : h.BaysZ, 0, true);
             if (h.Style.Walls == WallKind.Logs) LogCorners(b, wall, h.WallHeight);
             foreach (var o in here) OpenUp(b, o, wall, h.Facade);
-            if (IsChapel && face == Face.Right) Reveal(b, wall, holes[^1], 0, false);
+            if (arch) Reveal(b, wall, holes[^1], 0, false);
         }
         var inside = InteriorPlan.Inside(h, storey);
         Ring(b, Rect.Around(Vector2.Zero, new Vector2(width, depth) / 2), inside, floor + h.WallHeight, true, Atlas.PlainWood);

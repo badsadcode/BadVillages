@@ -1,0 +1,37 @@
+{
+  "id": "nordic",
+  "name": "Nordic",
+  "house": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [8.2, 11], "depth": [5, 5.8], "wallHeight": [2.4, 2.6], "pitch": [33, 39],
+    "overhang": 0.45, "gableOverhang": 0.4, "roofThickness": 0.32, "sag": [0.03, 0.14],
+    "upperFloor": 0.25, "porch": 0.5, "gableToStreet": 0.35
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [9.5, 12.5], "depth": [6, 7], "wallHeight": [2.9, 3.3], "pitch": [33, 38],
+    "overhang": 0.4, "gableOverhang": 0.35, "roofThickness": 0.32, "sag": [0.05, 0.2]
+  },
+  "chapel": {
+    "walls": "boards", "gable": "boards", "roof": 1,
+    "length": [9.5, 10.5], "depth": [5.8, 6.2], "wallHeight": [3.8, 4.1], "pitch": [56, 60],
+    "overhang": 0.45, "gableOverhang": 0.3, "roofThickness": 0.14
+  },
+  "steeple": "spire",
+  "mill": "post",
+  "bridge": "timber",
+  "roofs": ["turf", "shingles"],
+  "yardFence": "rail",
+  "chapelFence": "stoneWall",
+  "trees": ["conifer", "birch", "conifer", "birch", "fruit"],
+  "facade": {
+    "walls": ["#c4604c", "#ffffff", "#ffd48a", "#b0522f", "#9a8c84", "#cdd6d2"], "roofs": ["#ffffff", "#f2ecc8", "#dfe8d0"],
+    "paints": ["#f0ece0", "#35586b", "#d9b04a", "#4c6b4a"],
+    "crowns": 0.5, "finials": 0.5, "flowerBoxes": 0.35, "dormers": 0, "noShutters": 0.5
+  },
+  "colors": {
+    "wall": "#c8bda6", "wallGap": "#a3987f", "boards": "#a18569", "stone": "#878a8b", "roof0": "#6d7d3e", "roof1": "#5c5046",
+    "wood": "#5a4534", "door": "#35586b", "frame": "#efeadd", "shutter": "#e4dfd0", "accent": "#9c3a2b",
+    "grass": "#5f7a45", "grassDry": "#8a8f58", "dirt": "#8a7a62", "soil": "#5b4836", "crop": "#c2b062", "leaf": "#4d6f3e"
+  }
+}

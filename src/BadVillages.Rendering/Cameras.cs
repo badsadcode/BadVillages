@@ -25,12 +25,16 @@ public static class Cameras
             case "street" or "lane": goto case "overview";
             case "green":
                 // Over the pond if there is one, else over the grass.
-                var area = plan.Ponds.Select(w => w.Shore).Concat(plan.Greens).FirstOrDefault();
+                var area = plan.Ponds.Select(w => w.Shore).Concat(plan.Commons).FirstOrDefault();
                 if (area is null && plan.Plots.All(p => p.Kind != PlotKind.Green)) goto case "overview";
                 var heart = area?.Centre ?? plan.Plots.First(p => p.Kind == PlotKind.Green).Area.Center;
-                var from = heart + Vector2.Normalize(plan.Greens.Count > 0 && Vector2.Distance(plan.Greens[0].Centre, heart) > 3 ? heart - plan.Greens[0].Centre : new Vector2(0.6f, 1)) * (area is null ? 22 : MathF.Sqrt(area.Area) * 0.5f + 20);
-                from = Vector2.Clamp(from, new Vector2(-size / 2), new Vector2(size / 2));
-                return (t.On(from) + Vector3.UnitY * 7.5f, t.On(heart) + Vector3.UnitY);
+                var stand = heart + Vector2.Normalize(plan.Greens.Count > 0 && Vector2.Distance(plan.Greens[0].Centre, heart) > 3 ? heart - plan.Greens[0].Centre : new Vector2(0.6f, 1)) * (area is null ? 22 : MathF.Sqrt(area.Area) * 0.5f + 20);
+                stand = Vector2.Clamp(stand, new Vector2(-size / 2), new Vector2(size / 2));
+                // Around a market the houses stand close, so look for a gap, or step onto the square.
+                if (plan.Squares.Count > 0 && plan.Ponds.Count == 0)
+                    stand = (from reach in new[] { 1f, 0.85f, 0.7f, 0.55f } from turn in Enumerable.Range(0, 12) select heart + Vector2.Transform((stand - heart) * reach, Matrix3x2.CreateRotation(turn * MathF.Tau / 12)))
+                        .FirstOrDefault(p => plan.Buildings.All(b => Enumerable.Range(0, 12).All(i => b.Footprint.Distance(Vector2.Lerp(p, heart, i / 12f)) > 2.5f)), stand);
+                return (t.On(stand) + Vector3.UnitY * 7.5f, t.On(heart) + Vector3.UnitY);
             case "stream":
                 // Across the water at the mill's wheel, or along it at a bridge.
                 if (plan.Buildings.FirstOrDefault(x => x.Plan.Kind == BuildingKind.WaterMill) is { } mill)

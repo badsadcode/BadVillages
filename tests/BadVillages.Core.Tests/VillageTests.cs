@@ -6,15 +6,15 @@ namespace BadVillages.Core.Tests;
 
 public class VillageTests
 {
-    /// <summary>Both styles over many seeds, plus the corners of the settings: steep, dense, tiny and sprawling.</summary>
+    /// <summary>The first styles over many seeds, plus the corners of the settings: steep, dense, tiny and sprawling.</summary>
     public static IEnumerable<object[]> Recipes()
     {
         foreach (var style in BuildingStyle.All)
             for (ulong seed = 1; seed <= 12; seed++) yield return [style.Id, seed, "default"];
-        foreach (var style in BuildingStyle.All)
+        foreach (var style in Oldest)
             for (ulong seed = 1; seed <= 4; seed++)
                 foreach (var kind in new[] { "steep", "dense", "small", "large", "flat" }) yield return [style.Id, seed, kind];
-        foreach (var style in BuildingStyle.All)
+        foreach (var style in Oldest)
             foreach (var shape in new[] { "crossroads", "ring", "longgreen" })
             {
                 for (ulong seed = 1; seed <= 8; seed++) yield return [style.Id, seed, shape];
@@ -22,12 +22,23 @@ public class VillageTests
                     foreach (var kind in new[] { "steep", "dense", "small", "large", "flat" }) yield return [style.Id, seed, shape + " " + kind];
             }
         for (ulong seed = 1; seed <= 12; seed++) yield return ["slavic", seed, "scribble"];
+        foreach (var style in BuildingStyle.All)
+            foreach (var place in new[] { "hamlet", "town" })
+            {
+                for (ulong seed = 1; seed <= 5; seed++) yield return [style.Id, seed, place];
+                foreach (var kind in new[] { "steep", "dense", "small", "large", "flat", "street", "crossroads", "ring", "longgreen", "market", "stream", "scribble" })
+                    for (ulong seed = 1; seed <= 2; seed++) yield return [style.Id, seed, place + " " + kind];
+            }
+        for (ulong seed = 1; seed <= 6; seed++) yield return ["medieval", seed, "market stream"];
         foreach (object[] row in StreamRecipes()) yield return row;
     }
 
+    /// <summary>The others differ in sizes and looks only, so they get by with fewer villages.</summary>
+    private static IEnumerable<BuildingStyle> Oldest => BuildingStyle.All.Where(s => s.Id is "slavic" or "medieval");
+
     public static IEnumerable<object[]> StreamRecipes()
     {
-        foreach (var style in BuildingStyle.All)
+        foreach (var style in Oldest)
             foreach (var shape in new[] { "street", "crossroads", "ring", "longgreen" })
             {
                 for (ulong seed = 1; seed <= 8; seed++) yield return [style.Id, seed, shape + " stream"];
@@ -45,6 +56,12 @@ public class VillageTests
     private static VillageRecipe Recipe(string style, ulong seed, string kind)
     {
         var r = new VillageRecipe { Style = style, Seed = seed };
+        if (Enum.TryParse<Settlement>(kind.Split(' ')[0], true, out var place))
+        {
+            r = VillageRecipe.Usual(place) with { Style = style, Seed = seed };
+            kind = kind.Contains(' ') ? kind[(kind.IndexOf(' ') + 1)..] : "default";
+            if (kind == "stream") return r with { Stream = true };
+        }
         if (kind.EndsWith(" stream", StringComparison.Ordinal))
         {
             r = Recipe(style, seed, kind[..^7]);
@@ -320,7 +337,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors"];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement"];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Equal(keys.Count, keys.Distinct().Count());

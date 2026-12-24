@@ -34,7 +34,7 @@ public sealed unsafe class VillageRenderer : IDisposable
     private GpuMesh[][] _models = [];
     private GpuMesh[] _ground = [];
     private GpuMesh? _skirt, _water;
-    private uint _atlas, _groundTexture, _atlasNormal, _grassDetail, _earthDetail;
+    private uint _atlas, _groundTexture, _atlasNormal, _grassDetail, _earthDetail, _pavingDetail;
     private uint _msaa, _msaaColor, _msaaDepth;
     private (int Width, int Height) _size;
 
@@ -83,6 +83,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         _atlasNormal = Texture(normal, true, false);
         // The same for every village, so they stay.
         if (_grassDetail == 0) { _grassDetail = Texture(GroundDetail.Grass, true, false); _earthDetail = Texture(GroundDetail.Earth, true, false); }
+        if (scene.Paved && _pavingDetail == 0) _pavingDetail = Texture(GroundDetail.Paving, true, false);
     }
 
     public FrameStats Render(in View v)
@@ -152,8 +153,10 @@ public sealed unsafe class VillageRenderer : IDisposable
         _gl.Uniform1(At("uNormal"), 2);
         _gl.Uniform1(At("uGrass"), 3);
         _gl.Uniform1(At("uEarth"), 4);
+        _gl.Uniform1(At("uPaving"), 5);
+        _gl.Uniform1(At("uPaved"), scene.Paved ? 1 : 0);
         _gl.Uniform1(At("uTile"), GroundDetail.TileSize);
-        foreach (var (unit, texture) in new[] { (TextureUnit.Texture2, _atlasNormal), (TextureUnit.Texture3, _grassDetail), (TextureUnit.Texture4, _earthDetail) })
+        foreach (var (unit, texture) in new[] { (TextureUnit.Texture2, _atlasNormal), (TextureUnit.Texture3, _grassDetail), (TextureUnit.Texture4, _earthDetail), (TextureUnit.Texture5, _pavingDetail) })
         {
             _gl.ActiveTexture(unit);
             _gl.BindTexture(TextureTarget.Texture2D, texture);
@@ -395,6 +398,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         Release();
         ReleaseTarget();
         if (_grassDetail != 0) { _gl.DeleteTexture(_grassDetail); _gl.DeleteTexture(_earthDetail); }
+        if (_pavingDetail != 0) _gl.DeleteTexture(_pavingDetail);
         _gl.DeleteFramebuffer(_shadowTarget);
         _gl.DeleteTexture(_shadowMap);
         _gl.DeleteProgram(_program); _gl.DeleteProgram(_depthProgram); _gl.DeleteProgram(_skyProgram);

@@ -41,6 +41,16 @@ public sealed partial class Planner
 
         plot = plot with { GateX = GateFor(plot, buildings[0]) };
         _plan.Plots[_plan.Plots.FindIndex(p => p.Id == plot.Id)] = plot;
+        if (plot.Kind == PlotKind.Townhouse)
+        {
+            // Out of the door and into the street.
+            var (road, _, at) = _plan.Nearest(buildings[0].Foot);
+            var step = new Polyline([buildings[0].Foot, road.At(at).Position]);
+            _plan.Paths.Add(step);
+            _occupied.Take(step, 0.7f);
+            FurnishBackyard(plot, buildings[0], rng);
+            return;
+        }
         foreach (var building in buildings)
         {
             if (PathToGate(plot, building, buildings) is { } path)
@@ -85,6 +95,31 @@ public sealed partial class Planner
         }
     }
 
+    /// <summary>A yard behind a house in a row, with a gate at its far end if there is a fence.</summary>
+    private void FurnishBackyard(Plot plot, PlacedBuilding house, Rng rng)
+    {
+        float wall = plot.Area.ToLocal(house.Footprint.ToWorld(0, -house.Footprint.Half.Y)).Y, x = plot.Area.Half.X - 0.1f, z = -plot.Area.Half.Y + 0.3f;
+        bool yard = wall - z > 4, fenced = rng.Chance(_recipe.Fences);
+        if (rng.Chance(_recipe.Props * 0.35f)) Against(house, "Barrel", new Vector2(0.38f, 0.38f), rng, true);
+        if (rng.Chance(_recipe.Props * 0.35f)) Against(house, "Bench", new Vector2(0.85f, 0.25f), rng, true);
+        if (!yard) return;
+        if (fenced)
+        {
+            float gate = PropMesher.GateWidth / 2, at = rng.Signed() * (x - gate - 0.6f);
+            var kind = _style.YardFence;
+            Fence(plot.Area, new(x, wall), new(x, z), kind);
+            Fence(plot.Area, new(x, z), new(at + gate, z), kind);
+            _plan.Fences.Add(new FenceRun(plot.Area.ToWorld(at + gate, z), plot.Area.ToWorld(at - gate, z), kind, true));
+            Fence(plot.Area, new(at - gate, z), new(-x, z), kind);
+            Fence(plot.Area, new(-x, z), new(-x, wall), kind);
+        }
+        var behind = plot with { Area = new Obb(plot.Area.ToWorld(0, (wall + z) / 2), new Vector2(plot.Area.Half.X, (wall - z) / 2), plot.Area.Yaw) };
+        if (rng.Chance(0.7f)) PlantGarden(behind, rng);
+        if (rng.Chance(_recipe.Props)) Near(behind, behind.Area.Center, 5, "Woodpile", new Vector2(1.1f, 0.45f), rng);
+        if (rng.Chance(_recipe.Props * 0.6f)) Near(behind, behind.Area.Center, 5, "Barrel", new Vector2(0.38f), rng);
+        if (rng.Chance(_recipe.Trees)) Near(behind, behind.Area.Center, 5, "TreeFruit", new Vector2(1.1f), rng, 1, new Vector2(0.25f));
+    }
+
     private Polyline? PathToGate(Plot plot, PlacedBuilding building, List<PlacedBuilding> all)
     {
         var inner = plot.Area.Grow(-1f);
@@ -110,26 +145,28 @@ public sealed partial class Planner
         float x = a.Half.X - 0.3f, z = a.Half.Y - 0.3f, gate = PropMesher.GateWidth / 2;
         var front = plot.Kind == PlotKind.Chapel ? _style.ChapelFence : _style.YardFence;
         var rest = plot.Kind == PlotKind.Farm ? FenceKind.Rail : front;
+        void Run(Vector2 from, Vector2 to, FenceKind kind) => Fence(a, from, to, kind);
         Run(new(-x, z), new(plot.GateX - gate, z), front);
         _plan.Fences.Add(new FenceRun(a.ToWorld(plot.GateX - gate, z), a.ToWorld(plot.GateX + gate, z), front, true));
         Run(new(plot.GateX + gate, z), new(x, z), front);
         Run(new(x, z), new(x, -z), rest);
         Run(new(x, -z), new(-x, -z), rest);
         Run(new(-x, -z), new(-x, z), rest);
+    }
 
-        void Run(Vector2 from, Vector2 to, FenceKind kind)
+    /// <summary>Panels from one spot to another, in the coordinates of a plot.</summary>
+    private void Fence(Obb a, Vector2 from, Vector2 to, FenceKind kind)
+    {
+        float length = Vector2.Distance(from, to);
+        int n = Math.Max(1, (int)MathF.Round(length / PropMesher.PanelLength));
+        for (int i = 0; i < n; i++)
         {
-            float length = Vector2.Distance(from, to);
-            int n = Math.Max(1, (int)MathF.Round(length / PropMesher.PanelLength));
-            for (int i = 0; i < n; i++)
-            {
-                Vector2 p = Vector2.Lerp(from, to, i / (float)n), q = Vector2.Lerp(from, to, (i + 1f) / n);
-                Vector2 wp = a.ToWorld(p.X, p.Y), wq = a.ToWorld(q.X, q.Y), middle = (wp + wq) / 2, d = Vector2.Normalize(wq - wp);
-                // Neighbours share a fence instead of building two side by side.
-                if (_plan.Fences.Any(f => Vector2.Distance((f.From + f.To) / 2, middle) < 1.9f && MathF.Abs(Vector2.Dot(Vector2.Normalize(f.To - f.From), d)) > 0.9f && !a.Contains((f.From + f.To) / 2))) continue;
-                _plan.Fences.Add(new FenceRun(wp, wq, kind));
-                _occupied.Take(new Obb(middle, new Vector2(Vector2.Distance(wp, wq) / 2, 0.15f), MathF.Atan2(-d.Y, d.X)));
-            }
+            Vector2 p = Vector2.Lerp(from, to, i / (float)n), q = Vector2.Lerp(from, to, (i + 1f) / n);
+            Vector2 wp = a.ToWorld(p.X, p.Y), wq = a.ToWorld(q.X, q.Y), middle = (wp + wq) / 2, d = Vector2.Normalize(wq - wp);
+            // Neighbours share a fence instead of building two side by side.
+            if (_plan.Fences.Any(f => Vector2.Distance((f.From + f.To) / 2, middle) < 1.9f && MathF.Abs(Vector2.Dot(Vector2.Normalize(f.To - f.From), d)) > 0.9f && !a.Contains((f.From + f.To) / 2))) continue;
+            _plan.Fences.Add(new FenceRun(wp, wq, kind));
+            _occupied.Take(new Obb(middle, new Vector2(Vector2.Distance(wp, wq) / 2, 0.15f), MathF.Atan2(-d.Y, d.X)));
         }
     }
 

@@ -18,7 +18,7 @@ internal static class Shaders
         in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec3 vColor;
         uniform sampler2D uTexture; uniform highp sampler2DShadow uShadow;
         uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uEye; uniform vec3 uTint; uniform float uFog; uniform int uFlat; uniform float uTexel; uniform float uTime;
-        uniform sampler2D uNormal; uniform sampler2D uGrass; uniform sampler2D uEarth; uniform int uRelief; uniform float uTile;
+        uniform sampler2D uNormal; uniform sampler2D uGrass; uniform sampler2D uEarth; uniform sampler2D uPaving; uniform int uPaved; uniform int uRelief; uniform float uTile;
         out vec4 oColor;
         float shadow(vec3 n) {
             vec4 p = uLight * vec4(vWorld + n * uTexel * 2.2, 1.0);
@@ -65,9 +65,17 @@ internal static class Shaders
         vec3 detail(vec3 albedo, float earth, inout vec3 n) {
             vec2 near = vWorld.xz / uTile, wide = mat2(0.8, 0.6, -0.6, 0.8) * near * 0.31;
             vec3 g = texture(uGrass, near).rgb, e = texture(uEarth, near).rgb;
+            float paving = uPaved == 1 ? max(earth * 2.0 - 1.0, 0.0) : 0.0;
+            if (uPaved == 1) earth = min(earth * 2.0, 1.0);
             float w = smoothstep(0.25, 0.75, earth + (e.r - g.r) * 0.9);
             vec3 tile = mix(g, e, w);
             float broad = mix(texture(uGrass, wide).r, texture(uEarth, wide).r, w);
+            if (paving > 0.0) {
+                vec3 p = texture(uPaving, near).rgb;
+                float s = smoothstep(0.3, 0.7, paving + (p.r - tile.r) * 0.6);
+                tile = mix(tile, p, s);
+                broad = mix(broad, 0.5, s); // laid stones have no second size
+            }
             vec2 slope = (tile.gb * 2.0 - 1.0);
             n = normalize(n + vec3(slope.x, 0.0, -slope.y));
             return albedo * mix(1.0, tile.r * 2.0, 0.9) * mix(1.0, broad * 2.0, 0.5);

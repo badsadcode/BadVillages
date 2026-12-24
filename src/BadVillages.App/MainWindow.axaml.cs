@@ -37,7 +37,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Parameters.Bind(_session);
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
-        StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name.Split(' ')[0]).ToList();
+        StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name).ToList();
         ModeList.SelectedIndex = LevelList.SelectedIndex = InsideList.SelectedIndex = 0;
         foreach (var name in Cameras.Names)
         {
@@ -68,6 +68,7 @@ public sealed partial class MainWindow : Window
         Viewport.FrameRendered += f => FrameText.Text = $"On screen: {f.Triangles:N0} triangles, {f.DrawCalls} draw call{(f.DrawCalls == 1 ? "" : "s")}, {f.Objects:N0} object{(f.Objects == 1 ? "" : "s")}";
 
         StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Edit("style", r => r with { Style = BuildingStyle.All[StyleList.SelectedIndex].Id }); };
+        SettlementList.SelectionChanged += (_, _) => { if (!_updating && SettlementList.SelectedIndex >= 0) _session.Edit("settlement", r => r.As((Settlement)SettlementList.SelectedIndex)); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         ShapeList.SelectionChanged += (_, _) => { if (!_updating && ShapeList.SelectedIndex >= 0) PickShape((VillageShape)ShapeList.SelectedIndex); };
         RichBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("look", r => r with { Look = RichBox.IsChecked == true ? Look.Rich : Look.Simple }); };
@@ -106,7 +107,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sketch = _session.Recipe.Sketch });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sketch = _session.Recipe.Sketch });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -176,6 +177,7 @@ public sealed partial class MainWindow : Window
         _updating = true;
         if (NameBox.Text != r.Name) NameBox.Text = r.Name;
         StyleList.SelectedIndex = BuildingStyle.All.ToList().FindIndex(s => s.Id == r.Style);
+        SettlementList.SelectedIndex = (int)r.Settlement;
         LandmarkList.SelectedIndex = (int)r.Landmark;
         RichBox.IsChecked = r.Look == Look.Rich;
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);

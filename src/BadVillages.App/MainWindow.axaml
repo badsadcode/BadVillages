@@ -49,8 +49,13 @@
     <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
       <ScrollViewer>
         <StackPanel Margin="12,0,12,14">
+          <TextBlock Classes="group" Text="Settlement" />
+          <ListBox x:Name="SettlementList" Classes="segments" HorizontalAlignment="Left">
+            <ListBoxItem Content="Hamlet" ToolTip.Tip="A few farmsteads scattered along a lane" /><ListBoxItem Content="Village" ToolTip.Tip="Homes along a street, with farms and a green" />
+            <ListBoxItem Content="Town" ToolTip.Tip="Rows of narrow houses, paved streets and a market square" />
+          </ListBox>
           <TextBlock Classes="group" Text="Style" />
-          <ListBox x:Name="StyleList" Classes="segments" HorizontalAlignment="Left" />
+          <ComboBox x:Name="StyleList" HorizontalAlignment="Stretch" />
           <CheckBox x:Name="RichBox" Content="Rich textures" Margin="2,4,0,0" ToolTip.Tip="Carved-looking materials with a normal map, and grass and pebbles up close. Without it, flat colours in a smaller texture" />
           <TextBlock Classes="group" Text="Landmark" />
           <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">
@@ -60,12 +65,13 @@
             <CheckBox x:Name="SmithyBox" Content="Smithy" ToolTip.Tip="A forge with a wide door, beside the street" />
             <CheckBox x:Name="TavernBox" Content="Tavern" ToolTip.Tip="A large house with a taproom and guest rooms, near the middle" />
           </StackPanel>
-          <TextBlock Classes="group" Text="Village shape" />
+          <TextBlock Classes="group" Text="Shape" />
           <ListBox x:Name="ShapeList" Classes="shapes">
             <ListBoxItem ToolTip.Tip="One street with houses on both sides"><StackPanel><Path Data="M2,13 C9,5 19,17 26,8" /><TextBlock Text="Street" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Two roads meeting in the middle"><StackPanel><Path Data="M2,12 C10,8 18,14 26,9 M12,1 C15,8 11,13 15,19" /><TextBlock Text="Crossroads" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Houses all around a green"><StackPanel><Path Data="M14,4 A8,6 0 1 1 13.9,4 M22,10 L27,8 M6,11 L1,14" /><TextBlock Text="Ring" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="The road splits around a long green with a pond"><StackPanel><Path Data="M1,10 L5,10 C10,2 18,2 23,10 L27,10 M5,10 C10,18 18,18 23,10 M15,10 L18,10" /><TextBlock Text="Long green" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="Streets that meet at a paved market square"><StackPanel><Path Data="M9,5 L19,5 L19,15 L9,15 Z M1,10 L9,10 M19,10 L27,10 M14,0 L14,5 M14,15 L14,20" /><TextBlock Text="Market" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Your own lines"><StackPanel><Path Data="M6,17 L8,12 L19,2 L22,5 L11,15 Z M15,17 L24,17" /><TextBlock Text="Drawn" /></StackPanel></ListBoxItem>
           </ListBox>
           <CheckBox x:Name="StreamBox" Content="Stream" Margin="2,4,0,0" ToolTip.ShowOnDisabled="True" />
@@ -110,6 +116,7 @@
             <ListBoxItem Content="Move" /><ListBoxItem Content="Road" ToolTip.Tip="Houses line up along it" /><ListBoxItem Content="Track" ToolTip.Tip="A narrow way without houses" />
             <ListBoxItem Content="Green" ToolTip.Tip="Open grass. The chapel moves here if there is room" /><ListBoxItem Content="Pond" />
             <ListBoxItem Content="Stream" ToolTip.Tip="Flows from its higher end to the lower one. Roads get bridges, and the mill moves to the water" />
+            <ListBoxItem Content="Square" ToolTip.Tip="A paved market place with stalls and a well. The ground under it is levelled" />
           </ListBox>
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />
           <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected point, or the whole line" />

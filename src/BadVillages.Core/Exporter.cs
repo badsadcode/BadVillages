@@ -29,7 +29,14 @@ public static class Exporter
             Write($"{name}_LOD{level}.glb", layout == VillageLayout.Instanced ? Instanced(village, name, level, ground) : Merged(village, name, level, ground));
         if (ground && village.Recipe.Look == Look.Rich)
         {
-            Write($"{name}_ground_earth.png", village.GroundTexture.AlphaAsGrey().ToPng());
+            if (village.Plan.Paved)
+            {
+                var (earth, paving) = GroundPainter.Split(village.GroundTexture);
+                Write($"{name}_ground_earth.png", earth.ToPng());
+                Write($"{name}_ground_paving.png", paving.ToPng());
+                Write("ground_paving_detail.png", GroundDetail.Paving.ToPng());
+            }
+            else Write($"{name}_ground_earth.png", village.GroundTexture.AlphaAsGrey().ToPng());
             Write("ground_grass_detail.png", GroundDetail.Grass.ToPng());
             Write("ground_earth_detail.png", GroundDetail.Earth.ToPng());
         }
@@ -234,7 +241,7 @@ public static class Exporter
         {
             ["units"] = "metres, +Y up, right-handed", ["walls"] = "centre x z, half width and depth, turn around +Y in radians", ["at"] = "position xyz, rotation quaternion xyzw, scale xyz",
             ["size"] = plan.Terrain.Size, ["street"] = plan.Streets.Count > 0 ? Line(plan.Streets[0]) : null, ["lane"] = plan.Lane is { } lane ? Line(lane) : null,
-            ["streets"] = Lines(plan.Streets), ["tracks"] = Lines(plan.Tracks), ["greens"] = new JsonArray([.. plan.Greens.Select(g => (JsonNode)Area(g))]),
+            ["streets"] = Lines(plan.Streets), ["tracks"] = Lines(plan.Tracks), ["greens"] = new JsonArray([.. plan.Greens.Select(g => (JsonNode)Area(g))]), ["squares"] = new JsonArray([.. plan.Squares.Select(g => (JsonNode)Area(g))]),
             ["ponds"] = new JsonArray([.. plan.Ponds.Select(w => (JsonNode)new JsonObject { ["level"] = MathF.Round(w.Level, 4), ["shore"] = Area(w.Shore) })]),
             ["streams"] = new JsonArray([.. plan.Watercourses.Select(w => (JsonNode)new JsonObject { ["width"] = w.Width, ["line"] = Downstream(w) })]),
             ["bridges"] = new JsonArray([.. plan.Bridges.Select(b => (JsonNode)new JsonObject { ["deck"] = MathF.Round(b.Deck, 4), ["area"] = Numbers(b.Area.Center.X, b.Area.Center.Y, b.Area.Half.X, b.Area.Half.Y, b.Area.Yaw) })]),

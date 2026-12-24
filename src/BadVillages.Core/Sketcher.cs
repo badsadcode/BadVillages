@@ -16,6 +16,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         VillageShape.Crossroads => Crossroads(),
         VillageShape.Ring => Ring(),
         VillageShape.LongGreen => LongGreen(),
+        VillageShape.Market => Market(),
         _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
     };
 
@@ -81,6 +82,51 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         return new Sketch(shapes);
     }
 
+    /// <summary>A paved square with a road around it, and streets leaving from the middle of its sides.</summary>
+    private Sketch Market()
+    {
+        float length = Within(24 + 0.36f * recipe.Homes, 30, recipe.Size * 0.19f) / 2, width = length * rng.Range(0.68f, 0.84f), skew = rng.Signed() * 0.1f * recipe.StreetBend;
+        Vector2 At(Vector2 middle, float turn, float x, float z) => middle + Rotate(new Vector2(x * length + z * width * skew, z * width), turn);
+        // Rounded corners, and points along the sides that keep them straight.
+        float cx = 1 - 3.5f / length, cz = 1 - 3.5f / width;
+        (float X, float Z)[] rim = [(1, 0), (1, cz), (cx, 1), (0, 1), (-cx, 1), (-1, cz), (-1, 0), (-1, -cz), (-cx, -1), (0, -1), (cx, -1), (1, -cz)];
+        var (middle, turn) = Best(40, () => (Off(0.08f), rng.Range(0, MathF.PI)), t =>
+            Climb([t.Item1, .. rim.Select(p => At(t.Item1, t.Item2, p.X, p.Z)), .. rim.Select(p => At(t.Item1, t.Item2, p.X * 2, p.Z * 2))]));
+        var loop = rim.Select(p => At(middle, turn, p.X, p.Z)).ToList();
+        var around = new SketchShape(SketchKind.Road, [.. loop, loop[0]]);
+        var shapes = new List<SketchShape> { around };
+        var line = around.ToLine();
+        // Three or four ways out, never two next to each other missing.
+        int closed = rng.Chance(0.35f) ? rng.Index(4) : -1;
+        for (int i = 0; i < 4; i++)
+        {
+            if (i == closed) continue;
+            var start = loop[i * 3];
+            var away = Vector2.Normalize(start - middle);
+            shapes.Add(new(SketchKind.Road, [start, .. Way(start + away * 12, Border(middle, away), p => line.Closest(p).Distance < 12 || Vector2.Distance(p, middle) < width ? 8 : 0)]));
+        }
+        // Lanes from one street to the next make a town of it, with yards back to back in between.
+        float reach = MathF.Min(length + 2 * recipe.PlotDepth * 0.72f + recipe.StreetWidth, _half * 0.62f);
+        if (recipe.Settlement == Settlement.Town && recipe.Homes >= 30 && reach > length + 34)
+        {
+            var arms = shapes.Skip(1).Select(s => s.ToLine()).Select(s => s.Points.FirstOrDefault(p => Vector2.Distance(p, middle) >= reach)).ToList();
+            for (int i = 0; i < arms.Count; i++)
+            {
+                Vector2 a = arms[i] - middle, b = arms[(i + 1) % arms.Count] - middle;
+                float from = MathF.Atan2(a.Y, a.X), sweep = MathF.Atan2(b.Y, b.X) - from;
+                // The corners were listed one way around, so this is the way to the next street.
+                while (sweep <= 0) sweep += MathF.Tau;
+                if (sweep is < 0.6f or > 4) continue;
+                int parts = Math.Max(2, (int)MathF.Round(sweep / 0.6f));
+                var bulge = Enumerable.Range(0, parts).Select(_ => 1 + rng.Range(-0.2f, 0.3f) * recipe.StreetBend).ToArray();
+                shapes.Add(new(SketchKind.Road, Enumerable.Range(0, parts + 1).Select(k => k == 0 ? arms[i] : k == parts ? arms[(i + 1) % arms.Count]
+                    : middle + Direction(from + sweep * k / parts) * reach * bulge[k])));
+            }
+        }
+        shapes.Add(new(SketchKind.Square, loop));
+        return new Sketch(shapes);
+    }
+
     /// <summary>The road splits around a long green with a pond and joins again. Chapels like to stand in the middle of it.</summary>
     private Sketch LongGreen()
     {
@@ -122,7 +168,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
     /// </summary>
     public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets)
     {
-        var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Pond)).Select(s => s.ToArea()).ToList();
+        var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Square)).Concat(village.Of(SketchKind.Pond)).Select(s => s.ToArea()).ToList();
         var heart = greens.Count > 0 ? greens[0].Centre : streets[0].At(streets[0].Length / 2).Position;
         var (from, to) = Best(80, () =>
         {

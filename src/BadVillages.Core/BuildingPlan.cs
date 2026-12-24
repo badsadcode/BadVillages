@@ -28,6 +28,8 @@ public sealed record HallPlan
     public float Jetty { get; init; }
     public float? ChimneyX { get; init; }
     public bool Porch { get; init; }
+    /// <summary>Width of a second gable facing the street, 0 for none.</summary>
+    public float FrontGable { get; init; }
     public int BaysX { get; init; } = 1;
     public int BaysZ { get; init; } = 1;
     public IReadOnlyList<Opening> Openings { get; init; } = [];
@@ -77,7 +79,7 @@ public sealed record BuildingPlan
         {
             Storeys = rng.Chance(style.House.UpperFloor) ? 2 : 1, Porch = rng.Chance(style.House.Porch),
         };
-        if (hall.Storeys == 2) hall = hall with { Jetty = 0.28f, Width = hall.Width * 0.88f };
+        if (hall.Storeys == 2) hall = hall with { Jetty = Jetty(style.House.Walls), Width = hall.Width * 0.88f };
         int nx = Math.Max(4, (int)MathF.Round(hall.Width / 1.8f)), nz = Math.Max(2, (int)MathF.Round(hall.Depth / 1.9f));
         int door = 1 + rng.Index(nx - 2);
         var openings = new List<Opening> { new(Face.Front, 0, Bay(door, nx, hall.Width), 0, 1.0f, 1.95f, OpeningKind.Door) };
@@ -103,6 +105,34 @@ public sealed record BuildingPlan
             Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
             Clearance = MathF.Max(style.House.Overhang, style.House.GableOverhang) + hall.Jetty,
         };
+    }
+
+    /// <summary>A house in a row: tall and narrow, windows only to the street and the yard, and often a gable to the street.</summary>
+    public static BuildingPlan Townhouse(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var look = style.House with { Length = [5.8f, 8.6f], Depth = [6.4f, 7.4f], Overhang = 0.28f, GableOverhang = 0.06f, Hip = [0, 0], Sag = [0, 0.08f] };
+        var hall = RollHall(look, recipe, rng, recipe.BuildingScale) with { Storeys = rng.Chance(0.86f) ? 2 : 1 };
+        if (hall.Storeys == 2 && style.House.Walls == WallKind.Timber) hall = hall with { Jetty = 0.12f };
+        int nx = Math.Max(3, (int)MathF.Round(hall.Width / 1.75f)), nz = 3, door = rng.Index(nx);
+        var openings = new List<Opening> { new(Face.Front, 0, Bay(door, nx, hall.Width), 0, 1.0f, 1.95f, OpeningKind.Door) };
+        for (int storey = 0; storey < hall.Storeys; storey++)
+            foreach (var face in (Face[])[Face.Front, Face.Back])
+                for (int i = 0; i < nx; i++)
+                    if (rng.Chance(face == Face.Back ? 0.5f : storey == 0 ? 0.8f : 0.95f) && !(face == Face.Front && storey == 0 && i == door))
+                        openings.Add(new Opening(face, storey, Bay(i, nx, hall.Width + storey * hall.Jetty * 2), 0.95f, 0.85f, 0.95f, OpeningKind.ShutteredWindow));
+        // As wide as the house if the main ridge is high enough to take it.
+        bool gable = rng.Chance(0.35f + 0.4f * style.House.GableToStreet);
+        float wide = hall.RoofWidth <= hall.RoofDepth - 0.2f ? hall.RoofWidth : MathF.Min(hall.RoofDepth * 0.62f, hall.RoofWidth * 0.6f);
+        if (gable)
+        {
+            hall = hall with { FrontGable = wide };
+            float high = wide / 2 * hall.Pitch;
+            if (high > 2) openings.Add(new Opening(Face.Front, hall.Storeys, 0, MathF.Min(0.7f, high * 0.18f), 0.75f, 0.95f, OpeningKind.Loft));
+        }
+        hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = rng.Range(-0.25f, 0.25f) * hall.Width };
+        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
+        return new BuildingPlan { Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1, Clearance = 0.3f };
     }
 
     public static BuildingPlan Barn(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
@@ -199,7 +229,7 @@ public sealed record BuildingPlan
         var rng = new Rng(seed);
         bool tall = style.House.UpperFloor > 0;
         var look = style.House with { Length = tall ? [11.2f, 12.4f] : [13, 14.4f], Depth = [6.6f, 7.2f], WallHeight = [2.7f, 2.8f], Hip = [0, 0] };
-        var hall = RollHall(look, recipe, rng, 1) with { Storeys = tall ? 2 : 1, Jetty = tall ? 0.28f : 0, Porch = style.House.Porch > 0 };
+        var hall = RollHall(look, recipe, rng, 1) with { Storeys = tall ? 2 : 1, Jetty = tall ? Jetty(look.Walls) : 0, Porch = style.House.Porch > 0 };
         int nx = (int)MathF.Round(hall.Width / 1.9f), nz = tall ? 3 : 2, side = rng.Chance(0.5f) ? 1 : -1;
         // The kitchen is two bays wide and lies behind the chimney, so its wall meets no window. The door is on the taproom's side.
         int door = side > 0 ? 1 + rng.Index(nx / 2 - 1) : nx - 2 - rng.Index(nx / 2 - 1);
@@ -225,6 +255,9 @@ public sealed record BuildingPlan
             Clearance = MathF.Max(look.Overhang, look.GableOverhang) + hall.Jetty, Sign = Trades.Tavern,
         };
     }
+
+    /// <summary>Beams can carry a wider upper floor. Plaster hides stone, which stands on the wall below.</summary>
+    private static float Jetty(WallKind walls) => walls is WallKind.Plaster or WallKind.Stone ? 0 : 0.28f;
 
     private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()
     {

@@ -1,11 +1,12 @@
 # BadVillages
 
-Makes small, game-ready villages from a recipe and a seed. The same recipe always gives the same village.
+Makes game-ready hamlets, villages and small towns from a recipe and a seed. The same recipe always gives the same village.
 
 ![The app](docs/images/app.jpg)
 
 | | |
 |---|---|
+| ![A medieval town](docs/images/town.jpg) | ![A Nordic market](docs/images/market.jpg) |
 | ![Slavic](docs/images/slavic.jpg) | ![Medieval](docs/images/medieval.jpg) |
 | ![Slavic street](docs/images/slavic-street.jpg) | ![Medieval yard](docs/images/medieval-yard.jpg) |
 | ![Medieval ring](docs/images/ring.jpg) | ![A pond on a long green](docs/images/pond.jpg) |
@@ -23,6 +24,20 @@ dotnet run -c Release --project src/BadVillages.App
 
 Every setting is a slider on the right; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe, Ctrl+E exports.
+
+### Hamlets, villages and towns
+
+- A **hamlet** is a handful of farmsteads scattered along a lane, each turned its own way.
+- A **village** lines a street, with farms, gardens and a green.
+- A **town** has 70 homes in rows of narrow houses, streets and a market square paved with cobbles, stalls, a ring road and yards behind the houses. Farms stand at its edge.
+
+Switching moves every setting to what is usual there, except those you have changed. All of them combine with any shape, so a town can be a ring and a village can have a market.
+
+### Styles
+
+![Nordic, Highland and Mediterranean](docs/images/styles.jpg)
+
+*Slavic* logs and thatch, *medieval European* timber frames, *Nordic* painted boards under turf, *Highland* stone and slate, and *Mediterranean* plaster with low tiled roofs. A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
 ### Smithy, tavern and facades
 
@@ -44,10 +59,10 @@ The ground gets worn edges, clover and flowers, and up close blades of grass and
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, or a *long green* with a pond, picked on the left. Tick **Stream** to run one past it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, or a *market* where streets meet at a square, picked on the left. Tick **Stream** to run one past it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
-- **Road, Track, Green, Pond, Stream**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
+- **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
 Houses line up along roads, starting near the largest green or the junction. Tracks stay empty. A chapel moves onto a green if there is room, and a road drawn through a pond crosses it on a dam. The drawing is saved in the recipe.
@@ -73,13 +88,13 @@ dotnet test -c Release
 
 ## What you get
 
-A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a smithy, a tavern, a chapel, a windmill on a hill or a watermill on a stream, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
+A 200 m square of hilly land (160 m for a hamlet, 240 m for a town) with roads that follow it, fenced plots, houses, barns, a smithy, a tavern, a chapel, a windmill on a hill or a watermill on a stream, a well, gardens, fields and clutter. Towns add a market square and paved streets.
 
 An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
-- With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
+- With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.

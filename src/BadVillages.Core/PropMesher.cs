@@ -232,6 +232,39 @@ public static class PropMesher
         foreach (int s in (int[])[1, -1]) b.Box(Atlas.PlainWood, new(s * 0.6f - 0.07f, -0.2f, -0.14f), new(s * 0.6f + 0.07f, 0.42f, 0.14f), Sides.Around);
     }
 
+    /// <summary>A table under a striped cloth on four posts, open to the front.</summary>
+    public static void Stall(MeshBuilder b, int color, int lod)
+    {
+        const float half = 1.25f, back = -0.75f, front = 0.85f, high = 2.45f, low = 2.0f;
+        Vector3 cloth = (color % 3) switch { 0 => new(0.52f, 0.08f, 0.06f), 1 => new(0.08f, 0.22f, 0.36f), _ => new(0.62f, 0.38f, 0.07f) }, linen = new(0.80f, 0.76f, 0.64f);
+        foreach (int s in (int[])[1, -1])
+            foreach (var (z, top) in ((float, float)[])[(back, high), (front - 0.1f, low)])
+                b.Beam(new(s * (half - 0.06f), -Buried, z), new(s * (half - 0.06f), top, z), Vector3.UnitX, 0.08f, 0.08f, false);
+        b.Box(Atlas.Wood, new(-half + 0.08f, 0.76f, -0.35f), new(half - 0.08f, 0.84f, 0.5f), Sides.All);
+        if (lod < 2) using (b.Shade(linen * 0.8f)) b.Picture(Atlas.Lime, new(-half + 0.08f, 0.22f, 0.51f), Vector3.UnitX * (half * 2 - 0.16f), Vector3.UnitY * 0.56f);
+        int stripes = lod == 0 ? 6 : lod == 1 ? 3 : 1;
+        for (int i = 0; i < stripes; i++)
+        {
+            float x0 = -half - 0.1f + (half * 2 + 0.2f) * i / stripes, x1 = -half - 0.1f + (half * 2 + 0.2f) * (i + 1) / stripes;
+            using var _ = b.Shade(i % 2 == 0 ? cloth : linen);
+            Vector3 a = new(x0, low, front + 0.15f), c = new(x1, low, front + 0.15f), d = new(x1, high, back - 0.1f), e = new(x0, high, back - 0.1f);
+            Quad(a, c, d, e);
+            using (b.Shade(0.55f)) Quad(c, a, e, d);
+            if (lod < 2) { Vector3 hem = new(0, 0.2f, 0); Quad(a - hem, c - hem, c, a); Quad(c - hem, a - hem, a, c); }
+        }
+        if (lod == 2) return;
+        // Baskets with something to sell.
+        Vector3[] goods = [new(0.55f, 0.12f, 0.06f), new(0.62f, 0.42f, 0.10f), new(0.16f, 0.32f, 0.08f)];
+        for (int i = 0; i < 3; i++)
+        {
+            using var _ = b.Push(Place((i - 1) * 0.72f, 0.84f, 0.12f, i * 0.3f));
+            b.Box(Atlas.Wattle, new(-0.24f, 0, -0.2f), new(0.24f, 0.17f, 0.2f), Sides.Around);
+            using (b.Shade(goods[(i + color) % 3])) b.Lathe([new(0.25f, 0.13f), new(0.17f, 0.25f), new(0, 0.29f)], lod == 0 ? 6 : 4, Atlas.Lime);
+        }
+
+        void Quad(Vector3 p, Vector3 q, Vector3 r, Vector3 s) => b.Quad(p, q, r, s, Atlas.Lime.Uv(0, 0), Atlas.Lime.Uv(1, 0), Atlas.Lime.Uv(1, 1), Atlas.Lime.Uv(0, 1));
+    }
+
     /// <summary>A wayside shrine: a carved post with a small roofed box and a cross.</summary>
     public static void Shrine(MeshBuilder b, BuildingStyle style, int lod)
     {

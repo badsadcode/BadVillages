@@ -1,0 +1,37 @@
+{
+  "id": "mediterranean",
+  "name": "Mediterranean",
+  "house": {
+    "walls": "plaster", "gable": "plaster", "roof": 0,
+    "length": [7.4, 10], "depth": [5.6, 6.6], "wallHeight": [2.6, 2.8], "pitch": [25, 29],
+    "overhang": 0.35, "gableOverhang": 0.2, "roofThickness": 0.16, "sag": [0, 0.06], "hip": [0, 0],
+    "upperFloor": 0.65, "gableToStreet": 0.3
+  },
+  "barn": {
+    "walls": "stone", "gable": "stone", "roof": 1,
+    "length": [9.5, 12], "depth": [6, 7], "wallHeight": [3, 3.4], "pitch": [25, 29],
+    "overhang": 0.35, "gableOverhang": 0.2, "roofThickness": 0.16, "sag": [0, 0.1]
+  },
+  "chapel": {
+    "walls": "stone", "gable": "stone", "roof": 0,
+    "length": [10, 11], "depth": [6, 6.6], "wallHeight": [4.2, 4.6], "pitch": [28, 32],
+    "overhang": 0.3, "gableOverhang": 0.15, "roofThickness": 0.16
+  },
+  "steeple": "low",
+  "mill": "tower",
+  "bridge": "stone",
+  "roofs": ["tiles", "tiles"],
+  "yardFence": "stoneWall",
+  "chapelFence": "stoneWall",
+  "trees": ["poplar", "fruit", "broadleaf", "poplar"],
+  "facade": {
+    "walls": ["#ffffff", "#ffd9a8", "#f7bfa0", "#fff0cc", "#f3d2c4", "#ffe6b8"], "roofs": ["#ffffff", "#ffe8d4", "#ecd6c8"],
+    "paints": ["#3f7f8c", "#4c7a52", "#8a4b2f", "#46639a"],
+    "flowerBoxes": 0.6, "dormers": 0, "noShutters": 0.1
+  },
+  "colors": {
+    "wall": "#ece2cb", "wallGap": "#c9b996", "boards": "#8a6b4c", "stone": "#bfae8e", "roof0": "#b9704a", "roof1": "#a87a56",
+    "wood": "#6a4c33", "door": "#4f6f5a", "frame": "#d8c8a6", "shutter": "#3f7f8c", "accent": "#a8442f",
+    "grass": "#84854a", "grassDry": "#a89a5c", "dirt": "#b39a72", "soil": "#7c5f42", "crop": "#d3b65e", "leaf": "#66783f"
+  }
+}

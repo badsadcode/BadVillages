@@ -10,6 +10,16 @@ public enum Landmark { None, Chapel, Windmill, Both }
 [Flags]
 public enum Trades { None = 0, Smithy = 1, Tavern = 2, All = Smithy | Tavern }
 
+/// <summary>How large and how dense the place is. It sets the usual value of many settings and decides how plots are laid out.</summary>
+public enum Settlement
+{
+    /// <summary>A handful of farmsteads, each set back from the road as it pleases.</summary>
+    Hamlet,
+    Village,
+    /// <summary>Townhouses shoulder to shoulder along paved streets, with their yards behind them.</summary>
+    Town,
+}
+
 /// <summary>How surfaces are painted. It moves nothing and changes no shape, except that painted shutters get their battens from the texture.</summary>
 public enum Look
 {
@@ -22,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 5;
+    public const int CurrentVersion = 6;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -32,6 +42,7 @@ public sealed record VillageRecipe
     public int Version { get; init; } = CurrentVersion;
     public string Name { get; init; } = "Village";
     public ulong Seed { get; init; } = 1;
+    public Settlement Settlement { get; init; } = Settlement.Village;
     public string Style { get; init; } = "slavic";
     public Look Look { get; init; } = Look.Rich;
     public Landmark Landmark { get; init; } = Landmark.Both;
@@ -69,6 +80,29 @@ public sealed record VillageRecipe
     public float Fields { get; init; } = 0.8f;
     public float Trees { get; init; } = 0.6f;
 
+    /// <summary>What a settlement looks like before anybody turns a knob.</summary>
+    public static VillageRecipe Usual(Settlement settlement) => settlement switch
+    {
+        Settlement.Hamlet => new() { Settlement = settlement, Landmark = Landmark.None, Trades = Trades.None, Size = 160, StreetWidth = 3.5f, Homes = 5, PlotWidth = 25, Spacing = 8, Farms = 0.9f, Fences = 0.6f, Facades = 0.5f },
+        Settlement.Town => new()
+        {
+            Settlement = settlement, Shape = VillageShape.Market, Size = 240, Relief = 5, HillSize = 140, Roughness = 0.2f, StreetWidth = 6, StreetBend = 0.35f,
+            Homes = 70, Spacing = 0.5f, Farms = 0.1f, HomeModels = 8, Facades = 0.9f, Fields = 0.6f,
+        },
+        _ => new(),
+    };
+
+    /// <summary>Turns this place into another kind of settlement. Settings somebody has changed stay as they are.</summary>
+    public VillageRecipe As(Settlement settlement)
+    {
+        VillageRecipe from = Usual(Settlement), to = Usual(settlement);
+        var result = this with
+        {
+            Settlement = settlement, Landmark = Landmark == from.Landmark ? to.Landmark : Landmark, Trades = Trades == from.Trades ? to.Trades : Trades, Shape = Shape == from.Shape ? to.Shape : Shape,
+        };
+        return VillageParameters.All.Aggregate(result, (r, p) => p.Get(this) == p.Get(from) ? p.With(r, p.Get(to)) : r);
+    }
+
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     /// <summary>Reads a recipe, puts out-of-range numbers back in range and rejects what it does not understand.</summary>
@@ -91,6 +125,7 @@ public sealed record VillageRecipe
     public VillageRecipe Checked()
     {
         _ = BuildingStyle.Find(Style);
+        if (!Enum.IsDefined(Settlement)) throw new FormatException($"Unknown settlement '{Settlement}'.");
         if (!Enum.IsDefined(Look)) throw new FormatException($"Unknown look '{Look}'.");
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
@@ -123,8 +158,8 @@ public static class VillageParameters
         new("streamwidth", "Land", "Stream width", "Metres, if there is a stream", 3, 8, 0.25f, r => r.StreamWidth, (r, v) => r with { StreamWidth = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
         new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
-        new("homes", "Plots", "Homes", "How many to build, if they fit. A smithy and a tavern count as one each", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),
-        new("plotwidth", "Plots", "Plot width", "Metres along the street", 16, 32, 0.5f, r => r.PlotWidth, (r, v) => r with { PlotWidth = v }),
+        new("homes", "Plots", "Homes", "How many to build, if they fit. A smithy and a tavern count as one each", 2, 80, 1, r => r.Homes, (r, v) => r with { Homes = v }),
+        new("plotwidth", "Plots", "Plot width", "Metres along the street. A townhouse takes only what it needs", 16, 32, 0.5f, r => r.PlotWidth, (r, v) => r with { PlotWidth = v }),
         new("plotdepth", "Plots", "Plot depth", "Metres back from the street", 22, 46, 0.5f, r => r.PlotDepth, (r, v) => r with { PlotDepth = v }),
         new("spacing", "Plots", "Spacing", "Metres between plots", 0.5f, 14, 0.5f, r => r.Spacing, (r, v) => r with { Spacing = v }),
         new("farms", "Plots", "Farms", "Share of homes with a barn", 0, 1, 0.05f, r => r.Farms, (r, v) => r with { Farms = v }),

@@ -296,7 +296,7 @@ public sealed partial class Planner
                     if (bends.Max() - bends.Min() > 0.8f) continue;
                     var area = new Obb(p + away * (stream.Width / 2 + 1.1f + bends.Max() + half.Y), half, MathF.Atan2(away.X, away.Y));
                     if (area.Corners().Any(c => !_terrain.Inside(c, 4)) || _plan.Bridges.Any(o => o.Area.Grow(2.5f).Overlaps(area))) continue;
-                    if (_plan.Greens.Any(g => g.Touches(area, 1)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || area.Samples(2).Any(q => _plan.ToWater(q) < 0.6f)) continue;
+                    if (_plan.Commons.Any(g => g.Touches(area, 1)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || area.Samples(2).Any(q => _plan.ToWater(q) < 0.6f)) continue;
                     if (_plan.Streets.Any(r => r.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 2.5f)) || _plan.Tracks.Any(r => r.Points.Any(q => area.Distance(q) < _plan.LaneWidth / 2 + 1))) continue;
                     var front = area.ToWorld(0, half.Y + 0.5f);
                     var (street, distance, along) = _plan.Nearest(front);

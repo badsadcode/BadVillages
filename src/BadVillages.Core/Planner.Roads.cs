@@ -149,13 +149,71 @@ public sealed partial class Planner
     }
 
     /// <summary>
-    /// Where the village grows from: its largest green, else where two roads come closest, else null for the middle of its only street.
+    /// Where the village grows from: its largest green or square, else where two roads come closest, else null for the middle of its only street.
     /// </summary>
     private Vector2? Heart()
     {
-        if (_plan.Greens.Count > 0) return _plan.Greens.MaxBy(g => g.Area)!.Centre;
+        if (_plan.Commons.Any()) return _plan.Commons.MaxBy(g => g.Area)!.Centre;
         if (_plan.Streets.Count < 2) return null;
         return _plan.Streets[0].Points.MinBy(p => _plan.Streets.Skip(1).Min(s => s.Closest(p).Distance));
+    }
+
+    /// <summary>A square follows the slope of the land, but evenly: a plane through its edge.</summary>
+    private void LevelSquares()
+    {
+        foreach (var square in _plan.Squares)
+        {
+            var c = square.Centre;
+            var rim = Shore(square).Where(p => _terrain.Inside(p, 0)).Select(p => (At: p - c, Height: _terrain.HeightAt(p))).ToList();
+            if (rim.Count < 3) continue;
+            float mean = rim.Average(r => r.Height), xx = rim.Sum(r => r.At.X * r.At.X), zz = rim.Sum(r => r.At.Y * r.At.Y), xz = rim.Sum(r => r.At.X * r.At.Y);
+            float hx = rim.Sum(r => r.At.X * (r.Height - mean)), hz = rim.Sum(r => r.At.Y * (r.Height - mean)), det = xx * zz - xz * xz;
+            if (det < 1) continue;
+            var slope = new Vector2(hx * zz - hz * xz, hz * xx - hx * xz) / det;
+            _terrain.Edit((p, h) =>
+            {
+                float inside = -square.Distance(p, 5);
+                return inside <= 0 ? h : h + (mean + Vector2.Dot(slope, p - c) - h) * Curve.Smooth(0, 5, inside);
+            });
+        }
+    }
+
+    /// <summary>A well in the middle, rows of stalls, and what the traders left standing.</summary>
+    private void FurnishSquares()
+    {
+        var rng = Stream(650);
+        foreach (var square in _plan.Squares)
+        {
+            float edge = _recipe.StreetWidth / 2 + 1.4f;
+            bool Free(Vector2 p, float reach) => square.Distance(p) < -edge - reach;
+            var c = square.Centre;
+            // Rows run along the length of the square.
+            float xx = square.Points.Sum(p => (p.X - c.X) * (p.X - c.X)), zz = square.Points.Sum(p => (p.Y - c.Y) * (p.Y - c.Y)), xz = square.Points.Sum(p => (p.X - c.X) * (p.Y - c.Y));
+            float angle = MathF.Atan2(2 * xz, xx - zz) / 2;
+            Vector2 along = new(MathF.Cos(angle), MathF.Sin(angle)), across = new(-along.Y, along.X);
+            if (square.Area > 150 && Free(c, 1)) Prop("Well", c, MathF.Atan2(across.X, across.Y), new Vector2(1.3f, 1.2f), 1, new Vector2(1.1f, 0.95f));
+            float reach = MathF.Sqrt(square.Area);
+            var stalls = new List<Vector2>();
+            for (int row = 0; row < 12; row++)
+                for (float x = -reach; x <= reach; x += 3.7f)
+                {
+                    // Two rows face each other across an aisle.
+                    int pair = row / 2 / 2 * (row / 2 % 2 * 2 - 1), face = row % 2 * 2 - 1;
+                    var p = c + along * (x + rng.Signed() * 0.4f) + across * (pair * 10.5f + face * 3.1f + rng.Signed() * 0.2f);
+                    var facing = -across * face;
+                    bool wanted = rng.Chance(_recipe.Props * 0.75f);
+                    int color = rng.Index(3);
+                    if (wanted && Free(p, 1.4f) && Vector2.Distance(p, c) > 3.4f && Prop(_catalog.Models[_catalog.Stall(color)].Name, p, MathF.Atan2(facing.X, facing.Y) + rng.Signed() * 0.05f, new Vector2(1.45f, 1.1f))) stalls.Add(p - facing * 1.9f);
+                }
+            foreach (var p in stalls)
+                if (rng.Chance(_recipe.Props * 0.6f) && Free(p, 0.4f)) Prop("Barrel", p + along * rng.Signed(), 0, new Vector2(0.38f));
+            for (int i = 0; i < 24; i++)
+            {
+                var p = c + (along * rng.Signed() + across * rng.Signed()) * reach / 2;
+                if (rng.Chance(_recipe.Props * 0.12f) && Free(p, 1.5f)) Prop(rng.Chance(0.5f) ? "Cart" : "Bench", p, rng.Range(0, MathF.Tau), new Vector2(0.9f, 1.9f));
+            }
+        }
+        foreach (var square in _plan.Squares) _occupied.Take(square, 0.5f);
     }
 
     /// <summary>A chapel in the middle of a green, facing the road it is closest to. False if no green has the room.</summary>

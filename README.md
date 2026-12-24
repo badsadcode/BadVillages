@@ -37,7 +37,13 @@ Switching moves every setting to what is usual there, except those you have chan
 
 ![Nordic, Highland and Mediterranean](docs/images/styles.jpg)
 
-*Slavic* logs and thatch, *medieval European* timber frames, *Nordic* painted boards under turf, *Highland* stone and slate, and *Mediterranean* plaster with low tiled roofs. A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
+*Slavic* logs and thatch, *medieval European* timber frames, *Nordic* painted boards under turf, *Highland* stone and slate, and *Mediterranean* plaster with low tiled roofs.
+
+![Log cabins, stone huts, mud huts, and the fire inside one](docs/images/huts.jpg)
+
+Plainer places: *log cabins* with porches, stone chimneys and rail fences among conifers; *stone huts* under thatch and turf behind stone walls; and *mud huts* with smoothed clay walls, a painted foot and wattle fences. More than half of the homes in the two hut styles are round, the rest rectangular. In a town, the rows of houses are always rectangular.
+
+A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
 ### Smithy, tavern and facades
 
@@ -93,7 +99,7 @@ A stream flows from its higher end to its lower one and digs its own valley, so 
 
 ### Going inside
 
-Pick a house, barn, chapel, smithy, tavern or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+Pick a house, barn, chapel, smithy, tavern or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
 
 The command line does the same without a window:
 
@@ -164,7 +170,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 

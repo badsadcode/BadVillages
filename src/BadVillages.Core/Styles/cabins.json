@@ -1,0 +1,37 @@
+{
+  "id": "cabins",
+  "name": "Log cabins",
+  "house": {
+    "walls": "logs", "gable": "logs", "roof": 0,
+    "length": [7.4, 9.8], "depth": [5.2, 6], "wallHeight": [2.4, 2.6], "pitch": [31, 37],
+    "overhang": 0.6, "gableOverhang": 0.6, "roofThickness": 0.13, "sag": [0.02, 0.12],
+    "upperFloor": 0.12, "porch": 0.85, "gableToStreet": 0.35
+  },
+  "barn": {
+    "walls": "logs", "gable": "boards", "roof": 0,
+    "length": [9, 11.5], "depth": [6, 6.8], "wallHeight": [2.9, 3.2], "pitch": [36, 42],
+    "overhang": 0.5, "gableOverhang": 0.5, "roofThickness": 0.13, "sag": [0.05, 0.2]
+  },
+  "chapel": {
+    "walls": "logs", "gable": "boards", "roof": 0,
+    "length": [9, 10], "depth": [5.6, 6], "wallHeight": [3.6, 3.9], "pitch": [46, 50],
+    "overhang": 0.45, "gableOverhang": 0.35, "roofThickness": 0.13
+  },
+  "steeple": "spire",
+  "mill": "post",
+  "bridge": "timber",
+  "roofs": ["shingles", "turf"],
+  "yardFence": "rail",
+  "chapelFence": "picket",
+  "trees": ["conifer", "conifer", "conifer", "birch", "broadleaf"],
+  "facade": {
+    "walls": ["#ffffff", "#e2c8ac", "#c9b49c", "#ffe9cf", "#d8ccc0"], "roofs": ["#ffffff", "#d8d2cc", "#e6d6c0", "#cfd6c4"],
+    "paints": ["#8a2f26", "#2f5540", "#34506b", "#c9a24a"],
+    "flowerBoxes": 0.2, "finials": 0.3, "dormers": 0, "noShutters": 0.55
+  },
+  "colors": {
+    "wall": "#8a6844", "wallGap": "#cdbf9f", "boards": "#7b5c40", "stone": "#8b8781", "roof0": "#6e5a48", "roof1": "#66733c",
+    "wood": "#6b4828", "door": "#2f5540", "frame": "#d9c7a2", "shutter": "#8a2f26", "accent": "#8a2f26",
+    "grass": "#5c7440", "grassDry": "#8b8a52", "dirt": "#87704f", "soil": "#564230", "crop": "#c4ae5a", "leaf": "#46663a"
+  }
+}

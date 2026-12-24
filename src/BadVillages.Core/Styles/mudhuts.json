@@ -1,0 +1,37 @@
+{
+  "id": "mudhuts",
+  "name": "Mud huts",
+  "house": {
+    "walls": "clay", "gable": "clay", "roof": 0,
+    "length": [6.8, 8.8], "depth": [5, 5.6], "wallHeight": [2.35, 2.6], "pitch": [38, 45],
+    "overhang": 0.65, "gableOverhang": 0.45, "roofThickness": 0.3, "sag": [0.05, 0.2], "hip": [0.4, 1],
+    "round": 0.75, "gableToStreet": 0.35
+  },
+  "barn": {
+    "walls": "clay", "gable": "boards", "roof": 1,
+    "length": [8.5, 10.5], "depth": [5.8, 6.4], "wallHeight": [2.9, 3.1], "pitch": [38, 44],
+    "overhang": 0.6, "gableOverhang": 0.45, "roofThickness": 0.3, "sag": [0.08, 0.25], "hip": [0.2, 0.6]
+  },
+  "chapel": {
+    "walls": "clay", "gable": "clay", "roof": 0,
+    "length": [9, 10], "depth": [5.6, 6], "wallHeight": [3.5, 3.8], "pitch": [38, 42],
+    "overhang": 0.5, "gableOverhang": 0.2, "roofThickness": 0.3
+  },
+  "steeple": "low",
+  "mill": "tower",
+  "bridge": "timber",
+  "roofs": ["thatch", "thatch"],
+  "yardFence": "wattle",
+  "chapelFence": "wattle",
+  "trees": ["broadleaf", "broadleaf", "fruit"],
+  "facade": {
+    "walls": ["#ffffff", "#ffe2c4", "#e8c0a0", "#f2d8c0", "#ffeed8", "#d8b498"], "roofs": ["#ffffff", "#ecdcc0", "#d8ccb8"],
+    "paints": ["#7a3b22", "#2f6470", "#c98a32"],
+    "flowerBoxes": 0, "dormers": 0, "noShutters": 0.8
+  },
+  "colors": {
+    "wall": "#c08a5a", "wallGap": "#7c4a30", "boards": "#8a6642", "stone": "#a08a6c", "roof0": "#b0935a", "roof1": "#a08350",
+    "wood": "#6a4a2f", "door": "#7a5230", "frame": "#8f6a44", "shutter": "#2f6470", "accent": "#b0482a",
+    "grass": "#8a8648", "grassDry": "#b09a58", "dirt": "#b5835a", "soil": "#7d5236", "crop": "#d0b05a", "leaf": "#6f7f3c"
+  }
+}

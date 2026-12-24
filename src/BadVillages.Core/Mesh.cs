@@ -21,6 +21,7 @@ public sealed class MeshBuilder
 {
     private readonly List<Vertex> _vertices = [];
     private readonly List<int> _indices = [];
+    private bool _round;
 
     public Matrix4x4 Transform { get; set; } = Matrix4x4.Identity;
     /// <summary>Brightness and hue of the next faces, on top of the texture.</summary>
@@ -44,6 +45,14 @@ public sealed class MeshBuilder
         return new Restore(() => Tint = before);
     }
 
+    /// <summary>Shades the next faces as parts of a round shape around the Y axis: each corner looks away from the axis, or towards it if its face does.</summary>
+    public IDisposable Round()
+    {
+        bool before = _round;
+        _round = true;
+        return new Restore(() => _round = before);
+    }
+
     public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud)
     {
         if (Vector3.DistanceSquared(a, d) < 1e-6f || Vector3.DistanceSquared(a, b) < 1e-6f) Triangle(b, c, Vector3.DistanceSquared(a, d) < 1e-6f ? a : d, ub, uc, Vector3.DistanceSquared(a, d) < 1e-6f ? ua : ud);
@@ -59,9 +68,18 @@ public sealed class MeshBuilder
         for (int i = 1; i < points.Length - 1; i++) normal += Vector3.Cross(points[i] - points[0], points[i + 1] - points[0]);
         if (normal.Length() < 1e-5f) return;
         normal = Vector3.Normalize(normal);
+        var middle = Vector3.Zero;
+        if (_round) foreach (var p in points) middle += p;
         int first = _vertices.Count;
-        for (int i = 0; i < points.Length; i++) Add(points[i], normal, uvs[i]);
+        for (int i = 0; i < points.Length; i++) Add(points[i], _round ? Bend(points[i], normal, middle) : normal, uvs[i]);
         for (int i = 1; i < points.Length - 1; i++) Face(first, first + i, first + i + 1);
+    }
+
+    private static Vector3 Bend(Vector3 p, Vector3 normal, Vector3 middle)
+    {
+        Vector3 flat = normal with { Y = 0 }, radial = p with { Y = 0 };
+        if (flat.Length() < 1e-3f || radial.Length() < 1e-2f) return normal;
+        return Vector3.Normalize(radial) * (flat.Length() * MathF.Sign(Vector3.Dot(flat, middle))) + Vector3.UnitY * normal.Y;
     }
 
     /// <summary>A triangle shaded as part of a ball around the origin with radii <paramref name="ball"/>, darkening towards <paramref name="under"/> at the bottom.</summary>

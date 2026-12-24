@@ -80,7 +80,7 @@ public static class Cameras
         var plan = interior.Plan;
         Vector3 At(Vector2 p, float y) => Vector3.Transform(new Vector3(p.X, y, p.Y), interior.ToBuilding);
         if (plan.Building.Kind == BuildingKind.Chapel) return (At(plan.Door - Vector2.UnitX * 0.8f, 1.65f), At(new Vector2(-plan.Hall.Width / 2, 0), 1.2f));
-        var room = plan.Rooms.First(r => r.Storey == 0 && r.Area.Grow(0.1f).Contains(plan.Door)).Area;
+        var room = (plan.Rooms.FirstOrDefault(r => r.Storey == 0 && r.Area.Grow(0.1f).Contains(plan.Door)) ?? plan.Rooms[0]).Area;
         // Not from behind the open door, nor past it.
         var target = plan.Hearth is { } fire ? new Vector2(fire.Mouth > 0 ? fire.Area.MaxX : fire.Area.MinX, 0) : new Vector2(plan.Door.X, room.Center.Y);
         var walk = new RoomWalk(plan, 0, plan.Door);

@@ -6,7 +6,7 @@ namespace BadVillages.Core.Tests;
 
 public class InteriorTests
 {
-    /// <summary>Every kind of building in both styles, at the sizes and roof angles a recipe can ask for.</summary>
+    /// <summary>Every kind of building in every style, at the sizes and roof angles a recipe can ask for.</summary>
     public static IEnumerable<object[]> Looks()
     {
         foreach (var style in BuildingStyle.All)
@@ -63,7 +63,7 @@ public class InteriorTests
             if (plan.Building.Kind == BuildingKind.House)
             {
                 Assert.Contains(plan.Furnishings, f => f.Model == "Bed");
-                Assert.True(plan.Hearth is { } h && h.Area.Grow(0.01f).Contains(Rect.Around(new Vector2(plan.Hall.ChimneyX!.Value, 0), new Vector2(0.36f))), $"{name}: the hearth is not under the chimney");
+                Assert.True(plan.Hearth is { } h && h.Area.Grow(0.01f).Contains(Rect.Around(new Vector2(plan.Hall.Round ? 0 : plan.Hall.ChimneyX!.Value, 0), new Vector2(0.36f))), $"{name}: the hearth is not under the chimney");
             }
             Assert.True(plan.Furnishings.Count >= 3, $"{name} is empty");
         }
@@ -103,7 +103,7 @@ public class InteriorTests
         }
     }
 
-    [Theory, InlineData("slavic"), InlineData("medieval")]
+    [Theory, InlineData("slavic"), InlineData("medieval"), InlineData("cabins"), InlineData("stonehuts"), InlineData("mudhuts")]
     public void InteriorMeshesAreSoundAndAffordable(string style)
     {
         for (ulong seed = 1; seed <= 6; seed++)

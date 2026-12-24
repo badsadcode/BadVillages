@@ -87,9 +87,9 @@ public static class Atlas
         Vector3 C(string name) => style.Colors.TryGetValue(name, out var hex) ? Image.Color(hex) : throw new FormatException($"Style '{style.Id}' has no colour '{name}'.");
         Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"),
             shutter = C("shutter"), accent = C("accent"), dirt = C("dirt");
-        bool logs = style.House.Walls == WallKind.Logs;
+        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay;
 
-        Fill(Surface.Wall, Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Wall, Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
         Fill(Surface.Boards, Boards, (u, v) => Planks(u, v, boards, 34) * Ends(v));
         Fill(Surface.Stone, Stone, (u, v) => Stones(u, v, stone));
         Fill(Surface.Roof, Roof0, RoofPainter(style.Roofs[0], C("roof0")));
@@ -208,6 +208,16 @@ public static class Atlas
         float splash = Curve.Smooth(0.28f, 0, v + Noise.Fbm(u * 26, 0, 12, 2, 0.5f, 26) * 0.1f);
         return Vector3.Lerp(color * (0.95f + 0.09f * blotch), dirt * 0.8f, splash * 0.45f) * (1 - 0.14f * Curve.Smooth(0.84f, 1, v));
     }
+
+    /// <summary>Mud smoothed by hand, with straw in it and a painted foot.</summary>
+    private static Vector3 Clay(float u, float v, Vector3 color, Vector3 paint)
+    {
+        float blotch = Noise.Fbm(u * 9, v * 4, 211, 4, 0.55f, 9), sweep = Noise.Value(u * 26 + v * 6, v * 22, 212, 26);
+        float foot = Curve.Smooth(0.012f, -0.012f, v - ClayFoot - 0.02f * Noise.Value(u * 24, 0, 213, 24));
+        return Vector3.Lerp(color, paint, foot) * (0.95f + 0.12f * blotch + 0.05f * sweep) * (1 - 0.16f * Curve.Smooth(0.84f, 1, v));
+    }
+
+    internal const float ClayFoot = 0.23f;
 
     private static Vector3 Planks(float u, float v, Vector3 color, int count)
     {

@@ -34,9 +34,9 @@ public static class RichAtlas
         Parallel.For(0, size, y => { for (int x = 0; x < size; x++) normal.Set(x, y, new Vector3(0.5f, 0.5f, 1)); });
         Vector3 C(string name) => Image.Color(style.Colors[name]);
         Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"), shutter = C("shutter"), dirt = C("dirt");
-        bool logs = style.House.Walls == WallKind.Logs;
+        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay;
 
-        Fill(Surface.Wall, Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Wall, Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
         Fill(Surface.Boards, Atlas.Boards, (u, v) => Planks(u, v, boards, 34, true) * Ends(v));
         Fill(Surface.Stone, Atlas.Stone, (u, v) => Stones(u, v, stone));
         Fill(Surface.Roof, Atlas.Roof0, Roof(style.Roofs[0], C("roof0")));
@@ -153,6 +153,26 @@ public static class RichAtlas
         coat = Vector3.Lerp(coat, Vector3.Lerp(color, dirt, 0.45f) * (0.88f + 0.10f * sand), flake);
         coat = Vector3.Lerp(coat, dirt * 0.8f, splash * 0.45f);
         return new Dot(coat * (1 - 0.14f * Curve.Smooth(0.84f, 1, v)), 0.012f + 0.006f * trowel + 0.004f * broad + 0.0008f * sand - 0.005f * flake - 0.002f * crack);
+    }
+
+    /// <summary>Mud smoothed by hand: the marks of fingers, chopped straw, cracks from drying, and a foot painted in another earth.</summary>
+    private static Dot Clay(float u, float v, Vector3 color, Vector3 paint)
+    {
+        float broad = Noise.Fbm(u * 9, v * 4, 211, 4, 0.55f, 9), sand = Noise.Value(u * 520, v * 170, 215, 520);
+        // Hands went over it in short arcs, each a few fingers wide.
+        float palm = Noise.Value(u * 20, v * 8, 216, 20), arc = 0.045f * MathF.Sin(u * MathF.Tau * 9 + v * 5);
+        float finger = Noise.Value(u * 30, (v + arc) * 62, 217, 30) * Curve.Smooth(-0.3f, 0.6f, palm);
+        float crack = Curve.Smooth(0.014f, 0.003f, MathF.Abs(Noise.Fbm(u * 14, v * 5, 218, 4, 0.55f, 14))) * Curve.Smooth(0.15f, 0.6f, Noise.Value(u * 11, v * 4, 219, 11));
+        float x = u * 230, y = v * 74; int cx = (int)x, cy = (int)y;
+        float turn = MathF.PI * Noise.Hash(cx, cy, 220);
+        var at = new Vector2(x - cx - 0.5f, y - cy - 0.5f);
+        float straw = Noise.Hash(cx, cy, 221) > 0.72f && MathF.Abs(at.X * MathF.Sin(turn) - at.Y * MathF.Cos(turn)) < 0.055f && at.Length() < 0.42f ? 1 : 0;
+        float edge = v - Atlas.ClayFoot - 0.02f * Noise.Value(u * 24, 0, 213, 24) - 0.004f * Noise.Value(u * 160, 0, 214, 160), foot = Curve.Smooth(0.006f, -0.006f, edge);
+        // The paint has worn off where rain splashes up.
+        foot *= 1 - 0.7f * Curve.Smooth(0.42f, 0.6f, Noise.Fbm(u * 34, v * 11, 222, 3, 0.55f, 34) + 0.3f * Curve.Smooth(0.16f, 0, v));
+        var tone = Vary(Vector3.Lerp(color, paint, foot), 0.97f + 0.12f * broad + 0.035f * finger + 0.03f * sand, 0.05f * broad) * (1 - 0.28f * crack);
+        tone = Vector3.Lerp(tone, new Vector3(0.80f, 0.68f, 0.42f), straw * 0.42f * (1 - 0.6f * foot));
+        return new Dot(tone * (1 - 0.16f * Curve.Smooth(0.84f, 1, v)), 0.014f + 0.010f * broad + 0.006f * finger + 0.0015f * straw + 0.0008f * sand - 0.005f * crack);
     }
 
     private static Dot Planks(float u, float v, Vector3 color, int count, bool nails)

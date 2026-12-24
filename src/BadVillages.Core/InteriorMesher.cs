@@ -5,7 +5,7 @@ using static BadVillages.Core.Shapes;
 namespace BadVillages.Core;
 
 /// <summary>Turns an <see cref="InteriorPlan"/> and its building into triangles. The outside matches <see cref="BuildingMesher"/> at level 0.</summary>
-internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
+internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle style)
 {
     private const float T = InteriorPlan.WallThickness, Lift = InteriorPlan.FloorLift, Slab = 0.1f, Proud = 0.09f, DoorFrame = 0.11f;
 
@@ -27,15 +27,18 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
             if (storey == 0)
             {
                 if (IsChapel) { ChapelPlinths(b, plan.Building, 0); EntranceRoom(b); }
+                else if (_hall.Round) HutMesher.Plinth(b, _hall, 0);
                 else Plinth(b, plan.Building.Half, 0);
                 if (_hall.Porch) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
             }
-            using (b.Push(ToBuilding)) Storey(b, storey);
+            if (_hall.Round) RoundRoom(b);
+            else using (b.Push(ToBuilding)) Storey(b, storey);
             parts.Add(new InteriorPart("Storey" + storey, storey, b.Build()));
         }
         var roof = new MeshBuilder();
-        using (roof.Push(ToBuilding)) Roof(roof);
+        if (_hall.Round) RoundRoof(roof);
+        else using (roof.Push(ToBuilding)) Roof(roof);
         if (IsChapel)
         {
             float half = plan.Building.TowerWidth / 2, z = TowerZ(plan.Building);
@@ -323,7 +326,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
         float length = a.Width, back = hearth.Mouth > 0 ? a.MinX : a.MaxX, stack = (cx - back) * hearth.Mouth;
         using var _ = b.Push(hearth.Mouth > 0 ? Matrix4x4.CreateTranslation(back, 0, 0) : Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(back, 0, 0));
         float w = a.Depth / 2;
-        if (style.House.Walls == WallKind.Logs)
+        if (style.Stove)
         {
             // A whitewashed stove with a place to sleep on top. The fire burns in an arch in front.
             const float high = 1.25f, mouth = 0.24f, sill = 0.45f, arch = 0.95f;
@@ -455,8 +458,8 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
     {
         var p = plan.Building;
         float t = p.TowerWidth, half = t / 2, z = TowerZ(p), height = _hall.WallHeight;
-        bool stone = _hall.Style.Walls == WallKind.Stone;
-        var strip = stone ? Atlas.Stone : Atlas.Boards;
+        var strip = TowerWalls(_hall.Style.Walls);
+        bool stone = strip != Atlas.Boards;
         var door = new Hole(-0.65f, 0.65f, 0, 2.4f);
         using (b.Push(Matrix4x4.CreateTranslation(0, 0, z)))
         {
@@ -467,7 +470,7 @@ internal sealed class InteriorMesher(InteriorPlan plan, BuildingStyle style)
                 var inner = face == Face.Front ? InnerOf(wall) : InnerOf(wall) with { Origin = InnerOf(wall).Origin - Vector3.UnitZ * T / 2, Width = t - T };
                 using (b.Shade(0.94f)) Sheet(b, strip, inner, 0, height, height, face == Face.Front ? [door] : [], 2);
                 foreach (int side in (int[])[1, -1])
-                    if (stone) using (b.Shade(1.12f)) b.Panel(Atlas.Stone, wall.At(side * (half - 0.2f) - 0.25f, 0, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height);
+                    if (stone) using (b.Shade(1.12f)) b.Panel(strip, wall.At(side * (half - 0.2f) - 0.25f, 0, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height);
                     else FlatBeam(b, wall, new(side * (half - 0.1f), 0), new(side * (half - 0.1f), height), 0.22f, 0);
             }
             var front = WallOf(Face.Front, t, t, 0);

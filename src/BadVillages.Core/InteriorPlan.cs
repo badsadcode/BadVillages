@@ -63,12 +63,13 @@ public sealed class InteriorPlan
 
     public HallPlan Hall => Building.Hall;
     /// <summary>Whether the roof can be seen from inside; otherwise there is a ceiling.</summary>
-    public bool OpenRoof => Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy;
+    public bool OpenRoof => Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy || Hall.Round;
     public float FloorOf(int storey) => storey * Hall.WallHeight + FloorLift;
 
-    /// <summary>The floor of a storey between its outer walls.</summary>
+    /// <summary>The floor of a storey between its outer walls. In a round hut this is the square whose corners touch the wall.</summary>
     public static Rect Inside(HallPlan h, int storey)
     {
+        if (h.Round) return Rect.Around(Vector2.Zero, new Vector2((h.Width / 2 - WallThickness) * MathF.Sqrt(0.5f)));
         float x = h.Width / 2 + storey * h.Jetty - WallThickness, z = h.Depth / 2 + storey * h.Jetty - WallThickness;
         return new Rect(-x, -z, x, z);
     }
@@ -83,6 +84,8 @@ public sealed class InteriorPlan
         foreach (var p in Partitions)
             foreach (float at in p.Doorways)
                 yield return (p.Storey, p.AlongZ ? new Rect(p.At - deep, at - half, p.At + deep, at + half) : new Rect(at - half, p.At - deep, at + half, p.At + deep));
+        // From the door of a round hut to the square its furniture stands in.
+        if (Hall.Round) yield return (0, new Rect(-0.6f, Inside(Hall, 0).MaxZ - 0.01f, 0.6f, Hall.Depth / 2 - WallThickness));
         if (Building.Kind == BuildingKind.Chapel) yield return (0, new Rect(Hall.Width / 2 - WallThickness - 0.01f, -ArchWidth / 2, Hall.Width / 2 + 0.01f, ArchWidth / 2));
     }
 

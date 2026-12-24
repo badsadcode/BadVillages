@@ -1,0 +1,37 @@
+{
+  "id": "stonehuts",
+  "name": "Stone huts",
+  "house": {
+    "walls": "stone", "gable": "stone", "roof": 0,
+    "length": [6.6, 8.6], "depth": [5.1, 5.6], "wallHeight": [2.3, 2.45], "pitch": [38, 45],
+    "overhang": 0.4, "gableOverhang": 0.25, "roofThickness": 0.36, "sag": [0.08, 0.25], "hip": [0.3, 0.8],
+    "round": 0.65, "gableToStreet": 0.4
+  },
+  "barn": {
+    "walls": "stone", "gable": "stone", "roof": 1,
+    "length": [8.5, 10.5], "depth": [5.8, 6.4], "wallHeight": [2.9, 3.1], "pitch": [30, 35],
+    "overhang": 0.3, "gableOverhang": 0.2, "roofThickness": 0.36, "sag": [0.1, 0.3]
+  },
+  "chapel": {
+    "walls": "stone", "gable": "stone", "roof": 1,
+    "length": [8.5, 9.5], "depth": [5.4, 5.8], "wallHeight": [3.3, 3.6], "pitch": [40, 45],
+    "overhang": 0.25, "gableOverhang": 0.15, "roofThickness": 0.3
+  },
+  "steeple": "low",
+  "mill": "tower",
+  "bridge": "stone",
+  "roofs": ["thatch", "turf"],
+  "yardFence": "stoneWall",
+  "chapelFence": "stoneWall",
+  "trees": ["birch", "broadleaf", "conifer", "birch"],
+  "facade": {
+    "walls": ["#ffffff"], "roofs": ["#ffffff", "#e8dcc4", "#d6cdbd", "#f4e6c4"],
+    "paints": ["#54432f", "#3f5a5c", "#6d3a2a"],
+    "flowerBoxes": 0, "dormers": 0, "noShutters": 0.85
+  },
+  "colors": {
+    "wall": "#c9c0a8", "wallGap": "#a39a84", "boards": "#6c5a46", "stone": "#8e8a80", "roof0": "#97814f", "roof1": "#64743d",
+    "wood": "#54432f", "door": "#5d4630", "frame": "#7b6750", "shutter": "#3f5a5c", "accent": "#7a3b2a",
+    "grass": "#667c40", "grassDry": "#959056", "dirt": "#7f7058", "soil": "#53422f", "crop": "#c0a858", "leaf": "#54733a"
+  }
+}

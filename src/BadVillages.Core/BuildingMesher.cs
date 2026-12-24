@@ -20,6 +20,7 @@ public static class BuildingMesher
             case BuildingKind.Chapel: Chapel(b, plan, style, lod); break;
             case BuildingKind.PostMill: PostMill(b, plan, lod); break;
             case BuildingKind.TowerMill: TowerMill(b, plan, lod); break;
+            case BuildingKind.House when plan.Hall.Round: HutMesher.Hut(b, plan.Hall, lod); break;
             default:
                 Plinth(b, plan.Half, lod);
                 Hall(b, plan.Hall, lod);
@@ -125,7 +126,7 @@ public static class BuildingMesher
     internal static Vector3 OuterTint(HallPlan h, int storey) => h.WallsOf(storey) == WallKind.Stone ? Vector3.One : h.Facade.Walls;
 
     /// <summary>Boards take the colour of the walls only where the walls are boards too.</summary>
-    internal static Vector3 GableTint(HallPlan h) => h.Style.Gable is WallKind.Timber or WallKind.Plaster || (h.Style.Gable, h.Style.Walls) == (WallKind.Boards, WallKind.Boards) ? h.Facade.Walls : Vector3.One;
+    internal static Vector3 GableTint(HallPlan h) => h.Style.Gable is WallKind.Timber or WallKind.Plaster or WallKind.Clay || (h.Style.Gable, h.Style.Walls) == (WallKind.Boards, WallKind.Boards) ? h.Facade.Walls : Vector3.One;
 
     internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip);
 
@@ -326,13 +327,16 @@ public static class BuildingMesher
 
     internal static float TowerZ(BuildingPlan plan) => plan.Half.Y - BuildingPlan.PlinthMargin - plan.TowerWidth / 2;
 
+    /// <summary>Towers of wooden churches are boarded; the others are built like the nave.</summary>
+    internal static Strip TowerWalls(WallKind nave) => nave switch { WallKind.Stone => Atlas.Stone, WallKind.Clay => Atlas.Wall, _ => Atlas.Boards };
+
     /// <param name="from">Height where it starts. Above 0 it is only the part over the entrance room.</param>
     internal static void Tower(MeshBuilder b, BuildingPlan plan, BuildingStyle style, int lod, float from)
     {
         var h = plan.Hall;
         float t = plan.TowerWidth, height = plan.TowerHeight, half = t / 2, middle = TowerZ(plan);
-        bool stone = h.Style.Walls == WallKind.Stone;
-        var strip = stone ? Atlas.Stone : Atlas.Boards;
+        var strip = TowerWalls(h.Style.Walls);
+        bool stone = strip != Atlas.Boards;
         using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle)))
         {
             b.Box(strip, new(-half, from, -half), new(half, height, half), Sides.Around);
@@ -347,7 +351,7 @@ public static class BuildingMesher
                 Opening(b, new Opening(face, 0, 0, height - 1.75f, 1.2f, 1.2f, OpeningKind.Loft), wall, lod);
                 if (stone && lod == 0)
                     foreach (int side in (int[])[1, -1])
-                        using (b.Shade(1.12f)) b.Panel(Atlas.Stone, wall.At(side * (half - 0.2f) - 0.25f, from, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height - from);
+                        using (b.Shade(1.12f)) b.Panel(strip, wall.At(side * (half - 0.2f) - 0.25f, from, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height - from);
                 if (!stone && lod < 2)
                 {
                     FlatBeam(b, wall, new(-half + 0.1f, from), new(-half + 0.1f, height), 0.22f, lod);

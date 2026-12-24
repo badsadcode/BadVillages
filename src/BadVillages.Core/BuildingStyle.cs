@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
-public enum WallKind { Logs, Timber, Plaster, Boards, Stone }
+public enum WallKind { Logs, Timber, Plaster, Boards, Stone, Clay }
 public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate }
 public enum FenceKind { Picket, Wattle, Rail, StoneWall }
 public enum SteepleKind { Onion, Spire, Low }
@@ -32,6 +32,8 @@ public sealed record HallStyle
     public float[] Hip { get; init; } = [0, 0];
     public float UpperFloor { get; init; }
     public float Porch { get; init; }
+    /// <summary>Chance of being a round hut with a pointed roof instead; houses only.</summary>
+    public float Round { get; init; }
     /// <summary>Chance of standing with the narrow end to the street.</summary>
     public float GableToStreet { get; init; }
 }
@@ -54,6 +56,8 @@ public sealed record BuildingStyle
     public required TreeKind[] Trees { get; init; }
     /// <summary>Wayside shrine at the village entrance.</summary>
     public bool Shrine { get; init; }
+    /// <summary>Whether homes have a whitewashed stove with an oven instead of an open fireplace.</summary>
+    public bool Stove { get; init; }
     /// <summary>How much its houses can differ from each other.</summary>
     public FacadeStyle? Facade { get; init; }
     /// <summary>Hex colours by surface; see <see cref="Atlas"/> for the names.</summary>

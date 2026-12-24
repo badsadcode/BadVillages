@@ -38,6 +38,7 @@ public sealed class InteriorPlanner
             case BuildingKind.Chapel: Chapel(); break;
             case BuildingKind.WaterMill: Mill(); break;
             case BuildingKind.Smithy: Smithy(); break;
+            case BuildingKind.House when _hall.Round: Hut(); break;
             default: House(); break;
         }
         return _plan;
@@ -79,6 +80,19 @@ public sealed class InteriorPlanner
             if (_plan.Rooms.OrderBy(r => r.Use != RoomUse.Chamber).ThenBy(r => r.Use != Main).ToList().Any(r => Against(r.Storey, r.Area, "Bed", corner: true))) break;
         }
         foreach (var room in _plan.Rooms.ToList()) Furnish(room);
+    }
+
+    private void Hut()
+    {
+        var room = new Room(RoomUse.Living, 0, InteriorPlan.Inside(_hall, 0));
+        _plan.Rooms.Add(room);
+        _plan.Hearth = new Hearth(Rect.Around(Vector2.Zero, new Vector2(0.45f)), 1, 0);
+        Keep(0, _plan.Hearth.Area.Grow(0.12f));
+        foreach (var (_, way) in _plan.Doorways()) Keep(0, way.Grow(0.3f));
+        _places.Add((0, Middle(room)));
+        for (int i = 0; i < 10 && !Against(0, room.Area, "Bed", corner: true); i++) { }
+        string[] things = ["Table", "Chest", "Stool", "Sacks", "Bucket", "Shelf", "Barrel", "Stool"];
+        for (int i = 0; i < things.Length; i++) if (i < 3 || _rng.Chance(0.6f)) Against(0, room.Area, things[i], corner: things[i] is "Barrel" or "Sacks" or "Chest");
     }
 
     private void Divide(Rect inside, float chimney, (float X, int Mouth)? wall)

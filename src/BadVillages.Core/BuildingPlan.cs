@@ -23,6 +23,8 @@ public sealed record HallPlan
     public required HallStyle Style { get; init; }
     public float Sag { get; init; }
     public float Hip { get; init; }
+    /// <summary>A round hut: as wide as it is deep, one storey, and only one opening in each direction. See <see cref="HutMesher"/>.</summary>
+    public bool Round { get; init; }
     public int Storeys { get; init; } = 1;
     /// <summary>How far each upper storey sticks out over the one below, on every side.</summary>
     public float Jetty { get; init; }
@@ -75,6 +77,7 @@ public sealed record BuildingPlan
     public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
     {
         var rng = new Rng(seed);
+        if (style.House.Round > 0 && rng.Chance(style.House.Round)) return Hut(style, recipe, name, seed, rng);
         var hall = RollHall(style.House, recipe, rng, recipe.BuildingScale) with
         {
             Storeys = rng.Chance(style.House.UpperFloor) ? 2 : 1, Porch = rng.Chance(style.House.Porch),
@@ -105,6 +108,19 @@ public sealed record BuildingPlan
             Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
             Clearance = MathF.Max(style.House.Overhang, style.House.GableOverhang) + hall.Jetty,
         };
+    }
+
+    /// <summary>One round room with a fire in the middle. The smoke finds its own way out through the thatch.</summary>
+    private static BuildingPlan Hut(BuildingStyle style, VillageRecipe recipe, string name, ulong seed, Rng rng)
+    {
+        // As deep as the style's houses, and never too small for a bed beside the fire.
+        float across = MathF.Max(6.1f, rng.Range(style.House.Depth) * 1.2f * recipe.BuildingScale);
+        var hall = RollHall(style.House, recipe, rng, 1) with { Round = true, Width = across, Depth = across, Sag = 0, Hip = 0 };
+        var openings = new List<Opening> { new(Face.Front, 0, 0, 0, 1.0f, 1.95f, OpeningKind.Door) };
+        foreach (var (face, chance) in ((Face, float)[])[(Face.Right, 0.7f), (Face.Left, 0.7f), (Face.Back, 0.3f)])
+            if (rng.Chance(chance)) openings.Add(new Opening(face, 0, 0, 1.1f, 0.75f, 0.75f, OpeningKind.Window));
+        hall = Facade.Dress(hall with { Openings = openings }, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
+        return new BuildingPlan { Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 1, Clearance = style.House.Overhang };
     }
 
     /// <summary>A house in a row: tall and narrow, windows only to the street and the yard, and often a gable to the street.</summary>
@@ -257,7 +273,7 @@ public sealed record BuildingPlan
     }
 
     /// <summary>Beams can carry a wider upper floor. Plaster hides stone, which stands on the wall below.</summary>
-    private static float Jetty(WallKind walls) => walls is WallKind.Plaster or WallKind.Stone ? 0 : 0.28f;
+    private static float Jetty(WallKind walls) => walls is WallKind.Plaster or WallKind.Stone or WallKind.Clay ? 0 : 0.28f;
 
     private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()
     {

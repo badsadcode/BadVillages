@@ -17,6 +17,7 @@
     "length": [9.5, 10.5], "depth": [6, 6.4], "wallHeight": [3.6, 3.8], "pitch": [52, 55],
     "overhang": 0.55, "gableOverhang": 0.3, "roofThickness": 0.14
   },
+  "stove": true,
   "steeple": "onion",
   "mill": "post",
   "bridge": "timber",

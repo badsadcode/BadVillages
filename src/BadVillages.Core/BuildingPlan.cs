@@ -36,6 +36,8 @@ public sealed record HallPlan
     public int BaysZ { get; init; } = 1;
     public IReadOnlyList<Opening> Openings { get; init; } = [];
     public Facade Facade { get; init; } = Facade.Plain;
+    /// <summary>Lower parts that lean against it. Wings have none of their own.</summary>
+    public IReadOnlyList<Wing> Wings { get; init; } = [];
 
     /// <summary>What a storey's outer walls are made of.</summary>
     public WallKind WallsOf(int storey) => storey == 0 && Facade.StoneGround ? WallKind.Stone : Style.Walls;
@@ -61,8 +63,31 @@ public sealed record BuildingPlan
     public required HallPlan Hall { get; init; }
     /// <summary>Half the outer size of the foundation, along X and Z.</summary>
     public required Vector2 Half { get; init; }
-    /// <summary>Where the main door is, on the front of the foundation: X of its middle.</summary>
+    /// <summary>The middle of the main hall. The origin is the middle of the whole foundation, so wings move the hall out of it.</summary>
+    public Vector2 Shift { get; init; }
+    /// <summary>Where the main door is, on the front of the hall's foundation: X of its middle.</summary>
     public required float DoorX { get; init; }
+    /// <summary>How far in front of the middle the foundation below the door ends. Wings at the front reach further.</summary>
+    public float DoorZ => Hall.Wings.Count == 0 ? Half.Y : Shift.Y + Hall.Depth / 2 + PlinthMargin;
+    /// <summary>A house drawn with its ridge away from the street stands that way.</summary>
+    public bool Turned { get; init; }
+
+    /// <summary>The rectangles its foundation is made of. They meet, but do not overlap.</summary>
+    public IEnumerable<Rect> Blocks()
+    {
+        if (Hall.Wings.Count == 0) { yield return Rect.Around(Vector2.Zero, Half); yield break; }
+        Rect Moved(Rect r) => new(r.MinX + Shift.X, r.MinZ + Shift.Y, r.MaxX + Shift.X, r.MaxZ + Shift.Y);
+        yield return Moved(Rect.Around(Vector2.Zero, Foundation(Hall)));
+        foreach (var w in Hall.Wings)
+        {
+            var a = w.Area(Hall).Grow(PlinthMargin);
+            yield return Moved(w.Side switch
+            {
+                Face.Front => a with { MinZ = Hall.Depth / 2 + PlinthMargin }, Face.Back => a with { MaxZ = -Hall.Depth / 2 - PlinthMargin },
+                Face.Right => a with { MinX = Hall.Width / 2 + PlinthMargin }, _ => a with { MaxX = -Hall.Width / 2 - PlinthMargin },
+            });
+        }
+    }
     public required float DoorWidth { get; init; }
     /// <summary>Space needed around the foundation, for example for eaves and mill sails.</summary>
     public float Clearance { get; init; } = 0.6f;
@@ -74,18 +99,29 @@ public sealed record BuildingPlan
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
     public bool HasRamp => Kind is BuildingKind.Barn or BuildingKind.Smithy;
 
-    public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    /// <param name="design">What somebody drew, if they did.</param>
+    public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed, HouseShapes.Design? design = null)
     {
         var rng = new Rng(seed);
-        if (style.House.Round > 0 && rng.Chance(style.House.Round)) return Hut(style, recipe, name, seed, rng);
+        if (design is null && recipe.HomeShape is (HomeShape.Mixed or HomeShape.Rectangles) && style.House.Round > 0 && rng.Chance(style.House.Round)) return Hut(style, recipe, name, seed, rng);
         var hall = RollHall(style.House, recipe, rng, recipe.BuildingScale) with
         {
             Storeys = rng.Chance(style.House.UpperFloor) && !style.House.OpenFire ? 2 : 1, Porch = rng.Chance(style.House.Porch),
         };
+        // A stair needs the back wall, and a drawing may have wings there.
+        if (design is not null && HouseShapes.StairRoom(design.Width, design.Wings.Where(w => w.Side == Face.Back).Select(w => (w.Along, w.Wide))) < HouseShapes.LeastStair) hall = hall with { Storeys = 1 };
         if (hall.Storeys == 2) hall = hall with { Jetty = Jetty(style.House.Walls), Width = hall.Width * 0.88f };
+        if (design is not null) hall = hall with { Width = design.Width, Depth = design.Depth };
         int nx = Math.Max(4, (int)MathF.Round(hall.Width / 1.8f)), nz = Math.Max(2, (int)MathF.Round(hall.Depth / 1.9f));
         int door = 1 + rng.Index(nx - 2);
-        var openings = new List<Opening> { new(Face.Front, 0, Bay(door, nx, hall.Width), 0, 1.0f, 1.95f, OpeningKind.Door) };
+        float doorAt = Bay(door, nx, hall.Width);
+        if (design is not null)
+        {
+            // In the longest free stretch of the front.
+            (doorAt, float room) = HouseShapes.DoorPlace(design);
+            if (room < 3.7f) hall = hall with { Porch = false };
+        }
+        var openings = new List<Opening> { new(Face.Front, 0, doorAt, 0, 1.0f, 1.95f, OpeningKind.Door) };
         for (int storey = 0; storey < hall.Storeys; storey++)
         {
             float width = hall.Width + storey * hall.Jetty * 2, depth = hall.Depth + storey * hall.Jetty * 2;
@@ -95,7 +131,7 @@ public sealed record BuildingPlan
                 int n = wide ? nx : nz;
                 float chance = face == Face.Front ? 0.8f : face == Face.Back ? 0.45f : 0.6f;
                 for (int i = 0; i < n; i++)
-                    if (rng.Chance(chance * Light(style.House)) && !(face == Face.Front && storey == 0 && i == door))
+                    if (rng.Chance(chance * Light(style.House)) && !(face == Face.Front && storey == 0 && (design is null ? i == door : MathF.Abs(Bay(i, n, width) - doorAt) < 1.55f)))
                         openings.Add(new Opening(face, storey, Bay(i, n, wide ? width : depth), 0.95f, 0.85f, 0.95f, Pane(style.House)));
             }
         }
@@ -103,9 +139,12 @@ public sealed record BuildingPlan
             if (hall.Hip < 0.05f && rng.Chance(0.7f)) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
         hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = Chimney(hall, rng.Range(-0.25f, 0.25f) * hall.Width) };
         hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
+        hall = design is null ? HouseShapes.Roll(hall, recipe.HomeShape, seed) : HouseShapes.Add(hall, design.Wings, new Rng(Rng.Key(seed, 6000)));
+        var whole = hall.Wings.Aggregate(Rect.Around(Vector2.Zero, new Vector2(hall.Width, hall.Depth) / 2), (r, w) => w.Area(hall) is var a ? new Rect(MathF.Min(r.MinX, a.MinX), MathF.Min(r.MinZ, a.MinZ), MathF.Max(r.MaxX, a.MaxX), MathF.Max(r.MaxZ, a.MaxZ)) : r);
         return new BuildingPlan
         {
-            Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
+            Name = name, Kind = BuildingKind.House, Hall = hall, Half = new Vector2(whole.Width, whole.Depth) / 2 + new Vector2(PlinthMargin), Shift = -whole.Center, DoorX = openings[0].Along - whole.Center.X, DoorWidth = 1,
+            Turned = design?.Turned ?? false,
             Clearance = MathF.Max(MathF.Max(style.House.Overhang, style.House.GableOverhang) + hall.Jetty, style.House.Props ? LonghouseMesher.PropReach : 0),
         };
     }

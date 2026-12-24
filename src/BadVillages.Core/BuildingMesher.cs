@@ -22,8 +22,12 @@ public static class BuildingMesher
             case BuildingKind.TowerMill: TowerMill(b, plan, lod); break;
             case BuildingKind.House when plan.Hall.Round: HutMesher.Hut(b, plan.Hall, lod); break;
             default:
-                Plinth(b, plan.Half, lod);
-                Hall(b, plan.Hall, lod);
+                using (b.Push(HallAt(plan)))
+                {
+                    Plinth(b, Foot(plan.Hall), lod);
+                    WingPlinths(b, plan.Hall, lod);
+                    Hall(b, plan.Hall, lod);
+                }
                 FacadeMesher.Sign(b, plan, lod);
                 break;
         }
@@ -122,6 +126,50 @@ public static class BuildingMesher
         FacadeMesher.Roof(b, h, roof, lod);
         if (lod < 2) Chimney(b, h, lod);
         if (h.Porch) Porch(b, h, lod);
+        foreach (var wing in h.Wings) using (b.Push(wing.ToMain(h))) WingHall(b, wing, h, lod);
+    }
+
+    /// <summary>Where the main hall stands. Only wings move it out of the middle.</summary>
+    internal static Matrix4x4 HallAt(BuildingPlan plan) => Matrix4x4.CreateTranslation(plan.Shift.X, 0, plan.Shift.Y);
+    private static Vector2 Foot(HallPlan h) => new Vector2(h.Width, h.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin);
+
+    /// <summary>Foundations of the wings, from where that of the hall ends.</summary>
+    internal static void WingPlinths(MeshBuilder b, HallPlan main, int lod)
+    {
+        const float margin = BuildingPlan.PlinthMargin;
+        foreach (var wing in main.Wings)
+            using (b.Push(wing.ToMain(main)))
+            {
+                var h = wing.Hall;
+                b.Box(Atlas.Stone, new(-h.Width / 2 + margin, -BuildingPlan.FoundationDepth, -h.Depth / 2 - margin), new(h.Width / 2 + margin, 0, h.Depth / 2 + margin), Sides.Front | Sides.Back | Sides.Right | (lod == 2 ? 0 : Sides.Top));
+            }
+    }
+
+    private static readonly Face[] WingFaces = [Face.Right, Face.Front, Face.Back];
+
+    private static void WingHall(MeshBuilder b, Wing wing, HallPlan main, int lod)
+    {
+        var h = wing.Hall;
+        foreach (var face in WingFaces)
+        {
+            var wall = WallOf(face, h.Width, h.Depth, 0);
+            using (b.Shade(OuterTint(h, 0))) b.Panel(Atlas.For(h.Style.Walls), wall.At(-wall.Width / 2, 0), wall.Right, Vector3.UnitY, wall.Width, h.WallHeight, (int)face * 1.3f + 0.6f);
+            if (h.Style.Walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, 0, face == Face.Right ? h.BaysZ : h.BaysX, lod);
+            if (h.Style.Walls == WallKind.Logs && lod == 0) LogCorners(b, wall, h.WallHeight, FreeEnds(face));
+        }
+        foreach (var o in h.Openings) Opening(b, o, WallOf(o.Face, h.Width, h.Depth, 0), lod, h.Facade);
+        WingRoof(b, wing, main, lod);
+    }
+
+    /// <summary>Which ends of a wing's wall are corners outdoors: 1 the right one, -1 the left one, 0 both.</summary>
+    internal static int FreeEnds(Face face) => face switch { Face.Front => 1, Face.Back => -1, _ => 0 };
+
+    internal static void WingRoof(MeshBuilder b, Wing wing, HallPlan main, int lod)
+    {
+        var h = wing.Hall;
+        var roof = wing.Roof(main, lod);
+        Gable(b, h, roof, Face.Right, lod);
+        using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(h.Style.Roof), lod, true);
     }
 
     /// <summary>Paint is for plaster and logs, not for stone.</summary>
@@ -246,11 +294,12 @@ public static class BuildingMesher
     }
 
     /// <summary>Log ends crossing at the corners.</summary>
-    internal static void LogCorners(MeshBuilder b, Wall wall, float height)
+    internal static void LogCorners(MeshBuilder b, Wall wall, float height, int only = 0)
     {
         const float reach = 0.24f, thick = 0.2f;
         foreach (int side in (int[])[1, -1])
         {
+            if (only == -side) continue;
             float x = wall.Width / 2 * side;
             var (left, right) = side > 0 ? (x, x + reach) : (x - reach, x);
             b.Panel(Atlas.Wall, wall.At(left, 0, 0.002f), wall.Right, Vector3.UnitY, reach, height);

@@ -38,6 +38,8 @@ A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, f
 
 Longhouses are ordinary halls with extras from `LonghouseMesher`. In a style's `house` block, `openFire` swaps the chimney for a long fire (`InteriorPlanner.Longhouse`), `props` adds the leaning posts, and a `sag` below 0 raises the middle of the ridge. `dragons` and `shields` are in the `facade` block.
 
+A house that is not a rectangle is a `HallPlan` with `Wings`, each a one-storey hall that leans against one side. `HouseShapes` rolls them or reads them out of a drawing, `Wing.Roof` runs a wing's roof on until it meets the main one, and `BuildingPlan.Blocks` is the ground they cover. The model stays centred on its footprint, so the hall moves by `BuildingPlan.Shift`. Wings on wings and two-storey wings are not there yet; both need a valley against a roof that is itself cut.
+
 Round huts (`round` in a style's `house` block is the chance of one) are a `HallPlan` with `Round` set. `HutMesher` builds them from twelve flat sides, so doors and windows are the same as anywhere else, and `MeshBuilder.Round` shades them smoothly. Inside, `InteriorPlan.Inside` is the square that fits in the circle, and the planner works in that. A round tower for a city wall could start from the same sides.
 
 ## Bigger places

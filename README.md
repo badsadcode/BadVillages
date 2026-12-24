@@ -49,6 +49,14 @@ Plainer places: *log cabins* with porches, stone chimneys and rail fences among 
 
 A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
+### Shapes of houses
+
+![An L, a T and an annex, a drawn house, and the rooms in the wings](docs/images/houses.jpg)
+
+**Homes** on the left picks what houses look like from above: plain *rectangles*, *mixed*, an *L*, a *T*, a *U*, an *annex* at one end, or *drawn*. Every wing has its own lower roof that meets the main one in a proper valley, and is a room of its own when you go inside. Two wings only fit where the house is wide enough; the others get one. Town houses in a row stay as they are, and so do chapels, barns and taverns.
+
+**Draw houses** opens a sheet of squared paper, a metre to the square, with the street at the bottom. Drag rectangles onto it. The largest part becomes the hall, up to 7.5 metres deep and at least 6 by 4.5, and the others lean against it as wings. Green lines show what will be built, and anything that cannot be is named underneath. A house drawn deeper than it is wide turns its gable to the street. Draw up to eight, and homes take turns between them.
+
 ### City walls
 
 ![A palisade, fieldstone, dressed stone and brick](docs/images/walls.jpg)

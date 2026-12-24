@@ -5,6 +5,11 @@ namespace BadVillages.Core;
 /// <summary>Gabled, half-hipped and hipped roofs with thickness and a sagging ridge. The ridge runs along X.</summary>
 public readonly record struct RoofShape(float Width, float Depth, float WallTop, float Pitch, float Overhang, float GableOverhang, float Thickness, float Sag, float Hip)
 {
+    /// <summary>For the roof of a wing: how far its left end runs on beyond its walls, at the eaves and how much more at the ridge. It has no gable there.</summary>
+    public Vector2? Join { get; init; }
+    /// <summary>Stretches of X where the eaves are left out, because a wing joins there: side (1 is +Z), from and to.</summary>
+    public IReadOnlyList<(int Side, float From, float To)>? Gaps { get; init; }
+
     public float HalfLength => Width / 2 + GableOverhang;
     public float HalfSpan => Depth / 2 + Overhang;
     public float EaveY => WallTop - Overhang * Pitch;
@@ -27,6 +32,7 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
         float l = HalfLength, inner = l - Inset;
         var columns = new SortedSet<float> { -l, l };
         if (Hip > 0) { columns.Add(-l + Inset); columns.Add(l - Inset); }
+        foreach (var (_, from, to) in Gaps ?? []) { columns.Add(from); columns.Add(to); }
         for (int i = 1; i < cuts; i++) columns.Add(-inner + 2 * inner * i / cuts);
         return [.. columns];
     }
@@ -34,10 +40,30 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
     /// <summary>How far up the slope reaches at x, 1 being the ridge.</summary>
     private float Top(float x) => Hip > 0 ? MathF.Min(1, 1 - Hip + (1 - (1 - Hip)) * (HalfLength - MathF.Abs(x)) / Inset) : 1;
 
+    /// <summary>Where a column is at a height; only the end that joins another roof is not upright.</summary>
+    private float X(float x, float t) => Join is { } join && x <= -HalfLength + 1e-4f ? -Width / 2 - join.X - join.Y * t : x;
+
+    /// <summary>How far up the slope the roof begins between two columns.</summary>
+    private float Low(int side, float x0, float x1)
+    {
+        if (Gaps is null) return 0;
+        float middle = (x0 + x1) / 2;
+        foreach (var (at, from, to) in Gaps) if (at == side && middle > from && middle < to) return Overhang / HalfSpan;
+        return 0;
+    }
+
+    /// <summary>The stretches with eaves, from -X to +X.</summary>
+    private IEnumerable<(float From, float To)> Eaves(int side)
+    {
+        float from = -HalfLength;
+        foreach (var gap in (Gaps ?? []).Where(g => g.Side == side).OrderBy(g => g.From)) { if (gap.From - from > 0.01f) yield return (from, gap.From); from = gap.To; }
+        if (HalfLength - from > 0.01f) yield return (from, HalfLength);
+    }
+
     private Vector3 At(float x, float t, int side, float lift)
     {
         float l = HalfLength, bend = 1 - x * x / (l * l);
-        return new Vector3(x, EaveY + t * (RidgeY - EaveY) - Sag * bend * t * MathF.Min(1, lift * 100) + lift, side * HalfSpan * (1 - t));
+        return new Vector3(X(x, t), EaveY + t * (RidgeY - EaveY) - Sag * bend * t * MathF.Min(1, lift * 100) + lift, side * HalfSpan * (1 - t));
     }
 
     /// <summary>The boards somebody inside sees when there is no ceiling. <see cref="Build"/> leaves them out.</summary>
@@ -56,6 +82,8 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
             }
     }
 
+    private int[] Ends => Join is null ? [1, -1] : [1];
+
     public void Build(MeshBuilder b, Strip strip, int lod, bool ridgeCap)
     {
         float l = HalfLength, hipAt = 1 - Hip, inner = l - Inset;
@@ -67,23 +95,29 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
             {
                 // Seen from outside, "left" is -X on the front and +X on the back.
                 float x0 = side > 0 ? xs[i] : xs[^(i + 1)], x1 = side > 0 ? xs[i + 1] : xs[^(i + 2)];
-                float t0 = Top(x0), t1 = Top(x1);
-                b.Quad(At(x0, 0, side, Thickness), At(x1, 0, side, Thickness), At(x1, t1, side, Thickness), At(x0, t0, side, Thickness),
-                    strip.Uv(x0 * side, 0), strip.Uv(x1 * side, 0), strip.Uv(x1 * side, t1), strip.Uv(x0 * side, t0));
+                float t0 = Top(x0), t1 = Top(x1), low = Low(side, x0, x1);
+                b.Quad(At(x0, low, side, Thickness), At(x1, low, side, Thickness), At(x1, t1, side, Thickness), At(x0, t0, side, Thickness),
+                    strip.Uv(X(x0, low) * side, low), strip.Uv(X(x1, low) * side, low), strip.Uv(X(x1, t1) * side, t1), strip.Uv(X(x0, t0) * side, t0));
             }
-            float a = -l * side, e = l * side;
             if (lod < 2)
-                using (b.Shade(0.72f))
+                using (b.Shade(0.72f)) foreach (var (from, to) in Eaves(side))
+                {
+                    var (a, e) = side > 0 ? (from, to) : (to, from);
                     b.Quad(At(a, 0, side, 0), At(e, 0, side, 0), At(e, 0, side, Thickness), At(a, 0, side, Thickness), strip.Uv(a, 0), strip.Uv(e, 0), strip.Uv(e, 0.07f), strip.Uv(a, 0.07f));
+                }
             if (lod < 2)
                 using (b.Shade(0.5f))
                 {
                     // Only the part outside the walls can be seen from below.
                     float inside = Overhang / HalfSpan * 1.1f, end = MathF.Min(1, hipAt);
-                    b.Quad(At(e, 0, side, 0), At(a, 0, side, 0), At(a, inside, side, 0), At(e, inside, side, 0),
-                        Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(l * 2, 0), Atlas.Boards.Uv(l * 2, 0.4f), Atlas.Boards.Uv(0, 0.4f));
+                    foreach (var (from, to) in Eaves(side))
+                    {
+                        var (a, e) = side > 0 ? (from, to) : (to, from);
+                        b.Quad(At(e, 0, side, 0), At(a, 0, side, 0), At(a, inside, side, 0), At(e, inside, side, 0),
+                            Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(to - from, 0), Atlas.Boards.Uv(to - from, 0.4f), Atlas.Boards.Uv(0, 0.4f));
+                    }
                     if (GableOverhang > 0.05f && end > inside)
-                        foreach (int g in (int[])[1, -1])
+                        foreach (int g in Ends)
                         {
                             float outer = l * g, wall = (l - GableOverhang) * g;
                             var (p, q) = g * side > 0 ? (outer, wall) : (wall, outer);
@@ -99,7 +133,7 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
             // The cut edge at the gables.
             if (hipAt > 0.01f && lod < 2)
                 using (b.Shade(0.8f))
-                    foreach (int g in (int[])[1, -1])
+                    foreach (int g in Ends)
                     {
                         float x = l * g;
                         var (t0, t1) = g * side > 0 ? (0f, hipAt) : (hipAt, 0f);

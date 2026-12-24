@@ -55,6 +55,7 @@ internal static class LonghouseMesher
             {
                 float x = Math.Clamp(((float)i / h.BaysX - 0.5f) * wall.Width, -wall.Width / 2 + 0.12f, wall.Width / 2 - 0.12f);
                 if (h.Openings.All(o => o.Face != face || o.Storey > 0 || MathF.Abs(o.Along - x) > o.Width / 2 + margin + (o.Kind == OpeningKind.ShutteredWindow ? 0.42f : o.Sill == 0 ? 0.2f : 0))
+                    && !h.Wings.Any(w => w.Side == face && MathF.Abs(w.Along - (face == Face.Front ? x : -x)) < w.Hall.Depth / 2 + margin + 0.3f)
                     && !(h.Porch && face == Face.Front && MathF.Abs(h.Openings[0].Along - x) < 1.2f + margin)) yield return (wall, x);
             }
         }

@@ -245,8 +245,10 @@ public static class Exporter
         var extras = new JsonObject { ["kind"] = model.Plan is { } plan ? plan.Kind.ToString() : model.Kind.ToString() };
         if (model.Plan is { } p)
         {
-            extras["door"] = Numbers(p.DoorX, 0, p.Half.Y);
+            extras["door"] = Numbers(p.DoorX, 0, p.DoorZ);
             extras["footprint"] = Numbers(p.Half.X * 2, p.Half.Y * 2);
+            // Centre x z, width and depth of every part.
+            if (p.Hall.Wings.Count > 0) extras["blocks"] = new JsonArray([.. p.Blocks().Select(r => (JsonNode)Numbers(r.Center.X, r.Center.Y, r.Width, r.Depth))]);
         }
         return extras;
     }

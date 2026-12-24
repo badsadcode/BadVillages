@@ -58,6 +58,8 @@ public sealed class InteriorPlan
     public Hearth? Hearth { get; set; }
     public Stair? Stair { get; set; }
     public List<Furnishing> Furnishings { get; } = [];
+    /// <summary>Doorways into the wings, through the wall of the hall: index of the wing and the middle, on the hall's X or Z.</summary>
+    public List<(int Wing, float At)> Passages { get; } = [];
     /// <summary>Just inside the door.</summary>
     public required Vector2 Door { get; init; }
 
@@ -84,6 +86,15 @@ public sealed class InteriorPlan
         foreach (var p in Partitions)
             foreach (float at in p.Doorways)
                 yield return (p.Storey, p.AlongZ ? new Rect(p.At - deep, at - half, p.At + deep, at + half) : new Rect(at - half, p.At - deep, at + half, p.At + deep));
+        foreach (var (wing, at) in Passages)
+        {
+            float x = Hall.Width / 2, z = Hall.Depth / 2, out_ = 0.01f, in_ = WallThickness + 0.01f;
+            yield return (0, Hall.Wings[wing].Side switch
+            {
+                Face.Front => new Rect(at - half, z - in_, at + half, z + out_), Face.Back => new Rect(at - half, -z - out_, at + half, -z + in_),
+                Face.Right => new Rect(x - in_, at - half, x + out_, at + half), _ => new Rect(-x - out_, at - half, -x + in_, at + half),
+            });
+        }
         // From the door of a round hut to the square its furniture stands in.
         if (Hall.Round) yield return (0, new Rect(-0.6f, Inside(Hall, 0).MaxZ - 0.01f, 0.6f, Hall.Depth / 2 - WallThickness));
         if (Building.Kind == BuildingKind.Chapel) yield return (0, new Rect(Hall.Width / 2 - WallThickness - 0.01f, -ArchWidth / 2, Hall.Width / 2 + 0.01f, ArchWidth / 2));

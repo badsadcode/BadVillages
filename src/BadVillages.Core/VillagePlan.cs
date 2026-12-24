@@ -21,16 +21,20 @@ public sealed record PlacedBuilding(int Plot, int Model, BuildingPlan Plan, Obb 
     /// <summary>How far the approach reaches out from the foundation.</summary>
     public float ApproachLength { get; init; }
 
-    public Vector2 Door => Footprint.ToWorld(Plan.DoorX, Footprint.Half.Y);
+    public Vector2 Door => Footprint.ToWorld(Plan.DoorX, Plan.DoorZ);
+    /// <summary>The parts of the footprint with walls on them; the rest is yard.</summary>
+    public IEnumerable<Obb> Blocks() => Plan.Hall.Wings.Count == 0 ? [Footprint] : Plan.Blocks().Select(r => new Obb(Footprint.ToWorld(r.Center.X, r.Center.Y), new Vector2(r.Width, r.Depth) / 2, Footprint.Yaw));
+    /// <summary>Metres from a place to the nearest wall; 0 inside.</summary>
+    public float Distance(Vector2 p) => Plan.Hall.Wings.Count == 0 ? Footprint.Distance(p) : Blocks().Min(b => b.Distance(p));
     /// <summary>Where someone leaving through the door first stands on the ground.</summary>
-    public Vector2 Foot => Footprint.ToWorld(Plan.DoorX, Footprint.Half.Y + ApproachLength + 0.35f);
+    public Vector2 Foot => Footprint.ToWorld(Plan.DoorX, Plan.DoorZ + ApproachLength + 0.35f);
     /// <summary>The ground covered by the approach.</summary>
     public Obb ApproachArea
     {
         get
         {
             float half = MathF.Max(Plan.DoorWidth / 2 + 0.2f, Plan.Kind == BuildingKind.Smithy ? 1.55f : 0.75f);
-            return new Obb(Footprint.ToWorld(Plan.DoorX, Footprint.Half.Y + ApproachLength / 2), new Vector2(half, ApproachLength / 2), Footprint.Yaw);
+            return new Obb(Footprint.ToWorld(Plan.DoorX, Plan.DoorZ + ApproachLength / 2), new Vector2(half, ApproachLength / 2), Footprint.Yaw);
         }
     }
 }

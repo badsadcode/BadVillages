@@ -133,7 +133,7 @@ public sealed partial class Planner
             bool atGate = MathF.Abs(l.X - plot.GateX) < 0.5f && l.Y > 0;
             if (!inner.Contains(p) && !atGate) return float.PositiveInfinity;
             foreach (var b in all)
-                if (b.Footprint.Distance(p) < 0.5f || b.ApproachArea.Distance(p) < 0.25f) return float.PositiveInfinity;
+                if (b.Distance(p) < 0.5f || b.ApproachArea.Distance(p) < 0.25f) return float.PositiveInfinity;
             return _terrain.SlopeAt(p) > MaxWalkSlope ? float.PositiveInfinity : 0;
         }
         var route = PathFinder.Route(_terrain, building.Foot, plot.Gate, 0.5f, 6, Penalty);
@@ -375,7 +375,7 @@ public sealed partial class Planner
             _plan.Instances.Add(new Instance(b.Model, at, turn, Vector3.One));
             if (b.Approach is { } approach)
             {
-                var start = b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + (b.Plan.Hall.Porch ? PorchReach : 0));
+                var start = b.Footprint.ToWorld(b.Plan.DoorX, b.Plan.DoorZ + (b.Plan.Hall.Porch ? PorchReach : 0));
                 _plan.Instances.Add(new Instance(approach, new Vector3(start.X, b.Floor, start.Y), turn, Vector3.One));
             }
             if (b.Plan.Kind == BuildingKind.WaterMill) HangWheel(b);

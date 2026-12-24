@@ -20,7 +20,7 @@ public sealed class Walkability
         _side = (int)(t.Size / Cell);
         _reached = new bool[_side * _side];
         var blocked = new bool[_side * _side];
-        foreach (var b in plan.Buildings) { Block(b.Footprint); Block(b.ApproachArea); }
+        foreach (var b in plan.Buildings) { foreach (var part in b.Blocks()) Block(part); Block(b.ApproachArea); }
         foreach (var o in plan.Obstacles) Block(o);
         if (plan.Rampart is { } rampart) foreach (var o in rampart.Solids()) Block(o);
         foreach (var f in plan.Fences.Where(f => !f.Gap))
@@ -68,7 +68,7 @@ public sealed class Walkability
     /// <summary>Whether someone from the street can stand right where the steps of this building end.</summary>
     public bool CanReach(PlacedBuilding building)
     {
-        var end = building.Footprint.ToWorld(building.Plan.DoorX, building.Footprint.Half.Y + building.ApproachLength + 0.45f);
+        var end = building.Footprint.ToWorld(building.Plan.DoorX, building.Plan.DoorZ + building.ApproachLength + 0.45f);
         foreach (var p in new Obb(end, new Vector2(Cell), 0).Samples(Cell)) if (_plan.Terrain.Inside(p, 0.5f) && _reached[Index(p)]) return true;
         return false;
     }

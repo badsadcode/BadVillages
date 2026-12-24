@@ -15,6 +15,9 @@ public sealed class InteriorPlanner
     private readonly Rng _rng;
     private readonly List<(int Storey, Rect Area)> _keepClear = [];
     private readonly List<(int Storey, Vector2 At)> _places = [];
+    /// <summary>In front of the doorways to the wings, where no stair may start.</summary>
+    private readonly List<Rect> _passages = [];
+    private bool _cramped;
 
     public static InteriorPlan Plan(BuildingPlan building, ulong seed) => new InteriorPlanner(building, seed).Run();
 
@@ -23,7 +26,7 @@ public sealed class InteriorPlanner
         _hall = building.Hall;
         _rng = new Rng(Rng.Key(seed, 7000));
         float t = InteriorPlan.WallThickness;
-        var door = building.Kind == BuildingKind.Chapel ? new Vector2(_hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX, _hall.Depth / 2 - t - 0.4f);
+        var door = building.Kind == BuildingKind.Chapel ? new Vector2(_hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX - building.Shift.X, _hall.Depth / 2 - t - 0.4f);
         _plan = new InteriorPlan { Building = building, Door = door };
         // The door swings in here, and nobody wants to climb over a chest behind it.
         float half = building.DoorWidth / 2 + 0.1f, deep = building.DoorWidth > 2 ? 1.6f : building.DoorWidth + 0.25f;
@@ -64,16 +67,22 @@ public sealed class InteriorPlanner
             {
                 float x = chimney - mouth * back;
                 float small = mouth > 0 ? x - inside.MinX : inside.MaxX - x, large = inside.Width - small;
-                bool door = mouth > 0 ? _plan.Building.DoorX - 0.6f > x + T : _plan.Building.DoorX + 0.6f < x - T;
+                bool door = mouth > 0 ? _plan.Door.X - 0.6f > x + T : _plan.Door.X + 0.6f < x - T;
                 if (small >= 1.75f && large >= (tall ? 3.7f : 2.7f) && door && ClearOfWindows(0, x)) walls.Add((x, mouth));
             }
         // In a cramped house a wall can cut something off. Then the next one is tried, and last a single room.
-        foreach (var wall in walls.OrderBy(_ => _rng.Value()).Select(w => ((float, int)?)w).Append(null).ToList())
+        var tries = walls.OrderBy(_ => _rng.Value()).Select(w => ((float, int)?)w).Append(null).ToList();
+        // Doorways to the wings and a stair compete for the same walls, so with both there are more ways to try.
+        if (_hall.Wings.Count > 0) tries = [.. tries, null, null, .. tries, null, null];
+        for (int i = 0; i < tries.Count; i++)
         {
             _plan.Rooms.Clear(); _plan.Partitions.Clear(); _plan.Stair = null;
             _keepClear.RemoveRange(1, _keepClear.Count - 1); // all but the door
-            _places.Clear(); _plan.Furnishings.Clear();
+            _places.Clear(); _plan.Furnishings.Clear(); _passages.Clear();
+            var wall = tries[i];
             Divide(inside, chimney, wall);
+            _cramped = i >= tries.Count / 2;
+            if (!OpenWings()) continue;
             if (tall) UpperFloor();
             foreach (var room in _plan.Rooms) _places.Add((room.Storey, Middle(room)));
             if (_plan.Stair is not null != tall || _places.Any(p => !Walk(p.Storey).Near(p.At))) continue;
@@ -104,14 +113,14 @@ public sealed class InteriorPlanner
         var walls = new List<float?>();
         for (float small = 1.9f; small < inside.Width * 0.32f; small += 0.1f)
         {
-            float x = _plan.Building.DoorX > 0 ? inside.MinX + small : inside.MaxX - small;
-            if (ClearOfWindows(0, x) && MathF.Abs(x) > fire.MaxX + 1.1f && MathF.Abs(x - _plan.Building.DoorX) > 1.2f) walls.Add(x);
+            float x = _plan.Door.X > 0 ? inside.MinX + small : inside.MaxX - small;
+            if (ClearOfWindows(0, x) && MathF.Abs(x) > fire.MaxX + 1.1f && MathF.Abs(x - _plan.Door.X) > 1.2f) walls.Add(x);
         }
         foreach (var wall in walls.OrderBy(_ => _rng.Value()).Append(null).ToList())
         {
             _plan.Rooms.Clear(); _plan.Partitions.Clear();
             _keepClear.RemoveRange(1, _keepClear.Count - 1); // all but the door
-            _places.Clear(); _plan.Furnishings.Clear();
+            _places.Clear(); _plan.Furnishings.Clear(); _passages.Clear();
             _plan.Hearth = new Hearth(fire, 1, 0);
             Keep(0, fire.Grow(0.15f));
             if (wall is { } x)
@@ -122,6 +131,7 @@ public sealed class InteriorPlanner
             }
             else _plan.Rooms.Add(new Room(Main, 0, inside));
             foreach (var (_, way) in _plan.Doorways()) Keep(0, way.Grow(0.6f));
+            if (!OpenWings()) continue;
             foreach (var room in _plan.Rooms) _places.Add((0, Middle(room)));
             if (_places.Any(p => !Walk(0).Near(p.At))) continue;
             if (_plan.Rooms.OrderBy(r => r.Use != RoomUse.Chamber).ThenBy(r => r.Use != Main).ToList().Any(r => Against(0, r.Area, "Bed", corner: true))) break;
@@ -129,6 +139,36 @@ public sealed class InteriorPlanner
         // Benches line the walls, as close to the fire as the way past it allows.
         if (!IsTavern) for (int i = 0; i < 3; i++) Against(0, _plan.Rooms[0].Area, "Bench");
         foreach (var room in _plan.Rooms.ToList()) Furnish(room);
+    }
+
+    /// <summary>A doorway into every wing, where it can be reached from the front door.</summary>
+    private bool OpenWings()
+    {
+        _plan.Passages.Clear();
+        for (int i = 0; i < _hall.Wings.Count; i++)
+        {
+            var wing = _hall.Wings[i];
+            var area = wing.Inside(_hall);
+            _plan.Rooms.Add(new Room(IsTavern ? Side : i == 0 ? RoomUse.Chamber : RoomUse.Pantry, 0, area));
+            var (from, to) = wing.AtEnd ? (area.MinZ, area.MaxZ) : (area.MinX, area.MaxX);
+            // Not into the corners of the hall, even if the wing reaches further.
+            var inside = InteriorPlan.Inside(_hall, 0);
+            (from, to) = (MathF.Max(from, wing.AtEnd ? inside.MinZ : inside.MinX) + DoorHalf + 0.12f, MathF.Min(to, wing.AtEnd ? inside.MaxZ : inside.MaxX) - DoorHalf - 0.12f);
+            bool found = false;
+            var places = Enumerable.Range(0, 13).Select(k => from + (to - from) * k / 12).OrderBy(_ => _rng.Value());
+            // The stair takes the middle of the back wall, so a doorway there keeps to the ends.
+            foreach (float at in (_hall.Storeys > 1 && wing.Side == Face.Back ? places.OrderByDescending(MathF.Abs) : places).ToList())
+            {
+                _plan.Passages.Add((i, at));
+                var walk = Walk(0);
+                var way = _plan.Doorways().Last(d => d.Storey == 0 && _plan.Building.Kind != BuildingKind.Chapel).Area;
+                bool clear = !_plan.Partitions.Any(p => p.Storey == 0 && (p.AlongZ ? new Rect(p.At - T / 2, p.From, p.At + T / 2, p.To) : new Rect(p.From, p.At - T / 2, p.To, p.At + T / 2)).Overlaps(way.Grow(0.05f)));
+                if (clear && walk.Near(way.Center) && walk.Near(area.Center)) { Keep(0, way.Grow(0.6f)); _passages.Add(way.Grow(_cramped ? 0.1f : 0.45f)); _places.Add((0, way.Center)); found = true; break; }
+                _plan.Passages.RemoveAt(_plan.Passages.Count - 1);
+            }
+            if (!found) return false;
+        }
+        return true;
     }
 
     private void Divide(Rect inside, float chimney, (float X, int Mouth)? wall)
@@ -182,7 +222,7 @@ public sealed class InteriorPlanner
             for (float x = below.MinX; x + run <= below.MaxX + 1e-3f; x += 0.1f)
             {
                 var stair = new Stair(new Rect(x, below.MinZ, x + run, below.MinZ + width), up);
-                if (below.Contains(Rect.Around(stair.Foot, new Vector2(0.3f))) && above.Contains(Rect.Around(stair.Head, new Vector2(0.35f)))) options.Add(stair);
+                if (!_passages.Any(stair.Area.Overlaps) && below.Contains(Rect.Around(stair.Foot, new Vector2(0.3f))) && above.Contains(Rect.Around(stair.Head, new Vector2(0.35f)))) options.Add(stair);
             }
         // Prefer a stair that leaves the windows behind it alone.
         var rest = options.OrderBy(_ => _rng.Value()).OrderBy(s => _hall.Openings.Count(o => o is { Face: Face.Back, Storey: 0 } && MathF.Abs(-o.Along - s.Area.Center.X) < run / 2 + 0.3f)).ToList();
@@ -351,10 +391,22 @@ public sealed class InteriorPlanner
     /// <summary>Whether something tall would stand in front of a window.</summary>
     private bool Shades(int storey, Face face, Vector2 at, FurnitureKind kind)
     {
+        if (storey == 0 && _hall.Wings.FirstOrDefault(w => w.Inside(_hall).Contains(at)) is { } wing) return ShadesIn(wing, at, kind);
         var inside = InteriorPlan.Inside(_hall, storey);
         float gap = face switch { Face.Front => inside.MaxZ - at.Y, Face.Back => at.Y - inside.MinZ, Face.Right => inside.MaxX - at.X, _ => at.X - inside.MinX };
         if (gap > kind.Half.Y + 0.1f) return false; // on an inner wall
         return Windows(storey, face).Any(o => MathF.Abs((face is Face.Front or Face.Back ? at.X : at.Y) - o.At) < kind.Half.X + o.Half);
+    }
+
+    private bool ShadesIn(Wing wing, Vector2 at, FurnitureKind kind)
+    {
+        var toMain = wing.ToMain(_hall);
+        foreach (var o in wing.Hall.Openings)
+        {
+            var p = Vector3.Transform(BuildingMesher.WallOf(o.Face, wing.Hall.Width, wing.Hall.Depth, 0).At(o.Along, 0, -InteriorPlan.WallThickness), toMain);
+            if (Vector2.Distance(new(p.X, p.Z), at) < kind.Half.X + o.Width / 2) return true;
+        }
+        return false;
     }
 
     private bool Put(int storey, Rect room, string model, Vector2 at, float yaw, bool use = true)

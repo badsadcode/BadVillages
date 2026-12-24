@@ -124,7 +124,7 @@ public class VillageTests
                 Assert.True(h > b.Floor - BuildingPlan.FoundationDepth, $"foundation of {b.Plan.Name} hangs {b.Floor - BuildingPlan.FoundationDepth - h:0.00} m in the air");
             }
             // The last step: neither a jump down nor buried.
-            float drop = b.Floor - ground.HeightAt(b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + b.ApproachLength + 0.1f));
+            float drop = b.Floor - ground.HeightAt(b.Footprint.ToWorld(b.Plan.DoorX, b.Plan.DoorZ + b.ApproachLength + 0.1f));
             float covered = b.Approach is { } a ? -plan.Catalog.Models[a].Lods[0].Mesh.Vertices.Where(v => v.Normal.Y > 0.5f).Min(v => v.Position.Y) : b.Plan.Kind == BuildingKind.PostMill ? 0.75f : 0;
             Assert.InRange(drop - covered, -0.8f, 0.32f);
         }
@@ -337,7 +337,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", "citywall", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", "citywall", "houses", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Distinct(taken);

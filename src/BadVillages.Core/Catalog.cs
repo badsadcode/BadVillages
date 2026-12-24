@@ -37,6 +37,9 @@ public sealed class Catalog
     public IReadOnlyDictionary<Trades, int> Trades { get; }
     public IReadOnlyList<int> Trees { get; }
 
+    /// <summary>What somebody should know about their drawings.</summary>
+    public List<string> Notes { get; } = [];
+
     public int this[string name] => _byName[name];
 
     public Catalog(VillageRecipe recipe, BuildingStyle style)
@@ -52,7 +55,16 @@ public sealed class Catalog
             Townhouses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.Townhouse(style, recipe, "Townhouse" + (char)('A' + i), Rng.Key(seed, 60 + i))))];
             houses = Math.Min(houses, 2); // for the few farms
         }
-        Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Rng.Key(seed, i))))];
+        // Drawn houses take turns, and each is built at least once.
+        var designs = recipe.HomeShape == HomeShape.Drawn ? recipe.Designs.All.Select(d => HouseShapes.Read(d.Blocks)).Where(d => d.Problem is null).ToList() : [];
+        houses = Math.Max(houses, designs.Count);
+        foreach (var (d, i) in recipe.HomeShape == HomeShape.Drawn ? recipe.Designs.All.Select((d, i) => (HouseShapes.Read(d.Blocks), i)) : [])
+        {
+            if (d.Problem is not null) Notes.Add($"House {i + 1} cannot be built: {d.Problem}.");
+            else if (d.Lost) Notes.Add($"Some of house {i + 1} is left out: every part has to lean against the largest one, be at least {HouseShapes.LeastWing:0.0} metres wide and keep a metre from the others.");
+        }
+        if (recipe.HomeShape == HomeShape.Drawn && recipe.Designs.All.Count == 0) Notes.Add("No house has been drawn yet, so all are plain.");
+        Houses = [.. Enumerable.Range(0, houses).Select(i => Building(BuildingPlan.House(style, recipe, "House" + (char)('A' + i), Rng.Key(seed, i), designs.Count > 0 ? designs[i % designs.Count] : null)))];
         Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Rng.Key(seed, 20 + i))))];
         Chapel = Building(BuildingPlan.Chapel(style, recipe, Rng.Key(seed, 40)));
         Mill = Building(BuildingPlan.Mill(style, recipe, Rng.Key(seed, 41)));

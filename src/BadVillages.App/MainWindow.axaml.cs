@@ -43,7 +43,7 @@ public sealed partial class MainWindow : Window
         MaterialEditor.Bind(_session);
         MaterialEditor.PickPicture = PickPicture;
         MaterialEditor.SaveTexture = m => Guard(() => SaveTexture(m));
-        PageList.SelectionChanged += (_, _) => { MaterialsPage.IsVisible = PageList.SelectedIndex == 1; SettingsPage.IsVisible = !MaterialsPage.IsVisible; };
+        PageList.SelectionChanged += (_, _) => { (SettingsPage.IsVisible, MaterialsPage.IsVisible, HousesPage.IsVisible) = (PageList.SelectedIndex <= 0, PageList.SelectedIndex == 1, PageList.SelectedIndex == 2); };
         PageList.SelectedIndex = 0;
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
         StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name).ToList();
@@ -80,6 +80,15 @@ public sealed partial class MainWindow : Window
         SettlementList.SelectionChanged += (_, _) => { if (!_updating && SettlementList.SelectedIndex >= 0) _session.Edit("settlement", r => r.As((Settlement)SettlementList.SelectedIndex)); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         WallList.SelectionChanged += (_, _) => { if (!_updating && WallList.SelectedIndex >= 0) _session.Edit("citywall", r => r with { CityWall = (CityWall)WallList.SelectedIndex }); };
+        HomeList.SelectionChanged += (_, _) =>
+        {
+            if (_updating || HomeList.SelectedIndex < 0) return;
+            _session.Edit("houses", r => r with { HomeShape = (HomeShape)HomeList.SelectedIndex });
+            if (_session.Recipe.HomeShape == HomeShape.Drawn) PageList.SelectedIndex = 2;
+        };
+        DrawHousesButton.Click += (_, _) => PageList.SelectedIndex = 2;
+        // Whoever draws a house wants to see it.
+        Houses.Changed += houses => _session.Replace(_session.Recipe with { Designs = houses, HomeShape = houses.All.Count > 0 ? HomeShape.Drawn : _session.Recipe.HomeShape });
         foreach (var (list, key, set) in new (ComboBox, string, Func<VillageRecipe, FenceKind?, VillageRecipe>)[]
             { (YardFenceList, "yardfence", (r, k) => r with { YardFence = k }), (FarmFenceList, "farmfence", (r, k) => r with { FarmFence = k }), (ChapelFenceList, "chapelfence", (r, k) => r with { ChapelFence = k }) })
         {
@@ -130,7 +139,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, CityWall = _session.Recipe.CityWall, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -208,6 +217,8 @@ public sealed partial class MainWindow : Window
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;
+        HomeList.SelectedIndex = (int)r.HomeShape;
+        Houses.Show(r.Designs, r.HomeShape == HomeShape.Drawn);
         (YardFenceList.SelectedIndex, FarmFenceList.SelectedIndex, ChapelFenceList.SelectedIndex) = ((int?)r.YardFence + 1 ?? 0, (int?)r.FarmFence + 1 ?? 0, (int?)r.ChapelFence + 1 ?? 0);
         ShapeList.SelectedIndex = (int)r.Shape;
         bool drawn = r.Shape == VillageShape.Drawn;

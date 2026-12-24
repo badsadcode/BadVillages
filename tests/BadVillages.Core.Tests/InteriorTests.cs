@@ -80,6 +80,7 @@ public class InteriorTests
             foreach (var o in hall.Openings.Where(o => o.Kind is OpeningKind.Door or OpeningKind.BarnDoor or OpeningKind.Window or OpeningKind.ShutteredWindow))
             {
                 var wall = BuildingMesher.WallOf(o.Face, hall.Width + o.Storey * hall.Jetty * 2, hall.Depth + o.Storey * hall.Jetty * 2, o.Storey * hall.WallHeight);
+                wall = wall with { Origin = wall.Origin + new Vector3(plan.Building.Shift.X, 0, plan.Building.Shift.Y) };
                 // Beside the crossbars, across the whole thickness of the wall.
                 bool window = o.Kind is OpeningKind.Window or OpeningKind.ShutteredWindow;
                 foreach (var (x, y) in window ? new[] { (-0.2f, 0.3f), (0.2f, 0.3f), (-0.2f, 0.7f), (0.2f, 0.7f) } : [(-0.4f, 0.1f), (0.4f, 0.1f), (0, 0.5f), (-0.4f, 0.95f), (0.4f, 0.95f)])
@@ -98,6 +99,7 @@ public class InteriorTests
                 {
                     float t = i / 10f, tread = hall.WallHeight * t + 0.3f;
                     var at = new Vector3(stair.Up > 0 ? stair.Area.MinX + stair.Area.Width * t : stair.Area.MaxX - stair.Area.Width * t, tread, stair.Area.Center.Y);
+                    at = Vector3.Transform(at, interior.ToBuilding);
                     Assert.False(Blocked(shell, at, at + Vector3.UnitY * 1.5f), $"{plan.Building.Name}: somebody hits their head on the stair, {t:0.0} of the way up");
                 }
         }

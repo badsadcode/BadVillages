@@ -65,6 +65,12 @@
             <CheckBox x:Name="SmithyBox" Content="Smithy" ToolTip.Tip="A forge with a wide door, beside the street" />
             <CheckBox x:Name="TavernBox" Content="Tavern" ToolTip.Tip="A large house with a taproom and guest rooms, near the middle" />
           </StackPanel>
+          <TextBlock Classes="group" Text="Homes" />
+          <ComboBox x:Name="HomeList" HorizontalAlignment="Stretch" ToolTip.Tip="Seen from above. Town houses in a row and round huts stay as they are">
+            <ComboBoxItem Content="Rectangles" /><ComboBoxItem Content="Mixed shapes" /><ComboBoxItem Content="L, one wing" /><ComboBoxItem Content="T, a wing in the middle" />
+            <ComboBoxItem Content="U, two wings" /><ComboBoxItem Content="Annex at one end" /><ComboBoxItem Content="Drawn" />
+          </ComboBox>
+          <Button x:Name="DrawHousesButton" Content="Draw houses" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0" ToolTip.Tip="Your own floor plans, from rectangles" />
           <TextBlock Classes="group" Text="City wall" />
           <ComboBox x:Name="WallList" HorizontalAlignment="Stretch" ToolTip.Tip="Around everything but the mills, with gates for roads and streams">
             <ComboBoxItem Content="None" /><ComboBoxItem Content="Palisade of logs" /><ComboBoxItem Content="Fieldstone, round towers" />
@@ -154,9 +160,11 @@
       <DockPanel>
         <ListBox x:Name="PageList" DockPanel.Dock="Top" Classes="segments" HorizontalAlignment="Left" Margin="14,10,14,0">
           <ListBoxItem Content="Settings" /><ListBoxItem Content="Materials" ToolTip.Tip="Your own pictures and generated textures for walls, roofs and the ground" />
+          <ListBoxItem Content="Houses" ToolTip.Tip="Draw your own houses from above" />
         </ListBox>
         <Panel>
           <ScrollViewer x:Name="SettingsPage"><app:ParameterPanel x:Name="Parameters" Margin="14,0,14,16" /></ScrollViewer>
+          <ScrollViewer x:Name="HousesPage" IsVisible="False"><app:HousePanel x:Name="Houses" Margin="14,0,14,16" /></ScrollViewer>
           <ScrollViewer x:Name="MaterialsPage" IsVisible="False"><app:MaterialPanel x:Name="MaterialEditor" Margin="14,0,14,16" /></ScrollViewer>
         </Panel>
       </DockPanel>

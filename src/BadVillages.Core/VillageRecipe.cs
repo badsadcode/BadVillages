@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 9;
+    public const int CurrentVersion = 10;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -74,6 +74,11 @@ public sealed record VillageRecipe
     /// <summary>Pictures and patterns to use instead of the style's own surfaces.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Materials? Materials { get; init; }
+
+    public HomeShape HomeShape { get; init; } = HomeShape.Mixed;
+    /// <summary>Houses drawn by hand. Only used while <see cref="HomeShape"/> is Drawn, but kept when trying another one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public HouseDesigns Designs { get; init; }
 
     public float Size { get; init; } = 200;
     public float Relief { get; init; } = 14;
@@ -153,6 +158,7 @@ public sealed record VillageRecipe
             if (number < 4 && !old.ContainsKey("facades")) old["facades"] = 0;
         }
         if (node is JsonObject earlier && earlier["version"] is JsonValue v && v.TryGetValue(out int saved) && saved < 9 && !earlier.ContainsKey("fenceVariety")) earlier["fenceVariety"] = 0;
+        if (node is JsonObject plain && plain["version"] is JsonValue w && w.TryGetValue(out int written) && written < 10 && !plain.ContainsKey("homeShape")) plain["homeShape"] = "rectangles";
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };
@@ -169,7 +175,8 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
-        var sound = this with { Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
+        if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
+        var sound = this with { Designs = Designs.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
     }
 }

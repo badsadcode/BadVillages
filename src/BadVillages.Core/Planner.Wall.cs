@@ -52,8 +52,19 @@ public sealed partial class Planner
         _plan.Notes.Add("No room for a city wall. More land or fewer homes would help.");
     }
 
-    private void LevelWall(Rampart wall) => GradeRoad(new Polyline([.. wall.Ring.Points, wall.Ring.Points[0]]), Rampart.Thickness(wall.Kind) + 1,
-        [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth)), .. _plan.Tracks.Select(t => (t, _plan.LaneWidth))]);
+    private void LevelWall(Rampart wall)
+    {
+        GradeRoad(new Polyline([.. wall.Ring.Points, wall.Ring.Points[0]]), Rampart.Thickness(wall.Kind) + 1, [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth)), .. _plan.Tracks.Select(t => (t, _plan.LaneWidth))]);
+    }
+
+    /// <summary>The legs of a watchtower are short. Where the finished ground beside the wall falls away, a plain post takes its place.</summary>
+    private void DropHangingTowers()
+    {
+        if (_plan.Rampart is not { Kind: CityWall.Palisade } wall) return;
+        Vector2 Foot(Obb tower) => tower.ToWorld(0, -Rampart.TowerOut(wall.Kind));
+        var hanging = wall.Towers.Where(t => t.Corners().Any(p => _terrain.HeightAt(p) < _terrain.HeightAt(Foot(t)) - 0.75f)).ToList();
+        if (hanging.Count > 0) _plan.Rampart = wall with { Towers = [.. wall.Towers.Except(hanging)], Joints = [.. wall.Joints, .. hanging.Select(Foot)] };
+    }
 
     private void BuildDrawnWall()
     {
@@ -248,7 +259,8 @@ public sealed partial class Planner
             var room = spot.Grow(0.6f);
             bool free = room.Corners().Append(spot.Center).All(p => _terrain.Inside(p, 1) && ToRoad(p) > 0.4f && _plan.ToWater(p) > 0.4f) && !_plan.Plots.Any(p => p.Area.Overlaps(room))
                 && !_plan.Bridges.Any(b => b.Area.Overlaps(room)) && !nodes.Any(n => n.Gate?.Area.Overlaps(room) == true) && !towers.Any(t => t.Grow(3).Overlaps(room));
-            return free ? spot : null;
+            // On a steep bank its inner side would hang in the air.
+            return free && spot.Corners().All(p => _terrain.HeightAt(p) > _terrain.HeightAt(at) - 1.9f) ? spot : null;
         }
 
     }
@@ -262,6 +274,7 @@ public sealed partial class Planner
     /// <summary>Walls step up and down hills panel by panel, and stay upright.</summary>
     private void PlaceWall()
     {
+        DropHangingTowers();
         if (_plan.Rampart is not { } wall) return;
         static Quaternion Turn(float yaw) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         void Put(int model, Vector2 at, float height, float yaw, float stretch = 1) => _plan.Instances.Add(new Instance(model, new Vector3(at.X, height, at.Y), Turn(yaw), new Vector3(stretch, 1, 1)));

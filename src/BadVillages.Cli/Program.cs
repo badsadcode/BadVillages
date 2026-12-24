@@ -32,6 +32,7 @@ static int Run(string[] args)
     if (options.Remove("shape", out var shape)) recipe = recipe with { Shape = Enum.TryParse<VillageShape>(shape, true, out var kindOfShape) && Enum.IsDefined(kindOfShape) ? kindOfShape : throw new FormatException($"--shape is one of: {string.Join(", ", Enum.GetNames<VillageShape>()).ToLowerInvariant()}.") };
     if (options.Remove("trades", out var trades)) recipe = recipe with { Trades = Enum.TryParse<Trades>(trades, true, out var t) && (t & ~Trades.All) == 0 ? t : throw new FormatException("--trades is none, all, or a list like smithy,tavern.") };
     if (options.Remove("citywall", out var fort)) recipe = recipe with { CityWall = Enum.TryParse<CityWall>(fort, true, out var built) && Enum.IsDefined(built) ? built : throw new FormatException($"--citywall is one of: {string.Join(", ", Enum.GetNames<CityWall>()).ToLowerInvariant()}.") };
+    if (options.Remove("houses", out var homes)) recipe = recipe with { HomeShape = Enum.TryParse<HomeShape>(homes, true, out var plan) && Enum.IsDefined(plan) ? plan : throw new FormatException($"--houses is one of: {string.Join(", ", Enum.GetNames<HomeShape>()).ToLowerInvariant()}.") };
     foreach (var (key, set) in new (string, Func<VillageRecipe, FenceKind?, VillageRecipe>)[] { ("yardfence", (r, k) => r with { YardFence = k }), ("farmfence", (r, k) => r with { FarmFence = k }), ("chapelfence", (r, k) => r with { ChapelFence = k }) })
         if (options.Remove(key, out var fence)) recipe = set(recipe, fence == "style" ? null : Enum.TryParse<FenceKind>(fence, true, out var chosen) && Enum.IsDefined(chosen) ? chosen : throw new FormatException($"--{key} is style or one of: {string.Join(", ", Enum.GetNames<FenceKind>()).ToLowerInvariant()}."));
     if (options.Remove("stream", out var stream)) recipe = recipe with { Stream = stream is "yes" or "no" ? stream == "yes" : throw new FormatException("--stream is yes or no.") };
@@ -203,7 +204,7 @@ static void Help()
 
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
-        Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all, --citywall {string.Join('|', Enum.GetNames<CityWall>()).ToLowerInvariant()},
+        Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all, --citywall {string.Join('|', Enum.GetNames<CityWall>()).ToLowerInvariant()}, --houses {string.Join('|', Enum.GetNames<HomeShape>()).ToLowerInvariant()},
         --yardfence, --farmfence, --chapelfence style|{string.Join('|', Enum.GetNames<FenceKind>()).ToLowerInvariant()},
         --shape street|crossroads|ring|longgreen|market|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
 

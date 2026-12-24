@@ -30,7 +30,7 @@ public class VikingTests
     [Fact]
     public void TheRidgeOfALonghouseRisesInTheMiddle()
     {
-        foreach (var model in Models("viking", 1).Models.Where(m => m.Plan?.Kind == BuildingKind.House))
+        foreach (var model in Models("viking", 1).Models.Where(m => m.Plan is { Kind: BuildingKind.House, Hall.Wings.Count: 0 }))
         {
             var hall = model.Plan!.Hall;
             Assert.True(hall.Sag < 0);

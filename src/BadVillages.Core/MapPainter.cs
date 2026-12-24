@@ -32,8 +32,8 @@ public static class MapPainter
         foreach (var b in plan.Buildings)
         {
             var color = b.Plan.Kind is BuildingKind.House or BuildingKind.Barn ? roof : chapel;
-            Fill(b.Footprint.Grow(1.1f) with { Center = b.Footprint.Center - new Vector2(0.9f) }, _ => new Vector3(0.12f, 0.14f, 0.10f));
-            Fill(b.Footprint.Grow(0.7f), q => color * (q.Y > 0 ? 1.1f : 0.8f));
+            foreach (var part in b.Blocks()) Fill(part.Grow(1.1f) with { Center = part.Center - new Vector2(0.9f) }, _ => new Vector3(0.12f, 0.14f, 0.10f));
+            foreach (var part in b.Blocks()) Fill(part.Grow(0.7f), q => color * (q.Y > 0 ? 1.1f : 0.8f));
         }
 
         var image = new Image(size, size);

@@ -67,6 +67,7 @@ public sealed partial class Planner
 
     private VillagePlan Run()
     {
+        _plan.Notes.AddRange(_catalog.Notes);
         ShapeStreams();
         GradeRoads();
         LevelSquares();
@@ -331,10 +332,10 @@ public sealed partial class Planner
             int model = _catalog.Houses[rng.Index(_catalog.Houses.Count)];
             var plan = _catalog.Models[model].Plan!;
             float keep = plan.Clearance + 0.7f, setback = rng.Range(1.6f, 3.2f), roomForDoor = (plan.Hall.Porch ? 1.3f : 0) + 3.3f;
-            if (rng.Chance(_style.House.GableToStreet))
+            if (rng.Chance(_style.House.GableToStreet) && _recipe.HomeShape != HomeShape.Drawn || plan.Turned)
             {
                 // Turned a quarter: its front looks along the plot, so it moves to the opposite edge to leave a yard.
-                int turn = rng.Chance(0.5f) ? 1 : -1;
+                int turn = rng.Chance(0.5f) && !plan.Turned ? 1 : -1;
                 float x = -turn * (a.Half.X - keep - plan.Half.Y), z = a.Half.Y - setback - plan.Clearance - plan.Half.X;
                 if (a.Half.X * 2 - keep - plan.Half.Y * 2 < roomForDoor + 1) continue;
                 house = Try(model, x, z, turn * MathF.PI / 2);
@@ -486,7 +487,7 @@ public sealed partial class Planner
 
     private PlacedBuilding? WithApproach(PlacedBuilding b)
     {
-        float Drop(float reach) => b.Floor - _terrain.HeightAt(b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + reach));
+        float Drop(float reach) => b.Floor - _terrain.HeightAt(b.Footprint.ToWorld(b.Plan.DoorX, b.Plan.DoorZ + reach));
         if (b.Plan.Kind == BuildingKind.PostMill)
             return Drop(BuildingMesher.MillStairReach) < 0.7f ? b with { ApproachLength = BuildingMesher.MillStairReach } : null;
         float porch = b.Plan.Hall.Porch ? PorchReach : 0;

@@ -12,18 +12,26 @@ public sealed class GlbBuilder
     private readonly JsonArray _views = [], _accessors = [], _meshes = [], _nodes = [], _materials = [], _textures = [], _images = [], _samplers = [], _roots = [];
 
     /// <param name="uri">Refers to a file next to the GLB instead of embedding the picture.</param>
-    public int Material(string name, Image image, bool repeat, string? uri = null)
+    /// <param name="normal">A normal map to go with it, and the file it is in if <paramref name="uri"/> is given.</param>
+    public int Material(string name, Image image, bool repeat, string? uri = null, Image? normal = null, string? normalUri = null)
     {
         int wrap = repeat ? 10497 : 33071; // the same both ways: Godot has one switch and clamps when they differ
         _samplers.Add(new JsonObject { ["magFilter"] = 9729, ["minFilter"] = 9987, ["wrapS"] = wrap, ["wrapT"] = wrap });
-        _images.Add(uri is not null ? new JsonObject { ["uri"] = uri } : new JsonObject { ["name"] = name, ["mimeType"] = "image/png", ["bufferView"] = View(image.ToPng(), null) });
-        _textures.Add(new JsonObject { ["sampler"] = _samplers.Count - 1, ["source"] = _images.Count - 1 });
+        int color = Texture(name, image, uri);
         _materials.Add(new JsonObject
         {
             ["name"] = name,
-            ["pbrMetallicRoughness"] = new JsonObject { ["baseColorTexture"] = new JsonObject { ["index"] = _textures.Count - 1 }, ["metallicFactor"] = 0, ["roughnessFactor"] = 0.95 },
+            ["pbrMetallicRoughness"] = new JsonObject { ["baseColorTexture"] = new JsonObject { ["index"] = color }, ["metallicFactor"] = 0, ["roughnessFactor"] = 0.95 },
         });
+        if (normal is not null) _materials[^1]!["normalTexture"] = new JsonObject { ["index"] = Texture(name + "_normal", normal, normalUri) };
         return _materials.Count - 1;
+
+        int Texture(string called, Image picture, string? file)
+        {
+            _images.Add(file is not null ? new JsonObject { ["uri"] = file } : new JsonObject { ["name"] = called, ["mimeType"] = "image/png", ["bufferView"] = View(picture.ToPng(), null) });
+            _textures.Add(new JsonObject { ["sampler"] = _samplers.Count - 1, ["source"] = _images.Count - 1 });
+            return _textures.Count - 1;
+        }
     }
 
     /// <summary>Water: dark, smooth and a little see-through.</summary>

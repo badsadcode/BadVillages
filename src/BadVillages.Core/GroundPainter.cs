@@ -5,6 +5,7 @@ namespace BadVillages.Core;
 /// <summary>Paints grass, roads, yards and fields into one picture for the whole terrain.</summary>
 public static class GroundPainter
 {
+    /// <remarks>With the rich look, alpha says how much is earth instead of grass, which tells <see cref="GroundDetail"/> where to go.</remarks>
     /// <param name="overlay">Only what the village did to the ground; alpha says how much of the grass is gone. For land that has its own look.</param>
     public static Image Paint(VillagePlan plan, int size, bool overlay = false)
     {
@@ -13,6 +14,7 @@ public static class GroundPainter
         Vector3 C(string name) => Image.Color(colors[name]);
         Vector3 grass = C("grass"), dry = C("grassDry"), dirt = C("dirt"), soil = C("soil"), crop = C("crop");
         ulong seed = plan.Recipe.Seed + 9000;
+        bool rich = plan.Recipe.Look == Look.Rich && !overlay;
 
         // Distances are kept on the terrain's grid; they are smooth enough to read between its points.
         var street = Distances(t, plan.Streets);
@@ -42,12 +44,16 @@ public static class GroundPainter
                 var p = new Vector2((x + 0.5f) / size - 0.5f, (y + 0.5f) / size - 0.5f) * t.Size;
                 float broad = Noise.Fbm(p.X / 26, p.Y / 26, seed, 3), fine = Noise.Fbm(p.X * 1.1f, p.Y * 1.1f, seed + 9, 3, 0.6f);
                 var color = Vector3.Lerp(grass, dry, Math.Clamp(0.32f + broad * 0.8f + fine * 0.25f, 0, 1)) * (0.94f + 0.13f * fine);
+                float earth = 0;
+                if (rich) color = Meadow(p, color, broad, fine);
                 float steep = t.SlopeAt(p);
                 color = Vector3.Lerp(color, dirt * 0.85f, Curve.Smooth(0.6f, 1.0f, steep + fine * 0.15f) * 0.7f);
+                if (rich) earth = Curve.Smooth(0.6f, 1.0f, steep + fine * 0.15f) * 0.7f;
                 var added = dirt * 0.01f;
                 float covered = 0.01f; // never quite zero, so the colour is right where alpha fades out
-                void Cover(Vector3 with, float share)
+                void Cover(Vector3 with, float share, float bareEarth = 1)
                 {
+                    earth += (bareEarth - earth) * share;
                     color = Vector3.Lerp(color, with, share);
                     added = Vector3.Lerp(added, with, share);
                     covered += (1 - covered) * share;
@@ -55,20 +61,21 @@ public static class GroundPainter
 
                 // Geese and goats keep a green short and even.
                 float lawn = Curve.Smooth(0.5f, -0.7f, t.Sample(greens, p) + fine * 0.6f);
-                if (lawn > 0) Cover(Vector3.Lerp(grass, dry, 0.18f + 0.2f * broad) * (1.06f + 0.09f * fine), lawn * (overlay ? 0.5f : 0.8f));
+                if (lawn > 0) Cover(Vector3.Lerp(grass, dry, 0.18f + 0.2f * broad) * (1.06f + 0.09f * fine), lawn * (overlay ? 0.5f : 0.8f), 0);
 
                 foreach (var f in plan.Fields)
                 {
                     var q = f.Area.ToLocal(p);
                     var inside = f.Area.Half - Vector2.Abs(q);
                     float edge = MathF.Min(inside.X, inside.Y);
-                    if (edge > 0) Cover(FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f));
+                    if (edge > 0) Cover(FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f), 0.45f);
                 }
                 foreach (var g in plan.Gardens)
                     if (g.Contains(p)) Cover(soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));
 
                 // Bare earth: worn around walls and through farmyards, solid on paths and roads.
                 float wobble = Noise.Fbm(p.X * 0.55f, p.Y * 0.55f, seed + 20, 2) * 0.8f;
+                if (rich) wobble += 0.35f * fine; // grass reaches into the road in tufts, not in a clean curve
                 float bare = 0.75f * Curve.Smooth(1.9f, 0.4f, t.Sample(walls, p) + wobble);
                 bare = MathF.Max(bare, 0.36f * t.Sample(yards, p) * Curve.Smooth(-0.5f, 0.7f, broad + fine));
                 bare = MathF.Max(bare, 0.85f * Curve.Smooth(1.15f, 0.35f, t.Sample(paths, p) + wobble * 0.4f));
@@ -76,7 +83,15 @@ public static class GroundPainter
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
                 bare = MathF.Max(bare, Track(t.Sample(street, p), width) * (overlay ? Curve.Smooth(0, 22, border + wobble * 6) : 1)); // out there the road runs into a meadow
                 if (channel is not null) bare *= Curve.Smooth(0.05f, -0.3f, t.Sample(channel, p)); // the road goes over the bridge, not through the water
-                Cover(dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
+                if (rich)
+                {
+                    // Tufts stand or are trodden down; there is little in between.
+                    float tuft = Noise.Fbm(p.X * 1.9f, p.Y * 1.9f, seed + 47, 3, 0.65f);
+                    bare = Curve.Smooth(0.22f, 0.72f, bare + 0.42f * tuft * Curve.Smooth(0, 0.2f, bare));
+                }
+                var ground = dirt * (0.95f + 0.14f * fine + 0.06f * broad);
+                if (rich) ground = Trodden(p, ground, fine);
+                Cover(ground, bare);
                 // Mud along the water, dark silt below it.
                 float shore = t.Sample(water, p);
                 if (shore < 3)
@@ -89,6 +104,7 @@ public static class GroundPainter
                 color *= 0.955f + 0.09f * Noise.Hash(x, y, seed) + 0.05f * Noise.Value(p.X * 4.2f, p.Y * 4.2f, seed + 30);
                 image.Set(x, y, color);
                 if (overlay) image.Pixels[(y * size + x) * 4 + 3] = (byte)(covered * 255);
+                if (rich) image.Pixels[(y * size + x) * 4 + 3] = (byte)(earth * 255);
 
                 float Track(float distance, float w)
                 {
@@ -100,6 +116,28 @@ public static class GroundPainter
             }
         });
         return image;
+
+        // Darker clover, bleached tips and flowers that keep together.
+        Vector3 Meadow(Vector2 p, Vector3 color, float broad, float fine)
+        {
+            float clover = Curve.Smooth(0.10f, 0.45f, Noise.Fbm(p.X / 6.5f, p.Y / 6.5f, seed + 40, 3, 0.55f)), tuft = Noise.Value(p.X * 2.6f, p.Y * 2.6f, seed + 41);
+            color = Vector3.Lerp(color, grass * new Vector3(0.74f, 0.88f, 0.72f), 0.45f * clover) * (1 + 0.09f * tuft);
+            color = Vector3.Lerp(color, dry * 1.12f, 0.30f * Curve.Smooth(0.25f, 0.8f, tuft + fine) * (1 - clover));
+            float bloom = Curve.Smooth(0.15f, 0.5f, Noise.Fbm(p.X / 9, p.Y / 9, seed + 42, 2) - 0.2f * broad);
+            int cx = (int)MathF.Floor(p.X * 10), cy = (int)MathF.Floor(p.Y * 10);
+            float pick = Noise.Hash(cx, cy, seed + 43);
+            if (pick < 0.05f * bloom) color = Vector3.Lerp(color, Noise.Hash(cx >> 5, cy >> 5, seed + 44) < 0.5f ? new Vector3(0.93f, 0.92f, 0.84f) : new Vector3(0.90f, 0.76f, 0.26f), 0.5f);
+            return color;
+        }
+
+        // Packed pale earth, darker where it stays damp, with stones in it.
+        Vector3 Trodden(Vector2 p, Vector3 color, float fine)
+        {
+            float damp = Curve.Smooth(0.1f, 0.6f, Noise.Fbm(p.X / 3.2f, p.Y / 3.2f, seed + 45, 3, 0.55f));
+            color *= 1.04f - 0.16f * damp;
+            float stone = Noise.Hash((int)MathF.Floor(p.X * 6), (int)MathF.Floor(p.Y * 6), seed + 46);
+            return stone > 0.985f ? color * 1.16f : stone < 0.012f ? color * 0.84f : color;
+        }
     }
 
     /// <summary>

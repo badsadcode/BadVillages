@@ -26,6 +26,7 @@ internal static class FacadeMesher
         {
             var up = Vector3.UnitY * o.Height;
             if (facade.Paint is not { } paint) { b.Picture(Atlas.Shutter, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up); return; }
+            if (facade.BoardedShutters) { using (b.Shade(paint)) b.Picture(Atlas.PaintedShutter, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up); return; }
             using (b.Shade(paint)) b.Picture(Atlas.Lime, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up);
             using (b.Shade(paint * 0.6f))
                 foreach (float y in (float[])[0.14f, 0.74f]) b.Picture(Atlas.Lime, wall.At(x + 0.03f, o.Sill + o.Height * y, 0.072f), wall.Right * 0.34f, up * 0.12f);

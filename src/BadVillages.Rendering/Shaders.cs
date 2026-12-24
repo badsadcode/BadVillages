@@ -18,6 +18,7 @@ internal static class Shaders
         in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec3 vColor;
         uniform sampler2D uTexture; uniform highp sampler2DShadow uShadow;
         uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uEye; uniform vec3 uTint; uniform float uFog; uniform int uFlat; uniform float uTexel; uniform float uTime;
+        uniform sampler2D uNormal; uniform sampler2D uGrass; uniform sampler2D uEarth; uniform int uRelief; uniform float uTile;
         out vec4 oColor;
         float shadow(vec3 n) {
             vec4 p = uLight * vec4(vWorld + n * uTexel * 2.2, 1.0);
@@ -49,13 +50,38 @@ internal static class Shaders
             color += vec3(1.0, 0.9, 0.7) * pow(max(dot(up, uSun), 0.0), 260.0) * 2.0 * lit;
             oColor = vec4(finish(color), mix(0.80, 0.97, mirror));
         }
+        // The normal map's directions come from how the picture lies on the triangle, so meshes need no tangents.
+        vec3 carve(vec3 n) {
+            vec3 across = dFdx(vWorld), up = dFdy(vWorld);
+            vec2 uvAcross = dFdx(vUv), uvUp = dFdy(vUv);
+            vec3 a = cross(up, n), b = cross(n, across);
+            vec3 t = a * uvAcross.x + b * uvUp.x, d = a * uvAcross.y + b * uvUp.y;
+            float size = max(dot(t, t), dot(d, d));
+            if (size <= 0.0) return n;
+            vec3 m = texture(uNormal, vUv).xyz * 2.0 - 1.0;
+            return normalize((t * m.x - d * m.y) * inversesqrt(size) + n * max(m.z, 0.1));
+        }
+        // Blades and pebbles over the ground picture. docs/godot/ground.gdshader does the same.
+        vec3 detail(vec3 albedo, float earth, inout vec3 n) {
+            vec2 near = vWorld.xz / uTile, wide = mat2(0.8, 0.6, -0.6, 0.8) * near * 0.31;
+            vec3 g = texture(uGrass, near).rgb, e = texture(uEarth, near).rgb;
+            float w = smoothstep(0.25, 0.75, earth + (e.r - g.r) * 0.9);
+            vec3 tile = mix(g, e, w);
+            float broad = mix(texture(uGrass, wide).r, texture(uEarth, wide).r, w);
+            vec2 slope = (tile.gb * 2.0 - 1.0);
+            n = normalize(n + vec3(slope.x, 0.0, -slope.y));
+            return albedo * mix(1.0, tile.r * 2.0, 0.9) * mix(1.0, broad * 2.0, 0.5);
+        }
         void main() {
             if (uFlat == 1) { oColor = vec4(uTint, 1.0); return; }
             if (uFlat == 2) { water(); return; }
             vec3 n = normalize(vNormal);
-            vec3 albedo = texture(uTexture, vUv).rgb * vColor * uTint;
+            vec4 picture = texture(uTexture, vUv);
+            vec3 albedo = picture.rgb * vColor * uTint, face = n;
+            if (uRelief == 1) n = carve(n);
+            else if (uRelief == 2) albedo = detail(albedo, picture.a, n);
             float sun = max(dot(n, uSun), 0.0);
-            if (sun > 0.0) sun *= shadow(n);
+            if (sun > 0.0) sun *= shadow(face);
             vec3 sky = mix(vec3(0.30, 0.27, 0.22), vec3(0.50, 0.60, 0.74), n.y * 0.5 + 0.5);
             vec3 color = albedo * (sky * 0.95 + vec3(1.0, 0.90, 0.74) * sun * 2.05);
             oColor = vec4(finish(color), 1.0);

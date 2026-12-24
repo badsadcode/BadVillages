@@ -42,6 +42,8 @@ public static class Atlas
     public static readonly Tile Door = new(0, 784, 64, 128), ChapelDoor = new(64, 784, 64, 128), BarnDoor = new(128, 784, 128, 128),
         Window = new(256, 784, 64, 64), Shutter = new(256, 848, 64, 64), ChapelWindow = new(320, 784, 64, 128), Wattle = new(384, 784, 128, 128),
         LogEnds = new(512, 784, 32, 128), Sail = new(544, 784, 64, 128), Loft = new(608, 784, 64, 64), LogEnd = new(608, 848, 64, 64);
+    /// <summary>White, for facades to colour. Only the rich look has it.</summary>
+    public static readonly Tile PaintedShutter = new(672, 784, 64, 64);
     public static readonly Tile Iron = Swatch(0), Hay = Swatch(1), Soil = Swatch(2), Water = Swatch(3), Lime = Swatch(4), Accent = Swatch(5),
         Grass = Swatch(6), Dark = Swatch(7), PlainWood = Swatch(8), Gold = Swatch(9);
 

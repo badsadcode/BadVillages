@@ -30,7 +30,15 @@ A village has a **smithy** and a **tavern** unless you untick them. The tavern s
 
 The **Facades** slider says how much houses may differ: colours of walls, roofs and shutters, dormers and flower boxes, and per style timber patterns and stone ground floors, or carved window crowns and crossed boards on the ridge. It never changes a house's size, doors or where its windows are. Only the house *models* differ, so for more variety raise **House models** too, at one draw call each.
 
-Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades.
+Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures.
+
+### Rich textures
+
+![Simple on the left, rich on the right](docs/images/textures.jpg)
+
+On unless you untick it (`--look simple`). Every material is painted by code as a colour and a height, which gives a normal map, darker joints and lighter edges, so stones, tiles, logs and thatch look carved. It adds no draw calls and no triangles. The atlas is 2048 px instead of 1024 and comes with a normal map of the same size; `--textures 1024` halves both.
+
+The ground gets worn edges, clover and flowers, and up close blades of grass and pebbles. An engine needs a small shader for that last part: [docs/ground.md](docs/ground.md) has one for Godot.
 
 ### Shapes, and drawing your own
 
@@ -70,9 +78,10 @@ A 200 m square of hilly land with roads that follow it, fenced plots, houses, ba
 An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
+- With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close. See [docs/ground.md](docs/ground.md).
 - `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
-- Optional single models, `<Model>_LOD0.glb` and so on. They share one `<style>_atlas.png`; **keep it beside them**.
+- Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
 
 There are two layouts. *Instanced* gives one node per object, with copies sharing a mesh. It is easy to edit and cheap where the engine batches copies (Godot's Forward+ does). *Merged* bakes everything into 50 m chunks: few draw calls anywhere, but nothing can move, not even the mill sails.
@@ -113,17 +122,19 @@ Seed 767765, default settings, one atlas material and one ground material (water
 
 | | Slavic | Medieval |
 |---|---|---|
-| Triangles, LOD0 / 1 / 2 | 71,919 / 39,422 / 15,113 | 69,176 / 34,500 / 12,105 |
+| Triangles, LOD0 / 1 / 2 | 71,447 / 39,422 / 15,113 | 68,504 / 34,500 / 12,105 |
 | Draw calls, copies batched | 42 | 43 |
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 
 - Trees are simple stand-ins, meant to be replaced.
-- The whole ground shares one 2048 px picture, so it is blurry at your feet.
+- The whole ground shares one 2048 px picture. The app sharpens it up close; in a game it is blurry at your feet until you add the shader from [docs/ground.md](docs/ground.md).
+- Everything is equally rough: windows and iron do not shine.
+- On ground of your own (`--land`), the ground picture has no close-up detail.
 - Water only moves in the app. The exported water is a plain material. To make streams flow in a game, give it a moving texture or shader: V runs downstream, one unit every 4 m, and streams have U above 50 while ponds stay below. Turn `WaterWheel` and `WindmillSails` around their Z axis.
 - A stream keeps one width all the way, and has no rapids or waterfalls.
 - On steep or crowded land not every home fits; the app says how many did.
@@ -132,7 +143,7 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the materials, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
 - [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

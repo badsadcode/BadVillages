@@ -26,6 +26,30 @@ public sealed class Image(int width, int height)
         return new Vector3(Pixels[i], Pixels[i + 1], Pixels[i + 2]) / 255;
     }
 
+    /// <summary>Half as wide and high, every pixel the average of four.</summary>
+    public Image Half()
+    {
+        var half = new Image(Width / 2, Height / 2);
+        Parallel.For(0, half.Height, y =>
+        {
+            for (int x = 0; x < half.Width; x++)
+                for (int c = 0; c < 4; c++)
+                {
+                    int i = (y * 2 * Width + x * 2) * 4 + c;
+                    half.Pixels[(y * half.Width + x) * 4 + c] = (byte)((Pixels[i] + Pixels[i + 4] + Pixels[i + Width * 4] + Pixels[i + Width * 4 + 4] + 2) / 4);
+                }
+        });
+        return half;
+    }
+
+    /// <summary>The alpha channel as a grey picture.</summary>
+    public Image AlphaAsGrey()
+    {
+        var grey = new Image(Width, Height);
+        for (int i = 0; i < Pixels.Length; i += 4) (grey.Pixels[i], grey.Pixels[i + 1], grey.Pixels[i + 2], grey.Pixels[i + 3]) = (Pixels[i + 3], Pixels[i + 3], Pixels[i + 3], 255);
+        return grey;
+    }
+
     /// <param name="alpha">Most pictures here have nothing transparent and go without.</param>
     public byte[] ToPng(bool alpha = false)
     {

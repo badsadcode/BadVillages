@@ -51,6 +51,7 @@
         <StackPanel Margin="12,0,12,14">
           <TextBlock Classes="group" Text="Style" />
           <ListBox x:Name="StyleList" Classes="segments" HorizontalAlignment="Left" />
+          <CheckBox x:Name="RichBox" Content="Rich textures" Margin="2,4,0,0" ToolTip.Tip="Carved-looking materials with a normal map, and grass and pebbles up close. Without it, flat colours in a smaller texture" />
           <TextBlock Classes="group" Text="Landmark" />
           <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">
             <ListBoxItem Content="None" /><ListBoxItem Content="Chapel" /><ListBoxItem Content="Mill" /><ListBoxItem Content="Both" />

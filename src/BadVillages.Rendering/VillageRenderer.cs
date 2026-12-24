@@ -34,7 +34,7 @@ public sealed unsafe class VillageRenderer : IDisposable
     private GpuMesh[][] _models = [];
     private GpuMesh[] _ground = [];
     private GpuMesh? _skirt, _water;
-    private uint _atlas, _groundTexture;
+    private uint _atlas, _groundTexture, _atlasNormal, _grassDetail, _earthDetail;
     private uint _msaa, _msaaColor, _msaaDepth;
     private (int Width, int Height) _size;
 
@@ -79,6 +79,10 @@ public sealed unsafe class VillageRenderer : IDisposable
         _water = scene.Water is { } water ? Create(water) : null;
         _atlas = Texture(scene.Atlas, true);
         _groundTexture = Texture(scene.GroundTexture, false);
+        if (scene.AtlasNormal is not { } normal) return;
+        _atlasNormal = Texture(normal, true, false);
+        // The same for every village, so they stay.
+        if (_grassDetail == 0) { _grassDetail = Texture(GroundDetail.Grass, true, false); _earthDetail = Texture(GroundDetail.Earth, true, false); }
     }
 
     public FrameStats Render(in View v)
@@ -90,6 +94,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         var viewProjection = Matrix4x4.CreateLookAt(v.Eye, v.Target, Vector3.UnitY) * projection;
 
         var view = v;
+        bool rich = _atlasNormal != 0;
         var buckets = new List<Matrix4x4>?[scene.Models.Count, 3];
         int objects = 0;
         for (int i = 0; i < scene.Instances.Count; i++)
@@ -144,6 +149,15 @@ public sealed unsafe class VillageRenderer : IDisposable
         Set(_program, "uEye", v.Eye);
         _gl.Uniform1(At("uTexture"), 0);
         _gl.Uniform1(At("uShadow"), 1);
+        _gl.Uniform1(At("uNormal"), 2);
+        _gl.Uniform1(At("uGrass"), 3);
+        _gl.Uniform1(At("uEarth"), 4);
+        _gl.Uniform1(At("uTile"), GroundDetail.TileSize);
+        foreach (var (unit, texture) in new[] { (TextureUnit.Texture2, _atlasNormal), (TextureUnit.Texture3, _grassDetail), (TextureUnit.Texture4, _earthDetail) })
+        {
+            _gl.ActiveTexture(unit);
+            _gl.BindTexture(TextureTarget.Texture2D, texture);
+        }
         _gl.Uniform1(At("uTexel"), reach * 2 / ShadowSize);
         _gl.Uniform1(At("uFog"), scene.Ground.Count > 0 ? scene.Radius * 4.5f : 0);
         _gl.Uniform1(At("uTime"), v.Time);
@@ -169,7 +183,7 @@ public sealed unsafe class VillageRenderer : IDisposable
             long triangles = 0;
             int calls = 0;
             bool wire = mode == ViewMode.Wireframe;
-            if (color) _gl.BindTexture(TextureTarget.Texture2D, _atlas);
+            if (color) { _gl.BindTexture(TextureTarget.Texture2D, _atlas); _gl.Uniform1(At("uRelief"), rich ? 1 : 0); }
             if (_skirt is { } skirt && !wire && color) { Tint(Vector3.One); Mesh(skirt, [Matrix4x4.Identity], false); }
             for (int m = 0; m < _models.Length; m++)
                 for (int level = 0; level < 3; level++)
@@ -187,6 +201,7 @@ public sealed unsafe class VillageRenderer : IDisposable
                 if (color)
                 {
                     _gl.BindTexture(TextureTarget.Texture2D, _groundTexture);
+                    _gl.Uniform1(At("uRelief"), rich ? 2 : 0);
                     Tint(mode == ViewMode.Levels ? new Vector3(0.7f) : wire ? new Vector3(0.24f, 0.33f, 0.30f) : Vector3.One);
                 }
                 Mesh(_ground[level], [Matrix4x4.Identity], wire);
@@ -237,7 +252,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         _gl.FrontFace(FrontFaceDirection.Ccw);
         _gl.ClearColor(0, 0, 0, 1);
         _gl.BindSampler(0, 0);
-        _gl.BindSampler(1, 0);
+        for (uint unit = 1; unit < 5; unit++) _gl.BindSampler(unit, 0);
     }
 
     // ---------------------------------------------------------------- resources
@@ -285,12 +300,12 @@ public sealed unsafe class VillageRenderer : IDisposable
         return buffer;
     }
 
-    private uint Texture(CoreImage image, bool repeat)
+    private uint Texture(CoreImage image, bool repeat, bool color = true)
     {
         uint texture = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.Texture2D, texture);
         fixed (byte* p = image.Pixels)
-            _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Srgb8Alpha8, (uint)image.Width, (uint)image.Height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
+            _gl.TexImage2D(TextureTarget.Texture2D, 0, color ? InternalFormat.Srgb8Alpha8 : InternalFormat.Rgba8, (uint)image.Width, (uint)image.Height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, p);
         _gl.GenerateMipmap(TextureTarget.Texture2D);
         Parameter(TextureParameterName.TextureMinFilter, (int)GLEnum.LinearMipmapLinear);
         Parameter(TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
@@ -361,7 +376,8 @@ public sealed unsafe class VillageRenderer : IDisposable
         }
         _all.Clear();
         if (_atlas != 0) { _gl.DeleteTexture(_atlas); _gl.DeleteTexture(_groundTexture); }
-        _atlas = _groundTexture = 0;
+        if (_atlasNormal != 0) _gl.DeleteTexture(_atlasNormal);
+        _atlas = _groundTexture = _atlasNormal = 0;
         _scene = null;
     }
 
@@ -378,6 +394,7 @@ public sealed unsafe class VillageRenderer : IDisposable
     {
         Release();
         ReleaseTarget();
+        if (_grassDetail != 0) { _gl.DeleteTexture(_grassDetail); _gl.DeleteTexture(_earthDetail); }
         _gl.DeleteFramebuffer(_shadowTarget);
         _gl.DeleteTexture(_shadowMap);
         _gl.DeleteProgram(_program); _gl.DeleteProgram(_depthProgram); _gl.DeleteProgram(_skyProgram);

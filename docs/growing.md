@@ -34,7 +34,7 @@ A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageSha
 
 ## New styles
 
-A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and perhaps a case in the mesher.
+A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and one in `RichAtlas` and perhaps a case in the mesher.
 
 ## Bigger places
 

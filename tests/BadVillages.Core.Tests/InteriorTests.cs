@@ -134,8 +134,8 @@ public class InteriorTests
         {
             var village = Village.Generate(new VillageRecipe { Seed = 3, Style = "medieval" }, 512);
             var files = Exporter.WriteInteriors(village, folder, Enumerable.Range(0, village.Models.Count));
-            Assert.Equal(village.Models.Count(m => m.Plan is { } p && InteriorPlan.Fits(p)) + 1, files.Count);
-            foreach (var file in files.Skip(1))
+            Assert.Equal(village.Models.Count(m => m.Plan is { } p && InteriorPlan.Fits(p)) + 2, files.Count); // and the two atlas files
+            foreach (var file in files.Skip(2))
             {
                 var bytes = File.ReadAllBytes(file);
                 var gltf = JsonNode.Parse(bytes.AsSpan(20, BitConverter.ToInt32(bytes, 12)))!;

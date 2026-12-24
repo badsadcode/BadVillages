@@ -16,7 +16,10 @@ public static class Exporter
 {
     public const float ChunkSize = 50;
 
-    /// <summary>The whole village: one GLB per level of detail, the layout as JSON, and the recipe.</summary>
+    /// <summary>
+    /// The whole village: one GLB per level of detail, the layout as JSON, and the recipe. With the rich look also what
+    /// an engine needs to draw the ground up close, which GLB has no way to say: see docs/ground.md.
+    /// </summary>
     public static List<string> WriteVillage(Village village, string folder, string name, VillageLayout layout, bool ground = true)
     {
         name = FileName(name);
@@ -24,6 +27,12 @@ public static class Exporter
         var files = new List<string>();
         for (int level = 0; level < village.Ground.Count; level++)
             Write($"{name}_LOD{level}.glb", layout == VillageLayout.Instanced ? Instanced(village, name, level, ground) : Merged(village, name, level, ground));
+        if (ground && village.Recipe.Look == Look.Rich)
+        {
+            Write($"{name}_ground_earth.png", village.GroundTexture.AlphaAsGrey().ToPng());
+            Write("ground_grass_detail.png", GroundDetail.Grass.ToPng());
+            Write("ground_earth_detail.png", GroundDetail.Earth.ToPng());
+        }
         Write($"{name}.layout.json", System.Text.Encoding.UTF8.GetBytes(LayoutJson(village)));
         Write($"{name}.village.json", System.Text.Encoding.UTF8.GetBytes(village.Recipe.ToJson()));
         return files;
@@ -55,16 +64,14 @@ public static class Exporter
     public static List<string> WriteModels(Village village, string folder, IEnumerable<int> models)
     {
         Directory.CreateDirectory(folder);
-        string atlas = $"{village.Recipe.Style}_atlas.png";
-        var files = new List<string> { Path.Combine(folder, atlas) };
-        File.WriteAllBytes(files[0], village.Atlas.ToPng());
+        var files = WriteAtlas(village, folder);
         foreach (int index in models.Distinct())
         {
             var model = village.Models[index];
             for (int level = 0; level < model.Lods.Count; level++)
             {
                 var glb = new GlbBuilder();
-                int material = glb.Material(village.Recipe.Style, village.Atlas, true, atlas);
+                int material = glb.Material(village.Recipe.Style, village.Atlas, true, AtlasFile(village), village.AtlasNormal, NormalFile(village));
                 var extras = Describe(model);
                 if (float.IsFinite(model.Lods[level].MaxDistance)) extras["maxDistance"] = model.Lods[level].MaxDistance;
                 glb.Node(model.Name, null, glb.Mesh(model.Name, model.Lods[level].Mesh, material), null, extras);
@@ -82,16 +89,14 @@ public static class Exporter
     public static List<string> WriteInteriors(Village village, string folder, IEnumerable<int> models)
     {
         Directory.CreateDirectory(folder);
-        string atlas = $"{village.Recipe.Style}_atlas.png";
-        var files = new List<string> { Path.Combine(folder, atlas) };
-        File.WriteAllBytes(files[0], village.Atlas.ToPng());
+        var files = WriteAtlas(village, folder);
         foreach (int index in models.Distinct())
         {
             if (village.InteriorOf(index) is not { } interior) continue;
             var plan = interior.Plan;
             string name = village.Models[index].Name;
             var glb = new GlbBuilder();
-            int material = glb.Material(village.Recipe.Style, village.Atlas, true, atlas);
+            int material = glb.Material(village.Recipe.Style, village.Atlas, true, AtlasFile(village), village.AtlasNormal, NormalFile(village));
             var extras = Describe(village.Models[index]);
             extras["replaces"] = name;
             extras["rooms"] = new JsonArray([.. plan.Rooms.Select(r =>
@@ -119,7 +124,7 @@ public static class Exporter
     private static byte[] Instanced(Village village, string name, int level, bool ground)
     {
         var glb = new GlbBuilder();
-        int material = glb.Material(village.Recipe.Style, village.Atlas, true), root = glb.Node(name);
+        int material = AddAtlas(glb, village, level), root = glb.Node(name);
         if (ground) AddGround(glb, village, root, level);
         var groups = new Dictionary<ModelKind, int>();
         var meshes = new Dictionary<int, int>();
@@ -139,7 +144,7 @@ public static class Exporter
     private static byte[] Merged(Village village, string name, int level, bool ground)
     {
         var glb = new GlbBuilder();
-        int material = glb.Material(village.Recipe.Style, village.Atlas, true), root = glb.Node(name);
+        int material = AddAtlas(glb, village, level), root = glb.Node(name);
         if (ground) AddGround(glb, village, root, level);
         foreach (var (key, mesh) in Chunks(village, level))
             glb.Node($"Chunk_{key.X}_{key.Z}", root, glb.Mesh($"Chunk_{key.X}_{key.Z}", mesh, material));
@@ -169,9 +174,33 @@ public static class Exporter
         return result;
     }
 
+    private static string AtlasFile(Village village) => $"{village.Recipe.Style}_atlas.png";
+    private static string NormalFile(Village village) => $"{village.Recipe.Style}_atlas_normal.png";
+
+    /// <summary>The texture files that single models refer to.</summary>
+    private static List<string> WriteAtlas(Village village, string folder)
+    {
+        var files = new List<string> { Path.Combine(folder, AtlasFile(village)) };
+        File.WriteAllBytes(files[0], village.Atlas.ToPng());
+        if (village.AtlasNormal is not { } normal) return files;
+        files.Add(Path.Combine(folder, NormalFile(village)));
+        File.WriteAllBytes(files[1], normal.ToPng());
+        return files;
+    }
+
+    /// <summary>Rich textures shrink with the level: from that far away nobody sees the difference, and a file carries its own copy.</summary>
+    private static Image ForLevel(Village village, Image image, int level)
+    {
+        if (village.Recipe.Look == Look.Rich) for (int i = 0; i < level; i++) image = image.Half();
+        return image;
+    }
+
+    private static int AddAtlas(GlbBuilder glb, Village village, int level) =>
+        glb.Material(village.Recipe.Style, ForLevel(village, village.Atlas, level), true, null, level < 2 && village.AtlasNormal is { } normal ? ForLevel(village, normal, level) : null);
+
     private static void AddGround(GlbBuilder glb, Village village, int root, int level)
     {
-        int material = glb.Material("Ground", village.GroundTexture, false);
+        int material = glb.Material("Ground", ForLevel(village, village.GroundTexture, level), false);
         glb.Node("Ground", root, glb.Mesh("Ground", village.Ground[level], material));
         if (village.Water.TriangleCount > 0) glb.Node("Water", root, glb.Mesh("Water", village.Water, glb.Water("Water")));
     }

@@ -97,7 +97,7 @@ public sealed record BuildingPlan
         foreach (var face in (Face[])[Face.Right, Face.Left])
             if (hall.Hip < 0.05f && rng.Chance(0.7f)) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
         hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = rng.Range(-0.25f, 0.25f) * hall.Width };
-        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed);
+        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
         return new BuildingPlan
         {
             Name = name, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1,
@@ -218,7 +218,7 @@ public sealed record BuildingPlan
         }
         foreach (var face in (Face[])[Face.Right, Face.Left]) openings.Add(new Opening(face, hall.Storeys, 0, 0.55f, 0.7f, 0.8f, OpeningKind.Loft));
         hall = hall with { BaysX = nx, BaysZ = nz, Openings = openings, ChimneyX = side * (hall.Width / 2 - hall.Width / nx * 2 - 0.7f) };
-        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed);
+        hall = Facade.Dress(hall, style.Facade, recipe.Facades, seed, recipe.Look == Look.Rich);
         return new BuildingPlan
         {
             Name = "Tavern", Kind = BuildingKind.Tavern, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1.1f,

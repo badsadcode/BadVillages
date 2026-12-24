@@ -31,6 +31,8 @@ public sealed record Facade
     public Vector3 Roof { get; init; } = Vector3.One;
     /// <summary>Colour of the shutters, or null for the ones in the style's texture.</summary>
     public Vector3? Paint { get; init; }
+    /// <summary>Painted shutters come from the texture with their boards and battens, which only the rich look has.</summary>
+    public bool BoardedShutters { get; init; }
     public Framing Framing { get; init; }
     /// <summary>A stone ground floor under a framed upper one.</summary>
     public bool StoneGround { get; init; }
@@ -44,7 +46,7 @@ public sealed record Facade
 
     /// <summary>Dresses a hall. It has its own random stream, so variety never changes a house's size or windows.</summary>
     /// <param name="variety">0 leaves every house as its style draws it, 1 uses everything the style knows.</param>
-    public static HallPlan Dress(HallPlan hall, FacadeStyle? style, float variety, ulong seed)
+    public static HallPlan Dress(HallPlan hall, FacadeStyle? style, float variety, ulong seed, bool rich = false)
     {
         if (style is null || variety <= 0) return hall;
         var rng = new Rng(Rng.Key(seed, 5000));
@@ -57,7 +59,7 @@ public sealed record Facade
         {
             Walls = Tint(Pick(style.Walls)), Roof = Tint(Pick(style.Roofs)), Paint = Pick(style.Paints) is { } paint ? Linear(paint) : null, Framing = Pick(style.Framings),
             StoneGround = Roll() < style.StoneGround && hall.Storeys > 1 && hall.Style.Walls == WallKind.Timber,
-            FlowerBoxes = Roll() < style.FlowerBoxes, Crowns = Roll() < style.Crowns, Finials = Roll() < style.Finials && hall.Hip <= 0,
+            BoardedShutters = rich, FlowerBoxes = Roll() < style.FlowerBoxes, Crowns = Roll() < style.Crowns, Finials = Roll() < style.Finials && hall.Hip <= 0,
         };
         bool bare = Roll() < style.NoShutters, dormers = Roll() < style.Dormers;
         float shift = rng.Signed();

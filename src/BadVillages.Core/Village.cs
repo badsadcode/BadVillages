@@ -18,8 +18,11 @@ public sealed class Village
     public required IReadOnlyList<MeshData> Ground { get; init; }
     /// <summary>The surface of all ponds and streams; empty if there are none.</summary>
     public required MeshData Water { get; init; }
+    /// <summary>With the rich look, alpha says how much of the grass has given way to earth.</summary>
     public required Image GroundTexture { get; init; }
     public required Image Atlas { get; init; }
+    /// <summary>Only with the rich look.</summary>
+    public Image? AtlasNormal { get; init; }
 
     private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Interior> _interiors = new();
 
@@ -27,16 +30,19 @@ public sealed class Village
     public IReadOnlyList<Model> Models => Plan.Catalog.Models;
     public IReadOnlyList<Instance> Instances => Plan.Instances;
 
-    public static Village Generate(VillageRecipe recipe, int textureSize = 1024, Land? land = null)
+    /// <param name="textureSize">Side of the atlas in pixels; 0 is what the look is made for: 1024 simple, 2048 rich.</param>
+    public static Village Generate(VillageRecipe recipe, int textureSize = 0, Land? land = null)
     {
         var plan = Planner.Plan(recipe, land);
-        Image? atlas = null, painted = null;
+        bool rich = recipe.Look == Look.Rich;
+        if (textureSize == 0) textureSize = rich ? 2048 : 1024;
+        Image? atlas = null, normal = null, painted = null;
         var ground = new MeshData[GroundErrors.Length];
         Parallel.Invoke(
-            () => atlas = Core.Atlas.Get(plan.Style, textureSize),
-            () => painted = GroundPainter.Paint(plan, textureSize * 2),
+            () => { if (rich) (atlas, normal) = RichAtlas.Get(plan.Style, textureSize); else atlas = Core.Atlas.Get(plan.Style, textureSize); },
+            () => painted = GroundPainter.Paint(plan, rich ? textureSize : textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
-        return new Village { Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas! };
+        return new Village { Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas!, AtlasNormal = normal };
     }
 
     /// <summary>The enterable version of a building, made when first asked for, or null if the model has no rooms. All copies of a model share it.</summary>

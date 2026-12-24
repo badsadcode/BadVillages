@@ -24,6 +24,7 @@ static int Run(string[] args)
     if (options.Remove("name", out var name)) recipe = recipe with { Name = name };
     if (options.Remove("style", out var style)) recipe = recipe with { Style = style };
     if (options.Remove("seed", out var seed)) recipe = recipe with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new FormatException($"--seed needs a whole number, not '{seed}'.") };
+    if (options.Remove("look", out var look)) recipe = recipe with { Look = Enum.TryParse<Look>(look, true, out var painted) && Enum.IsDefined(painted) ? painted : throw new FormatException($"--look is one of: {string.Join(", ", Enum.GetNames<Look>()).ToLowerInvariant()}.") };
     if (options.Remove("landmark", out var landmark)) recipe = recipe with { Landmark = Enum.TryParse<Landmark>(landmark, true, out var l) && Enum.IsDefined(l) ? l : throw new FormatException($"--landmark is one of: {string.Join(", ", Enum.GetNames<Landmark>()).ToLowerInvariant()}.") };
     if (options.Remove("shape", out var shape)) recipe = recipe with { Shape = Enum.TryParse<VillageShape>(shape, true, out var kindOfShape) && Enum.IsDefined(kindOfShape) ? kindOfShape : throw new FormatException($"--shape is one of: {string.Join(", ", Enum.GetNames<VillageShape>()).ToLowerInvariant()}.") };
     if (options.Remove("trades", out var trades)) recipe = recipe with { Trades = Enum.TryParse<Trades>(trades, true, out var t) && (t & ~Trades.All) == 0 ? t : throw new FormatException("--trades is none, all, or a list like smithy,tavern.") };
@@ -34,9 +35,10 @@ static int Run(string[] args)
     recipe = recipe.Checked();
 
     string folder = Take("out", "out"), views = Take("views", string.Join(',', Cameras.Names)), size = Take("size-px", "1600x900"), level = Take("lod", "-1"), mode = Take("mode", "shaded"),
-        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes"), landFile = Take("land", ""), interiors = Take("interiors", "no");
+        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", ""), ground = Take("ground", "yes"), landFile = Take("land", ""), interiors = Take("interiors", "no");
     if (options.Count > 0) throw new ArgumentException($"Unknown option --{options.Keys.First()}. Run 'badvillages help'.");
-    if (!int.TryParse(textures, out int textureSize) || textureSize is not (512 or 1024 or 2048 or 4096)) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
+    int textureSize = 0;
+    if (textures != "" && (!int.TryParse(textures, out textureSize) || textureSize is not (512 or 1024 or 2048 or 4096))) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
 
     if (interiors is not ("yes" or "no")) throw new ArgumentException("--interiors is yes or no.");
 
@@ -129,6 +131,7 @@ static void Sheet(Village village, string folder)
     const int cell = 300;
     Directory.CreateDirectory(folder);
     File.WriteAllBytes(Path.Combine(folder, $"{village.Recipe.Style}_atlas.png"), village.Atlas.ToPng());
+    if (village.AtlasNormal is { } normal) File.WriteAllBytes(Path.Combine(folder, $"{village.Recipe.Style}_atlas_normal.png"), normal.ToPng());
     var models = village.Models.Select((m, i) => (Model: m, Index: i)).Where(m => m.Model.Kind != ModelKind.Part || m.Model.Name is "Steps4" or "Ramp3" or "WindmillSails" or "WaterWheel" or "Bridge1").ToList();
     using var camera = new Snapshot();
     const int across = 4;
@@ -167,7 +170,8 @@ static void Help()
         badvillages <command> [options]
 
           stats    Triangles, draw calls and models
-          export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no  --textures 1024
+          export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no
+                   --textures 512|1024|2048|4096 is the size of the atlas; without it, 2048 for the rich look and 1024 for the simple one
                    --interiors yes adds a <Model>_inside.glb to walk into for every building (or only the ones named with --models)
                    --land heights.r32 builds on existing ground (a square of 32-bit floats); the graded heights, a ground picture and a clearing map come back with the village
           render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA,HouseA:ground  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
@@ -175,7 +179,7 @@ static void Help()
 
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
-        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
+        Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
         --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
 
         """);

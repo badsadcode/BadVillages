@@ -10,10 +10,19 @@ public enum Landmark { None, Chapel, Windmill, Both }
 [Flags]
 public enum Trades { None = 0, Smithy = 1, Tavern = 2, All = Smithy | Tavern }
 
+/// <summary>How surfaces are painted. It moves nothing and changes no shape, except that painted shutters get their battens from the texture.</summary>
+public enum Look
+{
+    /// <summary>Flat colours with a little grain, in one small texture. The look of recipes from before there was a choice.</summary>
+    Simple,
+    /// <summary>Carved-looking materials with a normal map, and ground with grass and pebbles up close.</summary>
+    Rich,
+}
+
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -24,6 +33,7 @@ public sealed record VillageRecipe
     public string Name { get; init; } = "Village";
     public ulong Seed { get; init; } = 1;
     public string Style { get; init; } = "slavic";
+    public Look Look { get; init; } = Look.Rich;
     public Landmark Landmark { get; init; } = Landmark.Both;
     public Trades Trades { get; init; } = Trades.All;
     public VillageShape Shape { get; init; }
@@ -65,11 +75,12 @@ public sealed record VillageRecipe
     public static VillageRecipe FromJson(string json)
     {
         var node = JsonNode.Parse(json);
-        // Villages from before there were trades and facades keep looking the way they did.
-        if (node is JsonObject old && old["version"] is JsonValue version && version.TryGetValue(out int number) && number < 4)
+        // Villages from before there were trades, facades and rich textures keep looking the way they did.
+        if (node is JsonObject old && old["version"] is JsonValue version && version.TryGetValue(out int number) && number < 5)
         {
-            if (!old.ContainsKey("trades")) old["trades"] = "none";
-            if (!old.ContainsKey("facades")) old["facades"] = 0;
+            if (!old.ContainsKey("look")) old["look"] = "simple";
+            if (number < 4 && !old.ContainsKey("trades")) old["trades"] = "none";
+            if (number < 4 && !old.ContainsKey("facades")) old["facades"] = 0;
         }
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
@@ -80,6 +91,7 @@ public sealed record VillageRecipe
     public VillageRecipe Checked()
     {
         _ = BuildingStyle.Find(Style);
+        if (!Enum.IsDefined(Look)) throw new FormatException($"Unknown look '{Look}'.");
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");

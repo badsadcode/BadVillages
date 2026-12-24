@@ -21,12 +21,14 @@ public sealed class Catalog
 
     private readonly List<Model> _models = [];
     private readonly Dictionary<string, int> _byName = [];
+    private readonly Dictionary<(BridgeKind, float, float, float), int> _bridges = [];
 
     public IReadOnlyList<Model> Models => _models;
     public IReadOnlyList<int> Houses { get; }
     public IReadOnlyList<int> Barns { get; }
     public int Chapel { get; }
     public int Mill { get; }
+    public int Watermill { get; }
     public IReadOnlyList<int> Trees { get; }
 
     public int this[string name] => _byName[name];
@@ -68,6 +70,8 @@ public sealed class Catalog
         if (!_byName.ContainsKey("TreeFruit")) Three("TreeFruit", ModelKind.Nature, 40, 110, (b, lod) => PropMesher.Tree(b, TreeKind.Fruit, leaf, lod));
         Two("Bush", ModelKind.Nature, 30, 180, (b, lod) => PropMesher.Bush(b, leaf, lod));
 
+        Watermill = Building(BuildingPlan.Watermill(style, recipe, Rng.Key(seed, 42)));
+
         int Building(BuildingPlan plan) => Register(new Model(plan.Name, ModelKind.Building,
             [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>
@@ -75,6 +79,22 @@ public sealed class Catalog
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
             Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
     }
+
+    // Some models depend on where they stand. The planner orders them, so they are only here if the village has one.
+
+    /// <summary>A bridge made to measure. Equal ones share a model.</summary>
+    public int Bridge(BridgeKind kind, float width, float length, float drop)
+    {
+        if (_bridges.TryGetValue((kind, width, length, drop), out int known)) return known;
+        ModelLod Lod(int lod, float distance) => new(PropMesher.Make(b => BridgeMesher.Build(b, kind, width, length, drop, lod)), distance);
+        return _bridges[(kind, width, length, drop)] = Register(new Model("Bridge" + (_bridges.Count + 1), ModelKind.Part, [Lod(0, 45), Lod(1, 120), Lod(2, float.PositiveInfinity)]));
+    }
+
+    /// <param name="shaftBehind">Whether the shaft points to -Z instead of +Z.</param>
+    public int Wheel(bool shaftBehind) => Find("WaterWheel") ?? Register(new Model("WaterWheel", ModelKind.Part,
+        [new(BuildingMesher.Wheel(0, shaftBehind), 45), new(BuildingMesher.Wheel(1, shaftBehind), 120), new(BuildingMesher.Wheel(2, shaftBehind), float.PositiveInfinity)]));
+
+    public int? Find(string name) => _byName.TryGetValue(name, out int i) ? i : null;
 
     private int Register(Model model)
     {

@@ -8,7 +8,7 @@ public enum Landmark { None, Chapel, Windmill, Both }
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -21,6 +21,8 @@ public sealed record VillageRecipe
     public string Style { get; init; } = "slavic";
     public Landmark Landmark { get; init; } = Landmark.Both;
     public VillageShape Shape { get; init; }
+    /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
+    public bool Stream { get; init; }
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
@@ -29,6 +31,7 @@ public sealed record VillageRecipe
     public float Relief { get; init; } = 14;
     public float HillSize { get; init; } = 90;
     public float Roughness { get; init; } = 0.4f;
+    public float StreamWidth { get; init; } = 4;
 
     public float StreetWidth { get; init; } = 5;
     public float StreetBend { get; init; } = 0.5f;
@@ -90,6 +93,7 @@ public static class VillageParameters
         new("relief", "Land", "Relief", "Height between valley and hilltop, in metres", 0, 24, 0.5f, r => r.Relief, (r, v) => r with { Relief = v }),
         new("hills", "Land", "Hill size", "Metres from one hill to the next. Small values make steep land", 50, 200, 5, r => r.HillSize, (r, v) => r with { HillSize = v }),
         new("roughness", "Land", "Roughness", "Small bumps, in metres", 0, 1.5f, 0.05f, r => r.Roughness, (r, v) => r with { Roughness = v }),
+        new("streamwidth", "Land", "Stream width", "Metres, if there is a stream", 3, 8, 0.25f, r => r.StreamWidth, (r, v) => r with { StreamWidth = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
         new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
         new("homes", "Plots", "Homes", "How many to build, if they fit", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),

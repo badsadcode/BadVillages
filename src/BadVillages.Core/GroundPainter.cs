@@ -18,8 +18,9 @@ public static class GroundPainter
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
         var greens = Distances(t, plan.Greens);
-        var water = Distances(t, [.. plan.Ponds.Select(w => w.Shore)]);
+        var water = ToWater(plan);
         var paths = Distances(t, plan.Paths, 5);
+        var channel = Channels(plan);
         var walls = new float[Terrain.Side * Terrain.Side];
         var yards = new float[walls.Length];
         Parallel.For(0, Terrain.Side, z =>
@@ -74,6 +75,7 @@ public static class GroundPainter
                 bare = MathF.Max(bare, Track(t.Sample(lane, p), plan.LaneWidth));
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
                 bare = MathF.Max(bare, Track(t.Sample(street, p), width) * (overlay ? Curve.Smooth(0, 22, border + wobble * 6) : 1)); // out there the road runs into a meadow
+                if (channel is not null) bare *= Curve.Smooth(0.05f, -0.3f, t.Sample(channel, p)); // the road goes over the bridge, not through the water
                 Cover(dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
                 // Mud along the water, dark silt below it.
                 float shore = t.Sample(water, p);
@@ -111,7 +113,7 @@ public static class GroundPainter
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
         var greens = Distances(t, plan.Greens);
-        var water = Distances(t, [.. plan.Ponds.Select(w => w.Shore)]);
+        var water = ToWater(plan);
         var image = new Image(Terrain.Side, Terrain.Side);
         Parallel.For(0, Terrain.Side, z =>
         {
@@ -145,6 +147,29 @@ public static class GroundPainter
         };
         if (across is < 0.05f or > 0.95f) color = grass * 0.92f;
         return color * (0.96f + 0.12f * fine);
+    }
+
+    /// <summary>How deep every point of the grid lies below the water of a stream, within a metre; null without streams.</summary>
+    private static float[]? Channels(VillagePlan plan)
+    {
+        if (plan.Watercourses.Count == 0) return null;
+        var map = new float[Terrain.Side * Terrain.Side];
+        Parallel.For(0, map.Length, i =>
+        {
+            var p = plan.Terrain.PointAt(i % Terrain.Side, i / Terrain.Side);
+            map[i] = -1;
+            foreach (var w in plan.Watercourses)
+                if (w.Closest(p) is var (distance, along) && distance < w.Width / 2 + 1.5f) map[i] = MathF.Max(map[i], MathF.Min(1, w.LevelAt(along) - plan.Terrain.HeightAt(p)));
+        });
+        return map;
+    }
+
+    private static float[] ToWater(VillagePlan plan)
+    {
+        var map = Distances(plan.Terrain, [.. plan.Ponds.Select(w => w.Shore)]);
+        if (plan.Watercourses.Count > 0)
+            Parallel.For(0, map.Length, i => map[i] = MathF.Min(map[i], plan.Watercourses.Min(w => w.Distance(plan.Terrain.PointAt(i % Terrain.Side, i / Terrain.Side)))));
+        return map;
     }
 
     /// <summary>Metres to the nearest area, negative inside.</summary>

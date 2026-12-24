@@ -46,6 +46,8 @@ public sealed record BuildingStyle
     public required HallStyle Chapel { get; init; }
     public required SteepleKind Steeple { get; init; }
     public required MillKind Mill { get; init; }
+    /// <summary>For streets. Tracks always get timber.</summary>
+    public required BridgeKind Bridge { get; init; }
     public required RoofKind[] Roofs { get; init; }
     public required FenceKind YardFence { get; init; }
     public required FenceKind ChapelFence { get; init; }

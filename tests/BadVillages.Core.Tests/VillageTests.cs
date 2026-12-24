@@ -22,11 +22,39 @@ public class VillageTests
                     foreach (var kind in new[] { "steep", "dense", "small", "large", "flat" }) yield return [style.Id, seed, shape + " " + kind];
             }
         for (ulong seed = 1; seed <= 12; seed++) yield return ["slavic", seed, "scribble"];
+        foreach (object[] row in StreamRecipes()) yield return row;
     }
+
+    public static IEnumerable<object[]> StreamRecipes()
+    {
+        foreach (var style in BuildingStyle.All)
+            foreach (var shape in new[] { "street", "crossroads", "ring", "longgreen" })
+            {
+                for (ulong seed = 1; seed <= 8; seed++) yield return [style.Id, seed, shape + " stream"];
+                for (ulong seed = 1; seed <= 2; seed++)
+                    foreach (var kind in new[] { "steep", "dense", "small", "large", "flat" }) yield return [style.Id, seed, shape + " " + kind + " stream"];
+            }
+        for (ulong seed = 1; seed <= 16; seed++) yield return ["medieval", seed, "scribble stream"];
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, ulong, string), VillagePlan> Plans = new();
+
+    /// <summary>Several tests look at the same villages, and none of them changes one.</summary>
+    private static VillagePlan Plan(string style, ulong seed, string kind) => Plans.GetOrAdd((style, seed, kind), k => Planner.Plan(Recipe(k.Item1, k.Item2, k.Item3)));
 
     private static VillageRecipe Recipe(string style, ulong seed, string kind)
     {
         var r = new VillageRecipe { Style = style, Seed = seed };
+        if (kind.EndsWith(" stream", StringComparison.Ordinal))
+        {
+            r = Recipe(style, seed, kind[..^7]);
+            if (r.Sketch is not { } drawn) return r with { Stream = true };
+            // Streams drawn without a thought: over hills, through ponds, along roads, one into the other.
+            var rng = new Rng(seed * 131);
+            Vector2 Any() => new Vector2(rng.Signed(), rng.Signed()) * 100;
+            var first = new SketchShape(SketchKind.Stream, [Any(), Any(), drawn.Of(SketchKind.Pond).First().ToArea().Centre, Any()]);
+            return r with { Sketch = drawn.With(first).With(new SketchShape(SketchKind.Stream, [Any(), Any(), first.Points[1]])) };
+        }
         var words = kind.Split(' ');
         if (Enum.TryParse<VillageShape>(words[0], true, out var shape)) (r, kind) = (r with { Shape = shape }, words.Length > 1 ? words[1] : "default");
         return kind switch
@@ -58,8 +86,8 @@ public class VillageTests
     [Theory, MemberData(nameof(Recipes))]
     public void BuildingsStandFreeAndMeetTheGround(string style, ulong seed, string kind)
     {
-        var plan = Planner.Plan(Recipe(style, seed, kind));
-        Assert.True(plan.Homes >= (kind == "scribble" ? 1 : 2), $"only {plan.Homes} homes");
+        var plan = Plan(style, seed, kind);
+        Assert.True(plan.Homes >= (kind.StartsWith("scribble", StringComparison.Ordinal) ? 1 : 2), $"only {plan.Homes} homes");
         for (int i = 0; i < plan.Buildings.Count; i++)
             for (int j = i + 1; j < plan.Buildings.Count; j++)
                 Assert.False(plan.Buildings[i].Footprint.Grow(plan.Buildings[i].Plan.Clearance / 2).Overlaps(plan.Buildings[j].Footprint.Grow(plan.Buildings[j].Plan.Clearance / 2)),
@@ -71,6 +99,7 @@ public class VillageTests
         {
             Assert.True(plan.Streets.SelectMany(s => s.Points).All(p => b.Footprint.Distance(p) > plan.Recipe.StreetWidth / 2), $"{b.Plan.Name} stands in the street");
             Assert.DoesNotContain(plan.Ponds, w => w.Shore.Touches(b.Footprint, 0.5f));
+            Assert.All(b.Footprint.Samples(0.6f), p => Assert.False(plan.IsWet(p), $"{b.Plan.Name} stands in the water"));
             foreach (var p in b.Footprint.Samples(0.6f))
             {
                 float h = ground.HeightAt(p);
@@ -87,7 +116,7 @@ public class VillageTests
     [Theory, MemberData(nameof(Recipes))]
     public void EveryDoorIsReachableFromTheStreet(string style, ulong seed, string kind)
     {
-        var plan = Planner.Plan(Recipe(style, seed, kind));
+        var plan = Plan(style, seed, kind);
         var walk = new Walkability(plan);
         foreach (var b in plan.Buildings) Assert.True(walk.CanReach(b), $"{b.Plan.Name} on plot {b.Plot} ({plan.Plots.First(p => p.Id == b.Plot).Kind}) cannot be reached");
     }
@@ -95,7 +124,7 @@ public class VillageTests
     [Theory, MemberData(nameof(Recipes))]
     public void NothingSolidOverlapsBuildingsOrBlocksTheStreet(string style, ulong seed, string kind)
     {
-        var plan = Planner.Plan(Recipe(style, seed, kind));
+        var plan = Plan(style, seed, kind);
         foreach (var o in plan.Obstacles)
         {
             Assert.DoesNotContain(plan.Buildings, b => b.Footprint.Overlaps(o));
@@ -148,7 +177,7 @@ public class VillageTests
         }
     }
 
-    private static void CheckMesh(string name, MeshData mesh)
+    private static void CheckMesh(string name, MeshData mesh, bool atlas = true)
     {
         Assert.All(mesh.Indices, i => Assert.InRange(i, 0, mesh.Vertices.Length - 1));
         for (int i = 0; i < mesh.Indices.Length; i += 3)
@@ -158,7 +187,7 @@ public class VillageTests
             Assert.True(face.Length() > 1e-7f, $"{name} has an empty triangle");
             Assert.True(Vector3.Dot(face, a.Normal + b.Normal + c.Normal) > 0, $"{name} has a triangle facing the wrong way");
             Assert.All(new[] { a, b, c }, v => Assert.InRange(v.Normal.Length(), 0.99f, 1.01f));
-            Assert.All(new[] { a, b, c }, v => Assert.InRange(v.Uv.Y, 0, 1));
+            Assert.All(new[] { a, b, c }, v => Assert.True(!atlas || v.Uv.Y is >= 0 and <= 1, $"{name} leaves its band of the atlas"));
         }
     }
 
@@ -290,7 +319,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape"];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream"];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Equal(keys.Count, keys.Distinct().Count());
@@ -302,19 +331,112 @@ public class VillageTests
         foreach (var shape in new[] { "longgreen", "longgreen steep", "scribble" })
             for (ulong seed = 1; seed <= 12; seed++)
             {
-                var plan = Planner.Plan(Recipe("slavic", seed, shape));
+                var plan = Plan("slavic", seed, shape);
                 if (shape != "scribble") Assert.Single(plan.Ponds);
                 foreach (var pond in plan.Ponds)
                 {
                     foreach (var p in pond.Shore.Points) if (plan.Terrain.Inside(p, 1)) Assert.True(plan.Terrain.HeightAt(p) > pond.Level, $"{shape} {seed}: the bank is {pond.Level - plan.Terrain.HeightAt(p):0.00} m under water");
                     Assert.Contains(pond.Shore.Points, p => plan.IsWet(Vector2.Lerp(p, pond.Shore.Centre, 0.5f)));
                 }
-                var water = plan.BuildWater();
+                var water = WaterMesher.Build(plan);
                 for (int i = 0; i < water.Indices.Length; i += 3)
                 {
                     Vector3 a = water.Vertices[water.Indices[i]].Position, b = water.Vertices[water.Indices[i + 1]].Position, c = water.Vertices[water.Indices[i + 2]].Position;
                     Assert.True(Vector3.Cross(b - a, c - a).Y > -1e-3f, "water facing down");
                 }
+            }
+    }
+
+    [Theory, MemberData(nameof(StreamRecipes))]
+    public void StreamsFallAndBridgesMeetTheRoad(string style, ulong seed, string kind)
+    {
+        var plan = Plan(style, seed, kind);
+        var t = plan.Terrain;
+        bool scribble = kind.StartsWith("scribble", StringComparison.Ordinal);
+        if (!scribble)
+        {
+            Assert.Single(plan.Watercourses);
+            Assert.NotEmpty(plan.Bridges);
+        }
+        foreach (var w in plan.Watercourses)
+            for (int i = 0; i < w.Levels.Length; i++)
+            {
+                if (i > 0) Assert.True(w.Levels[i] <= w.Levels[i - 1] + 1e-4f, "water flowing uphill");
+                var (p, along) = w.Line.At(w.Line.Length * i / (w.Levels.Length - 1));
+                var side = new Vector2(-along.Y, along.X) * (w.Width / 2 + 1.1f);
+                foreach (var q in new[] { p + side, p - side })
+                    if (t.Inside(q, 1) && plan.Ponds.All(o => o.Shore.Distance(q, 5) >= 2) && plan.Watercourses.All(o => o.Distance(q) >= 1)) Assert.True(t.HeightAt(q) > w.Levels[i], $"the bank is {w.Levels[i] - t.HeightAt(q):0.00} m under water");
+                if (!scribble && t.Inside(p, 2)) Assert.True(plan.IsWet(p), $"dry bed at {p}");
+            }
+        foreach (var b in plan.Bridges)
+        {
+            foreach (int end in new[] { 1, -1 })
+                Assert.InRange(b.Deck - t.HeightAt(b.Area.ToWorld(0, end * (b.Area.Half.Y + 0.2f))), -0.15f, 0.35f);
+            var under = b.Area.Samples(0.5f).Select(plan.WaterOver).Where(l => l is not null).ToList();
+            Assert.True(under.Count > 0, "a bridge without water");
+            Assert.True(b.Deck - under.Max() > 0.9f, $"only {b.Deck - under.Max():0.00} m between bridge and water");
+            var mesh = plan.Catalog.Models[b.Model].Lods[0].Mesh;
+            Assert.All(b.Area.Samples(1), p => Assert.True(t.HeightAt(p) > b.Deck + mesh.Bounds.Min.Y, "a bridge's foot hangs in the air"));
+        }
+        // No road runs through water, except over a bridge.
+        foreach (var p in plan.Streets.Concat(plan.Tracks).SelectMany(r => r.Points)) Assert.True(!plan.IsWet(p) || plan.BridgeAt(p) is not null, $"a road under water at {p}");
+        foreach (var model in plan.Catalog.Models.Where(m => m.Name.StartsWith("Bridge", StringComparison.Ordinal) || m.Name is "WaterWheel" or "Watermill"))
+        {
+            Assert.All(model.Lods, l => CheckMesh(model.Name, l.Mesh));
+            for (int i = 1; i < 3; i++) Assert.True(model.Lods[i].Mesh.TriangleCount < model.Lods[i - 1].Mesh.TriangleCount);
+            if (model.Name != "Watermill") Assert.InRange(model.Lods[0].Mesh.TriangleCount, 40, 420);
+        }
+        foreach (var mill in plan.Buildings.Where(b => b.Plan.Kind == BuildingKind.WaterMill))
+        {
+            var wheel = Assert.Single(plan.Instances, i => plan.Catalog.Models[i.Model].Name == "WaterWheel");
+            var hub = new Vector2(wheel.Position.X, wheel.Position.Z);
+            Assert.InRange(wheel.Position.Y - plan.WaterOver(hub)!.Value, 1, BuildingMesher.WheelRadius);
+            Assert.InRange(mill.Footprint.Distance(hub), 0.8f, 2.6f);
+            // Turning like the viewer turns it, its lower edge goes with the stream.
+            var stream = plan.Watercourses.MinBy(w => w.Closest(hub).Distance)!;
+            var push = Vector3.Transform(Vector3.UnitX, wheel.Rotation);
+            Assert.True(Vector2.Dot(new Vector2(push.X, push.Z), stream.Line.At(stream.Closest(hub).Along).Tangent) > 0.8f, "the wheel turns against the water");
+        }
+    }
+
+    [Fact]
+    public void MostStreamsGetAWatermill()
+    {
+        var rows = StreamRecipes().Where(r => !((string)r[2]).StartsWith("scribble", StringComparison.Ordinal)).ToList();
+        int mills = rows.Count(r => Plan((string)r[0], (ulong)r[1], (string)r[2]).Buildings.Any(b => b.Plan.Kind == BuildingKind.WaterMill));
+        Assert.True(mills > rows.Count * 0.85f, $"only {mills} of {rows.Count}");
+        Assert.DoesNotContain(Planner.Plan(new VillageRecipe { Stream = true, Landmark = Landmark.Chapel }).Buildings, b => b.Plan.Kind == BuildingKind.WaterMill);
+    }
+
+    [Fact]
+    public void WaterCoversEachSpotOnce()
+    {
+        foreach (var kind in new[] { "street stream", "scribble stream" })
+            for (ulong seed = 1; seed <= 8; seed++)
+            {
+                var plan = Plan("slavic", seed, kind);
+                var water = WaterMesher.Build(plan);
+                CheckMesh("water", water, false);
+                var rng = new Rng(seed);
+                int doubled = 0, wet = 0;
+                for (int k = 0; k < 4000; k++)
+                {
+                    var p = new Vector2(rng.Signed(), rng.Signed()) * 98;
+                    if (!plan.IsWet(p)) continue;
+                    wet++;
+                    int layers = 0;
+                    for (int i = 0; i < water.Indices.Length; i += 3)
+                    {
+                        Vector2 At(int c) => new(water.Vertices[water.Indices[i + c]].Position.X, water.Vertices[water.Indices[i + c]].Position.Z);
+                        Vector2 a = At(0), b = At(1), c = At(2);
+                        float Side(Vector2 u, Vector2 v) => (v.X - u.X) * (p.Y - u.Y) - (v.Y - u.Y) * (p.X - u.X);
+                        if (Side(a, b) <= 0 && Side(b, c) <= 0 && Side(c, a) <= 0) layers++;
+                    }
+                    if (layers > 1) doubled++;
+                    Assert.True(layers > 0 || plan.Watercourses.Any(w => w.Distance(p) is > -0.5f and < 1) || plan.Ponds.Any(w => MathF.Abs(w.Shore.Distance(p)) < 1), $"no water at {p}");
+                }
+                // A scribble may turn back so sharply that its water folds over itself.
+                Assert.True(doubled <= wet * (kind.StartsWith("scribble", StringComparison.Ordinal) ? 0.1f : 0.02f) + 1, $"{kind} {seed}: {doubled} of {wet} spots are covered twice");
             }
     }
 
@@ -376,7 +498,7 @@ public class VillageTests
         _ = Exporter.LayoutJson(empty);
         SketchShape road = new(SketchKind.Road, [new(-90, 0), new(90, 5)]), pond = new(SketchKind.Pond, [new(-20, -20), new(20, 20), new(20, -20), new(-20, 20)]), far = new(SketchKind.Green, [new(500, 500), new(520, 500), new(500, 520)]);
         Sketch[] all = [new([pond]), new([road, road]), new([road, pond]), new([road, far]), new([new(SketchKind.Track, road.Points)]), new([new(SketchKind.Road, [new(0, 0), new(1, 0)])]),
-            new([new(SketchKind.Road, [new(-300, 0), new(300, 0)])]), new([new(SketchKind.Road, [new(0, -20), new(20, 0), new(0, 20), new(-20, 0), new(0, -20)])])];
+            new([new(SketchKind.Road, [new(-300, 0), new(300, 0)])]), new([road, new(SketchKind.Stream, road.Points)]), new([new(SketchKind.Stream, road.Points)]), new([road, new(SketchKind.Stream, [new(0, -20), new(20, 0), new(0, 20), new(-20, 0), new(0, -20)])]), new([new(SketchKind.Road, [new(0, -20), new(20, 0), new(0, 20), new(-20, 0), new(0, -20)])])];
         foreach (var sketch in all)
         {
             var village = Village.Generate(recipe with { Sketch = sketch }, 512);
@@ -396,6 +518,8 @@ public class VillageTests
             var again = Planner.Plan(recipe with { Shape = VillageShape.Drawn, Sketch = plan.Sketch });
             Assert.Equal(plan.Buildings.Select(b => (b.Footprint, b.Floor)), again.Buildings.Select(b => (b.Footprint, b.Floor)));
             Assert.Equal(plan.Instances, again.Instances);
+            var wet = Planner.Plan(recipe with { Stream = true });
+            Assert.Equal(wet.Instances, Planner.Plan(recipe with { Shape = VillageShape.Drawn, Sketch = wet.Sketch }).Instances);
         }
         var street = Planner.Plan(new VillageRecipe { Seed = 6 });
         var drawn = Planner.Plan(new VillageRecipe { Seed = 6, Shape = VillageShape.Drawn, Sketch = street.Sketch });

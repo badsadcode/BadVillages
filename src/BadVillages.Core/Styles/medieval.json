@@ -19,6 +19,7 @@
   },
   "steeple": "spire",
   "mill": "tower",
+  "bridge": "stone",
   "roofs": ["tiles", "thatch"],
   "yardFence": "wattle",
   "chapelFence": "stoneWall",

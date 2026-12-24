@@ -28,8 +28,8 @@ public sealed class Walkability
             Block(new Obb((f.From + f.To) / 2, new Vector2(d.Length() / 2, 0.08f), MathF.Atan2(-d.Y, d.X)));
         }
 
-        if (plan.Ponds.Count > 0)
-            for (int i = 0; i < blocked.Length; i++) blocked[i] |= plan.IsWet(Point(i));
+        if (plan.Ponds.Count + plan.Watercourses.Count > 0)
+            Parallel.For(0, _side, z => { for (int i = z * _side; i < (z + 1) * _side; i++) blocked[i] |= plan.IsWet(Point(i)) && plan.BridgeAt(Point(i)) is null; });
 
         var queue = new Queue<int>();
         foreach (var p in plan.Streets.Concat(plan.Tracks).SelectMany(r => r.Points))
@@ -37,18 +37,20 @@ public sealed class Walkability
         while (queue.TryDequeue(out int i))
         {
             var p = Point(i);
-            float h = t.HeightAt(p);
+            float h = Height(p);
             // Four neighbours only: a diagonal step could slip between two fence cells.
             foreach (var (dx, dz) in ((int, int)[])[(1, 0), (-1, 0), (0, 1), (0, -1)])
             {
                 int x = i % _side + dx, z = i / _side + dz;
                 if (x < 0 || z < 0 || x >= _side || z >= _side) continue;
                 int j = z * _side + x;
-                if (_reached[j] || blocked[j] || MathF.Abs(t.HeightAt(Point(j)) - h) / Cell > 1) continue;
+                if (_reached[j] || blocked[j] || MathF.Abs(Height(Point(j)) - h) / Cell > 1) continue;
                 _reached[j] = true;
                 queue.Enqueue(j);
             }
         }
+
+        float Height(Vector2 p) => plan.BridgeAt(p)?.Deck ?? t.HeightAt(p);
 
         void Block(in Obb area)
         {

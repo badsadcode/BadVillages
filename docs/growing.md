@@ -2,7 +2,7 @@
 
 None of this is built yet. It says where each thing would attach, so the first slice does not have to be undone.
 
-The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds) → `VillagePlan` (land, plots, where things stand) and one `BuildingPlan` per model → meshes at three levels → export. New features should change or read the *plans*, not the triangles.
+The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds, streams) → `VillagePlan` (land, plots, where things stand) and one `BuildingPlan` per model → meshes at three levels → export. New features should change or read the *plans*, not the triangles.
 
 ## Interiors
 
@@ -25,7 +25,7 @@ Copies share a mesh, so each decay stage of a house is another model and another
 
 ## New shapes
 
-A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageShape` and an icon in the app. The planner, the export and the drawing tools need no change. A stream would be a new `SketchKind`: an open line dug like a pond, but with a level that falls along it, and a bridge where a road crosses.
+A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageShape` and an icon in the app. The planner, the export and the drawing tools need no change. Streams, bridges and the watermill are in `Planner.Streams.cs`; the order of its steps in `Planner.Run` matters and is explained at the top of the file. A moat around a castle is already a stream that ends where it starts.
 
 ## New styles
 

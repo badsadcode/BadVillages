@@ -11,6 +11,8 @@ public sealed partial class Planner
         foreach (var street in _plan.Streets) _occupied.Take(street, _recipe.StreetWidth / 2 + 0.4f);
         foreach (var track in _plan.Tracks) _occupied.Take(track, _plan.LaneWidth / 2 + 0.3f);
         foreach (var pond in _plan.Ponds) _occupied.Take(pond.Shore, 0.5f);
+        foreach (var stream in _plan.Watercourses) _occupied.Take(stream.Line, stream.Width / 2 + 0.6f);
+        foreach (var bridge in _plan.Bridges) _occupied.Take(bridge.Area.Grow(0.4f));
         foreach (var b in _plan.Buildings)
         {
             _occupied.Take(b.Footprint.Grow(0.35f));
@@ -26,9 +28,14 @@ public sealed partial class Planner
         var buildings = _plan.Buildings.Where(b => b.Plot == plot.Id).ToList();
         if (plot.Kind == PlotKind.Green) { FurnishGreen(plot, rng); return; }
         if (buildings.Count == 0) return; // its landmark did not fit
-        if (plot.Kind == PlotKind.Windmill)
+        if (plot.Kind is PlotKind.Windmill or PlotKind.Watermill)
         {
-            _plan.Paths.Add(new Polyline([_plan.Lane!.Points[^1], buildings[0].Foot]));
+            var path = new Polyline([_plan.Lane!.Points[^1], buildings[0].Foot]);
+            _plan.Paths.Add(path);
+            if (plot.Kind == PlotKind.Windmill) return;
+            _occupied.Take(path, 0.8f);
+            if (rng.Chance(_recipe.Props)) Against(buildings[0], "Barrel", new Vector2(0.38f, 0.38f), rng, true);
+            if (rng.Chance(_recipe.Props)) Near(plot, buildings[0].Foot, 5, "Cart", new Vector2(0.9f, 1.9f), rng);
             return;
         }
 
@@ -291,12 +298,15 @@ public sealed partial class Planner
                 var start = b.Footprint.ToWorld(b.Plan.DoorX, b.Footprint.Half.Y + (b.Plan.Kind == BuildingKind.House && b.Plan.Hall.Porch ? PorchReach : 0));
                 _plan.Instances.Add(new Instance(approach, new Vector3(start.X, b.Floor, start.Y), turn, Vector3.One));
             }
+            if (b.Plan.Kind == BuildingKind.WaterMill) HangWheel(b);
             if (b.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill)
             {
                 var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.35f);
                 _plan.Instances.Add(new Instance(_catalog["WindmillSails"], at + Vector3.Transform(BuildingMesher.SailHub(b.Plan), turn), Quaternion.Concatenate(spin, turn), Vector3.One));
             }
         }
+
+        foreach (var b in _plan.Bridges) _plan.Instances.Add(new Instance(b.Model, new Vector3(b.Area.Center.X, b.Deck, b.Area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Area.Yaw), Vector3.One));
 
         var posts = new HashSet<(int, int)>();
         foreach (var f in _plan.Fences)

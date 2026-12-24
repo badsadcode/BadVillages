@@ -62,8 +62,9 @@
             <ListBoxItem ToolTip.Tip="The road splits around a long green with a pond"><StackPanel><Path Data="M1,10 L5,10 C10,2 18,2 23,10 L27,10 M5,10 C10,18 18,18 23,10 M15,10 L18,10" /><TextBlock Text="Long green" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Your own lines"><StackPanel><Path Data="M6,17 L8,12 L19,2 L22,5 L11,15 Z M15,17 L24,17" /><TextBlock Text="Drawn" /></StackPanel></ListBoxItem>
           </ListBox>
+          <CheckBox x:Name="StreamBox" Content="Stream" Margin="2,4,0,0" ToolTip.ShowOnDisabled="True" />
           <ToggleButton x:Name="DrawButton" Content="Draw on the land" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
-                        ToolTip.Tip="Change this shape by hand: move its roads, add your own, dig a pond" />
+                        ToolTip.Tip="Change this shape by hand: move its roads, add your own, lead a stream through" />
           <TextBlock Classes="group" Text="Seed" />
           <Grid ColumnDefinitions="*,Auto,Auto">
             <NumericUpDown x:Name="SeedBox" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" />
@@ -97,6 +98,7 @@
           <ListBox x:Name="ToolList" Classes="segments">
             <ListBoxItem Content="Move" /><ListBoxItem Content="Road" ToolTip.Tip="Houses line up along it" /><ListBoxItem Content="Track" ToolTip.Tip="A narrow way without houses" />
             <ListBoxItem Content="Green" ToolTip.Tip="Open grass. The chapel moves here if there is room" /><ListBoxItem Content="Pond" />
+            <ListBoxItem Content="Stream" ToolTip.Tip="Flows from its higher end to the lower one. Roads get bridges, and the mill moves to the water" />
           </ListBox>
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />
           <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected point, or the whole line" />

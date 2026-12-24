@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
 
 /// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
@@ -135,6 +135,27 @@ public sealed record BuildingPlan
             Name = "Windmill", Kind = post ? BuildingKind.PostMill : BuildingKind.TowerMill, Hall = hall,
             Half = post ? new Vector2(2.6f, 2.6f) : new Vector2(3.1f, 3.1f), DoorX = 0, DoorWidth = 1.1f, Clearance = 3f,
         };
+    }
+
+    /// <summary>The wheel turns behind it, so there is no door or window low on that side.</summary>
+    public static BuildingPlan Watermill(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var walls = style.Chapel.Walls == WallKind.Stone ? WallKind.Stone : style.House.Walls;
+        var look = style.Barn with { Walls = walls, Gable = WallKind.Boards, Length = [7.4f, 8.2f], Depth = [5.6f, 6.2f], WallHeight = [3.2f, 3.5f], Hip = [0, 0] };
+        var hall = RollHall(look, recipe, rng, 1);
+        float door = Bay(1, 4, hall.Width);
+        hall = hall with
+        {
+            BaysX = 4, BaysZ = 2,
+            Openings =
+            [
+                new(Face.Front, 0, door, 0, 1.3f, 2.1f, OpeningKind.Door), new(Face.Front, 0, Bay(3, 4, hall.Width), 1.1f, 0.85f, 0.95f, OpeningKind.ShutteredWindow),
+                new(Face.Right, 0, Bay(0, 2, hall.Depth), 1.1f, 0.85f, 0.95f, OpeningKind.ShutteredWindow), new(Face.Left, 0, Bay(1, 2, hall.Depth), 1.1f, 0.85f, 0.95f, OpeningKind.ShutteredWindow),
+                new(Face.Right, 1, 0, 0.5f, 1, 1.1f, OpeningKind.Loft), new(Face.Left, 1, 0, 0.5f, 0.8f, 0.9f, OpeningKind.Loft),
+            ],
+        };
+        return new BuildingPlan { Name = "Watermill", Kind = BuildingKind.WaterMill, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1.3f, Clearance = look.Overhang };
     }
 
     private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()

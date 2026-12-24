@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -59,11 +59,13 @@ public sealed class VillagePlan
     public required Sketch Sketch { get; init; }
     /// <summary>Roads with plots along them. None if nobody has drawn one yet.</summary>
     public required IReadOnlyList<Polyline> Streets { get; init; }
-    /// <summary>Narrow ways without plots, the one to the windmill included.</summary>
+    /// <summary>Narrow ways without plots, the one to the mill included.</summary>
     public required List<Polyline> Tracks { get; init; }
     public required IReadOnlyList<Polygon> Greens { get; init; }
     public List<Pond> Ponds { get; } = [];
-    /// <summary>The track to the windmill.</summary>
+    public List<Watercourse> Watercourses { get; } = [];
+    public List<Bridge> Bridges { get; } = [];
+    /// <summary>The track to the mill.</summary>
     public Polyline? Lane { get; set; }
     public List<Plot> Plots { get; } = [];
     public List<PlacedBuilding> Buildings { get; } = [];
@@ -88,24 +90,31 @@ public sealed class VillagePlan
         return best ?? throw new InvalidOperationException("This village has no streets.");
     }
 
-    /// <summary>Metres to the nearest shore, negative in the water. Beyond 20 m only roughly right.</summary>
-    public float ToWater(Vector2 p) => Ponds.Count == 0 ? 1000 : Ponds.Min(w => w.Shore.Distance(p, 20));
-
-    /// <summary>Whether water covers this spot. A dam through a pond is dry.</summary>
-    public bool IsWet(Vector2 p) => Ponds.Any(w => w.Shore.Contains(p) && Terrain.HeightAt(p) < w.Level);
-
-    /// <summary>One flat mesh for all ponds. It reaches a little under the banks, which hide its edge.</summary>
-    public MeshData BuildWater()
+    /// <summary>Metres to the nearest water's edge, negative in the water. Beyond 20 m only roughly right.</summary>
+    public float ToWater(Vector2 p)
     {
-        var vertices = new List<Vertex>();
-        var indices = new List<int>();
-        foreach (var pond in Ponds)
-        {
-            int first = vertices.Count;
-            vertices.AddRange(pond.Shore.Points.Select(p => new Vertex(new Vector3(p.X, pond.Level, p.Y), Vector3.UnitY, p / 4, 0xFFFFFFFF)));
-            indices.AddRange(pond.Shore.Triangulate().Select(i => i + first));
-        }
-        return new MeshData([.. vertices], [.. indices]);
+        float best = 1000;
+        foreach (var w in Ponds) best = MathF.Min(best, w.Shore.Distance(p, 20));
+        foreach (var w in Watercourses) best = MathF.Min(best, w.Distance(p));
+        return best;
+    }
+
+    /// <summary>World height of the water that covers a spot, or null where it is dry. A dam through a pond is dry; under a bridge it is wet.</summary>
+    public float? WaterOver(Vector2 p)
+    {
+        foreach (var w in Ponds) if (w.Shore.Contains(p) && Terrain.HeightAt(p) < w.Level) return w.Level;
+        foreach (var w in Watercourses)
+            if (w.Closest(p) is var (distance, along) && distance < w.Width / 2 + WaterMesher.Under && w.LevelAt(along) is var level && Terrain.HeightAt(p) < level) return level;
+        return null;
+    }
+
+    public bool IsWet(Vector2 p) => WaterOver(p) is not null;
+
+    /// <summary>The bridge someone at this spot would stand on.</summary>
+    public Bridge? BridgeAt(Vector2 p)
+    {
+        foreach (var b in Bridges) if (b.Way.Contains(p)) return b;
+        return null;
     }
 
     public float LaneWidth => MathF.Min(2.6f, Recipe.StreetWidth);

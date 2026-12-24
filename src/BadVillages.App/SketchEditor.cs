@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -236,7 +236,7 @@ public sealed class SketchEditor : Control
         else if (_point >= 0)
         {
             // Lines that share this point stay joined.
-            _sketch = new Sketch(drag.Before.Shapes.Select((s, i) => i == _shape || !s.IsArea && !shape.IsArea ? new SketchShape(s.Kind, s.Points.Select(p => p == drag.From ? to : p)) : s));
+            _sketch = new Sketch(drag.Before.Shapes.Select((s, i) => i == _shape || Joins(s, shape.Kind) ? new SketchShape(s.Kind, s.Points.Select(p => p == drag.From ? to : p)) : s));
         }
         else
         {
@@ -258,17 +258,21 @@ public sealed class SketchEditor : Control
         return 0;
     }
 
-    /// <summary>Roads and tracks hook onto other lines near the mouse, so that junctions really meet.</summary>
+    /// <summary>Roads and tracks meet at shared points, and so do streams, but a road crosses a stream anywhere.</summary>
+    private static bool Joins(SketchShape line, SketchKind kind) => !line.IsArea && (line.Kind == SketchKind.Stream) == (kind == SketchKind.Stream);
+
+    /// <summary>Lines hook onto others near the mouse, so that junctions really meet.</summary>
     private (Vector2 Place, bool Snapped) Snap(Point at, int except = -1)
     {
         var place = Viewport!.Pick(at);
         if (_tool == SketchTool.Move ? except < 0 || _sketch.Shapes[except].IsArea : Areas) return (place, false);
+        var kind = except < 0 ? Kind : _sketch.Shapes[except].Kind;
         Vector2? best = null;
         double nearest = GrabPoint;
         for (int i = 0; i < _sketch.Shapes.Count; i++)
         {
             var shape = _sketch.Shapes[i];
-            if (i == except || shape.IsArea) continue;
+            if (i == except || !Joins(shape, kind)) continue;
             // A shared point beats any place along the line.
             foreach (var p in shape.Points) if (Screen(p) is { } s && Distance(s, at) is var d && d < nearest) (best, nearest) = (p, d);
         }
@@ -276,7 +280,7 @@ public sealed class SketchEditor : Control
             for (int i = 0; i < _sketch.Shapes.Count; i++)
             {
                 var shape = _sketch.Shapes[i];
-                if (i == except || shape.IsArea) continue;
+                if (i == except || !Joins(shape, kind)) continue;
                 foreach (var p in Curve(shape)) if (Screen(p) is { } s && Distance(s, at) is var d && d < nearest) (best, nearest) = (p, d);
             }
         return (best ?? place, best is not null);
@@ -374,7 +378,7 @@ public sealed class SketchEditor : Control
             }
             if (open) g.EndFigure(false);
         }
-        double width = kind == SketchKind.Road ? 3.5 : 2.2;
+        double width = kind is SketchKind.Road or SketchKind.Stream ? 3.5 : 2.2;
         context.DrawGeometry(area ? new SolidColorBrush(color, strong ? 0.28 : 0.14) : null, new Pen(Dark, width + 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
         context.DrawGeometry(null, new Pen(new SolidColorBrush(strong ? Color.FromRgb(255, 250, 235) : color), width, kind == SketchKind.Track ? new DashStyle([3, 2], 0) : null, PenLineCap.Round, PenLineJoin.Round), geometry);
     }

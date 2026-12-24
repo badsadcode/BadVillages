@@ -166,10 +166,13 @@ public static class Exporter
             ["size"] = plan.Terrain.Size, ["street"] = plan.Streets.Count > 0 ? Line(plan.Streets[0]) : null, ["lane"] = plan.Lane is { } lane ? Line(lane) : null,
             ["streets"] = Lines(plan.Streets), ["tracks"] = Lines(plan.Tracks), ["greens"] = new JsonArray([.. plan.Greens.Select(g => (JsonNode)Area(g))]),
             ["ponds"] = new JsonArray([.. plan.Ponds.Select(w => (JsonNode)new JsonObject { ["level"] = MathF.Round(w.Level, 4), ["shore"] = Area(w.Shore) })]),
+            ["streams"] = new JsonArray([.. plan.Watercourses.Select(w => (JsonNode)new JsonObject { ["width"] = w.Width, ["line"] = Downstream(w) })]),
+            ["bridges"] = new JsonArray([.. plan.Bridges.Select(b => (JsonNode)new JsonObject { ["deck"] = MathF.Round(b.Deck, 4), ["area"] = Numbers(b.Area.Center.X, b.Area.Center.Y, b.Area.Half.X, b.Area.Half.Y, b.Area.Yaw) })]),
             ["buildings"] = buildings, ["objects"] = objects,
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 
+        JsonArray Downstream(Watercourse w) => new([.. w.Line.Points.Select((p, i) => (p, i)).Where(q => plan.Terrain.Inside(q.p, 0)).Select(q => (JsonNode)Numbers(q.p.X, w.Levels[q.i], q.p.Y))]);
         JsonArray Point(Vector2 p) => Numbers(p.X, plan.Terrain.HeightAt(p), p.Y);
         JsonArray Area(Polygon area) => new([.. area.Points.Select(p => (JsonNode)Numbers(p.X, p.Y))]);
         JsonArray Lines(IEnumerable<Polyline> lines) => new([.. lines.Select(l => (JsonNode)Line(l))]);

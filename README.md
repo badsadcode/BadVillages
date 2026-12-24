@@ -9,6 +9,7 @@ Makes small, game-ready villages from a recipe and a seed. The same recipe alway
 | ![Slavic](docs/images/slavic.jpg) | ![Medieval](docs/images/medieval.jpg) |
 | ![Slavic street](docs/images/slavic-street.jpg) | ![Medieval yard](docs/images/medieval-yard.jpg) |
 | ![Medieval ring](docs/images/ring.jpg) | ![A pond on a long green](docs/images/pond.jpg) |
+| ![A watermill](docs/images/watermill.jpg) | ![A stone bridge](docs/images/bridge.jpg) |
 
 ## Run it
 
@@ -25,13 +26,15 @@ Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, or a *long green* with a pond, picked on the left. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, or a *long green* with a pond, picked on the left. Tick **Stream** to run one past it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
-- **Road, Track, Green, Pond**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet.
+- **Road, Track, Green, Pond, Stream**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
 Houses line up along roads, starting near the largest green or the junction. Tracks stay empty. A chapel moves onto a green if there is room, and a road drawn through a pond crosses it on a dam. The drawing is saved in the recipe.
+
+A stream flows from its higher end to its lower one and digs its own valley, so it can cross a hill. It can run into a pond or another stream, and one that ends where it starts is a moat. Roads get a bridge wherever they cross: timber in the Slavic style and for tracks, a stone arch for medieval streets. Where a bridge cannot work, for example where a road runs along the water, the road crosses on solid ground and the app says so. With a stream the mill is a watermill; if no bank suits it, you get the windmill.
 
 The command line does the same without a window:
 
@@ -48,12 +51,12 @@ dotnet test -c Release
 
 ## What you get
 
-A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a chapel, a windmill on a hill, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
+A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a chapel, a windmill on a hill or a watermill on a stream, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
 
 An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens and ponds, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share one `<style>_atlas.png`; **keep it beside them**.
 
@@ -82,7 +85,7 @@ The [BadVeggies demo](https://github.com/badsadcode/BadVeggies/tree/main/demo) d
 
 ## What it costs
 
-Seed 767765, default settings, one atlas material and one ground material (ponds add a third, and one draw call):
+Seed 767765, default settings, one atlas material and one ground material (water adds a third, and one draw call):
 
 | | Slavic | Medieval |
 |---|---|---|
@@ -91,13 +94,14 @@ Seed 767765, default settings, one atlas material and one ground material (ponds
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,471 | 1,470 |
 
-Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0. A village takes about 0.3 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 s to generate once warm.
 
 ## Known limits
 
 - Trees are simple stand-ins, meant to be replaced.
 - The whole ground shares one 2048 px picture, so it is blurry at your feet.
-- Ponds are still water only; there are no streams or bridges yet.
+- Water only moves in the app. In a game, scroll the water texture along V for streams, and turn `WaterWheel` and `WindmillSails` around their Z axis.
+- A stream keeps one width all the way, and has no rapids or waterfalls.
 - On steep or crowded land not every home fits; the app says how many did.
 - Buildings are closed shells, with no interiors yet. No collision shapes are exported.
 

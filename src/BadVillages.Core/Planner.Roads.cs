@@ -13,11 +13,15 @@ public sealed partial class Planner
         if (_recipe.Shape == VillageShape.Street)
         {
             var street = LayStreet();
-            return (new Sketch([Sketcher.Trace(street)]), [street]);
+            return (WithStream(new Sketch([Sketcher.Trace(street)]), [street]), [street]);
         }
         var sketch = (_recipe.Shape == VillageShape.Drawn ? _recipe.Sketch ?? Sketch.Empty : new Sketcher(_recipe, _terrain, Stream(210)).Draw()).Fit(_recipe.Size);
-        return (sketch, [.. sketch.Of(SketchKind.Road).Select(s => s.ToLine())]);
+        List<Polyline> streets = [.. sketch.Of(SketchKind.Road).Select(s => s.ToLine())];
+        return (WithStream(sketch, streets), streets);
     }
+
+    private Sketch WithStream(Sketch sketch, IReadOnlyList<Polyline> streets) =>
+        _recipe.Stream && _recipe.Shape != VillageShape.Drawn ? sketch.With(new Sketcher(_recipe, _terrain, Stream(220)).Stream(sketch, streets)).Fit(_recipe.Size) : sketch;
 
     /// <summary>One street across the land, around the hills.</summary>
     private Polyline LayStreet()
@@ -82,6 +86,7 @@ public sealed partial class Planner
             float target = even[i] + (even[i + 1] - even[i]) * (at - i);
             float weight = Curve.Smooth(core + fade, core, distance);
             if (others.Count > 0) weight *= Curve.Smooth(0.6f, 3, Outside(p));
+            if (_channelsCut && _plan.Watercourses.Count > 0) weight *= Curve.Smooth(1, 3.5f, _plan.ToWater(p));
             return h + (target - h) * weight;
         });
 
@@ -105,7 +110,7 @@ public sealed partial class Planner
             var shore = shape.ToArea();
             var edge = Shore(shore).Select(_terrain.HeightAt).ToList();
             var dams = _plan.Streets.Concat(_plan.Tracks).SelectMany(r => r.Points).Where(p => shore.Distance(p) < 3).Select(_terrain.HeightAt);
-            float level = edge.Concat(dams).Min() - 0.3f, fade = MathF.Max(4, (edge.Max() - level) * 2.2f);
+            float level = _pondLevels.TryGetValue(shape, out float known) ? known : edge.Concat(dams).Min() - 0.3f, fade = MathF.Max(4, (edge.Max() - level) * 2.2f);
             _terrain.Edit((p, h) =>
             {
                 float distance = shore.Distance(p, fade);
@@ -124,7 +129,7 @@ public sealed partial class Planner
         for (int i = _plan.Ponds.Count - 1; i >= 0; i--)
         {
             var pond = _plan.Ponds[i];
-            pond = pond with { Level = MathF.Min(pond.Level, Shore(pond.Shore).Min(_terrain.HeightAt) - 0.04f) };
+            pond = pond with { Level = MathF.Min(pond.Level, Shore(pond.Shore).Where(p => !_plan.Watercourses.Any(w => w.Distance(p) < 1.5f)).Select(_terrain.HeightAt).DefaultIfEmpty(pond.Level + 1).Min() - 0.04f) };
             if (_terrain.HeightAt(pond.Shore.Centre) < pond.Level || pond.Shore.Points.Any(p => _terrain.HeightAt(Vector2.Lerp(p, pond.Shore.Centre, 0.4f)) < pond.Level)) _plan.Ponds[i] = pond;
             else
             {
@@ -169,7 +174,7 @@ public sealed partial class Planner
                     var (street, _, along) = _plan.Nearest(p);
                     var towards = Vector2.Normalize(street.At(along).Position - p);
                     var area = new Obb(p, new Vector2(width, depth) / 2, MathF.Atan2(towards.X, towards.Y));
-                    if (!green.Holds(area, 0.6f) || !_terrain.Inside(p, depth) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || _plan.Streets.Concat(_plan.Tracks).Any(t => t.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.4f))) continue;
+                    if (!green.Holds(area, 0.6f) || !_terrain.Inside(p, depth) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 2.5f)) || _plan.Streets.Concat(_plan.Tracks).Any(t => t.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.4f))) continue;
                     var gate = area.ToWorld(0, depth / 2);
                     var road = _plan.Nearest(gate);
                     var end = road.Street.At(road.Along).Position;

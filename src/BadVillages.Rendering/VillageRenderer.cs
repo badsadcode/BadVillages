@@ -11,7 +11,7 @@ public enum ViewMode { Shaded, Wireframe, Levels }
 public readonly record struct FrameStats(long Triangles, int DrawCalls, int Objects);
 
 /// <param name="Level">Fixed level of detail, or -1 to choose by distance.</param>
-/// <param name="Time">Seconds, for the mill's sails.</param>
+/// <param name="Time">Seconds, for mills and water.</param>
 public readonly record struct View(uint Framebuffer, int Width, int Height, Vector3 Eye, Vector3 Target, ViewMode Mode, int Level = -1, float Time = 0, bool Shadows = true)
 {
     public const float FieldOfView = 0.7f;
@@ -90,7 +90,6 @@ public sealed unsafe class VillageRenderer : IDisposable
         var viewProjection = Matrix4x4.CreateLookAt(v.Eye, v.Target, Vector3.UnitY) * projection;
 
         var view = v;
-        var spin = Matrix4x4.CreateRotationZ(v.Time * 0.45f);
         var buckets = new List<Matrix4x4>?[scene.Models.Count, 3];
         int objects = 0;
         for (int i = 0; i < scene.Instances.Count; i++)
@@ -106,7 +105,7 @@ public sealed unsafe class VillageRenderer : IDisposable
             }
             if (level >= model.Lods.Count) continue;
             var matrix = instance.Matrix;
-            if (instance.Model == scene.SpinningModel) matrix = spin * matrix;
+            if (scene.Turning.TryGetValue(instance.Model, out float speed)) matrix = Matrix4x4.CreateRotationZ(v.Time * speed) * matrix;
             (buckets[instance.Model, level] ??= []).Add(matrix);
             objects++;
         }

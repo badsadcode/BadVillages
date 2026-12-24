@@ -16,6 +16,9 @@ public sealed class Terrain
     /// <summary>Samples per side of the land this was made from, or 0 if the hills are its own.</summary>
     private int _landSide;
 
+    /// <summary>Metres between the heights of given land, 0 for its own hills.</summary>
+    public float LandStep => _landSide > 0 ? Size / (_landSide - 1) : 0;
+
     private Terrain(float size) => Size = size;
 
     public static Terrain Create(VillageRecipe recipe, Land? land = null)

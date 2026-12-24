@@ -70,6 +70,7 @@ public sealed partial class MainWindow : Window
         StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Edit("style", r => r with { Style = BuildingStyle.All[StyleList.SelectedIndex].Id }); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         ShapeList.SelectionChanged += (_, _) => { if (!_updating && ShapeList.SelectedIndex >= 0) PickShape((VillageShape)ShapeList.SelectedIndex); };
+        StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
         Viewport.Editor = Sketcher;
         Viewport.Moved += Sketcher.InvalidateVisual;
         Sketcher.Viewport = Viewport;
@@ -101,7 +102,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Sketch = _session.Recipe.Sketch });
+        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sketch = _session.Recipe.Sketch });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -173,7 +174,12 @@ public sealed partial class MainWindow : Window
         StyleList.SelectedIndex = BuildingStyle.All.ToList().FindIndex(s => s.Id == r.Style);
         LandmarkList.SelectedIndex = (int)r.Landmark;
         ShapeList.SelectedIndex = (int)r.Shape;
-        if (r.Shape == VillageShape.Drawn) ShowSketch();
+        bool drawn = r.Shape == VillageShape.Drawn;
+        // A drawing has the streams that are in it.
+        StreamBox.IsEnabled = !drawn;
+        StreamBox.IsChecked = drawn ? r.Sketch?.Of(SketchKind.Stream).Any() == true : r.Stream;
+        ToolTip.SetTip(StreamBox, drawn ? "Draw on the land to add a stream here or take one away" : "With bridges, and a watermill instead of the windmill");
+        if (drawn) ShowSketch();
         SeedBox.Value = r.Seed;
         UndoButton.IsEnabled = _session.CanUndo;
         RedoButton.IsEnabled = _session.CanRedo;

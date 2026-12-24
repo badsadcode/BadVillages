@@ -19,6 +19,7 @@
   },
   "steeple": "onion",
   "mill": "post",
+  "bridge": "timber",
   "roofs": ["thatch", "shingles"],
   "yardFence": "picket",
   "chapelFence": "picket",

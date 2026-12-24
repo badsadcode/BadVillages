@@ -116,6 +116,72 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         return new Sketch(shapes);
     }
 
+    /// <summary>
+    /// A stream from border to border, past the heart of the village. It looks for low ground, keeps off greens and
+    /// junctions, and crosses roads the short way.
+    /// </summary>
+    public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets)
+    {
+        var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Pond)).Select(s => s.ToArea()).ToList();
+        var heart = greens.Count > 0 ? greens[0].Centre : streets[0].At(streets[0].Length / 2).Position;
+        var (from, to) = Best(80, () =>
+        {
+            var along = Direction(rng.Range(0, MathF.PI));
+            var middle = heart + new Vector2(-along.Y, along.X) * recipe.Size * rng.Range(0.15f, 0.3f) * (rng.Chance(0.5f) ? 1 : -1);
+            return (Border(middle, along), Border(middle, -along));
+        }, t =>
+        {
+            var line = Enumerable.Range(0, 41).Select(i => Vector2.Lerp(t.Item1, t.Item2, i / 40f)).ToList();
+            // One bridge is what makes it pretty; more of them only eat up plots.
+            int near = line.Count(p => streets.Any(s => s.Closest(p).Distance < 7));
+            int crossings = Enumerable.Range(1, 40).Count(i => streets.Any(s => Crosses(s, line[i - 1], line[i])));
+            return line.Average(terrain.HeightAt) * 0.6f + (crossings == 0 ? 60 : (crossings - 1) * 2.5f) + near * 0.3f + line.Count(p => greens.Any(g => g.Distance(p, 20) < 5)) * 1.5f
+                + (Vector2.Distance(t.Item1, t.Item2) < recipe.Size * 0.6f ? 5 : 0) + line.Count(p => Edge(p) < 18 && streets.Any(s => s.Closest(p).Distance < 14)) * 10;
+        });
+
+        var known = new Dictionary<Vector2, float>();
+        float low = float.MaxValue, high = float.MinValue;
+        for (int i = 0; i < 400; i++)
+        {
+            float h = terrain.HeightAt(new Vector2(i % 20 / 19f - 0.5f, i / 20 / 19f - 0.5f) * recipe.Size);
+            (low, high) = (MathF.Min(low, h), MathF.Max(high, h));
+        }
+        float Penalty(Vector2 p)
+        {
+            if (known.TryGetValue(p, out float cost)) return cost;
+            var roads = streets.Select(s => s.Closest(p).Distance).ToList();
+            cost = 1.6f * (terrain.HeightAt(p) - low) / MathF.Max(high - low, 0.5f);
+            if (roads.Min() < _verge + 7) cost += Edge(p) < 18 ? 60 : 4; // a bridge needs road on both sides
+            if (roads.Count(d => d < 24) > 1) cost += 10;
+            if (greens.Any(g => g.Distance(p, 20) < recipe.StreamWidth / 2 + _verge * 2 + 3)) cost += 20;
+            cost += 3 * Curve.Smooth(_half * 0.16f, 0, Edge(p)) * Curve.Smooth(8, 30, MathF.Min(Vector2.Distance(p, from), Vector2.Distance(p, to)));
+            return known[p] = cost;
+        }
+        var course = PathFinder.Soften(PathFinder.Route(terrain, from, to, 4, 30, Penalty)!, 20, 2);
+        int n = Math.Max(3, (int)MathF.Round(course.Length / 15));
+        return new SketchShape(SketchKind.Stream, Enumerable.Range(0, n + 1).Select(i =>
+        {
+            var (p, t) = course.At(course.Length * i / n);
+            float wander = rng.Signed() * 2.6f;
+            // Straight under bridges, a little restless elsewhere.
+            return i == 0 || i == n || streets.Any(s => s.Closest(p).Distance < 17) ? p : p + new Vector2(-t.Y, t.X) * wander;
+        }));
+
+        float Edge(Vector2 p) => _half - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
+
+        static bool Crosses(Polyline street, Vector2 a, Vector2 b)
+        {
+            for (int i = 1; i < street.Points.Length; i++)
+            {
+                Vector2 c = street.Points[i - 1], d = street.Points[i];
+                if (Side(a, b, c) != Side(a, b, d) && Side(c, d, a) != Side(c, d, b)) return true;
+            }
+            return false;
+        }
+
+        static bool Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) > 0;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /// <summary>At least the minimum, unless the land is too small for it.</summary>

@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "yard"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -31,6 +31,18 @@ public static class Cameras
                 var from = heart + Vector2.Normalize(plan.Greens.Count > 0 && Vector2.Distance(plan.Greens[0].Centre, heart) > 3 ? heart - plan.Greens[0].Centre : new Vector2(0.6f, 1)) * (area is null ? 22 : MathF.Sqrt(area.Area) * 0.5f + 20);
                 from = Vector2.Clamp(from, new Vector2(-size / 2), new Vector2(size / 2));
                 return (t.On(from) + Vector3.UnitY * 7.5f, t.On(heart) + Vector3.UnitY);
+            case "stream":
+                // Across the water at the mill's wheel, or along it at a bridge.
+                if (plan.Buildings.FirstOrDefault(x => x.Plan.Kind == BuildingKind.WaterMill) is { } mill)
+                {
+                    float back = -mill.Footprint.Half.Y;
+                    return Clear(mill.Footprint.ToWorld(0, back - 1.5f), mill.Floor + 1.4f, from x in new[] { 9f, -9, 5, -5, 12, -12 } select mill.Footprint.ToWorld(x, back - 14 + MathF.Abs(x) * 0.2f));
+                }
+                if (plan.Bridges.Count > 0) return Bridge(plan.Bridges[0]);
+                if (plan.Watercourses.Count > 0) return Along(plan.Watercourses[0].Line, 0.35f, 6, 25);
+                goto case "overview";
+            case "bridge" when plan.Bridges.Count > 0: return Bridge(plan.Bridges[0]);
+            case "bridge": goto case "stream";
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";
@@ -38,6 +50,17 @@ public static class Cameras
                 var side = b.Footprint.ToWorld(7, 15);
                 return (new Vector3(side.X, MathF.Max(b.Floor, t.HeightAt(side)) + 4.5f, side.Y), middle);
             default: throw new ArgumentException($"Unknown view '{name}'. Available: {string.Join(", ", Names)}.");
+        }
+
+        (Vector3, Vector3) Bridge(Bridge b) => Clear(b.Area.Center, b.Deck, from x in new[] { 10f, -10 } from z in new[] { 4f, -4, 8, -8 } select b.Area.ToWorld(x + MathF.Sign(x) * b.Area.Half.X, z + MathF.Sign(z) * b.Area.Half.Y));
+
+        // The first spot with no tree or house in the way, else the best of them.
+        (Vector3, Vector3) Clear(Vector2 at, float height, IEnumerable<Vector2> spots)
+        {
+            float Room(Vector2 eye) => plan.Instances.Where(i => plan.Catalog.Models[i.Model].Kind == ModelKind.Nature).Select(i => new Polyline([eye, at]).Closest(new Vector2(i.Position.X, i.Position.Z)).Distance)
+                .Concat(plan.Buildings.Where(b => b.Footprint.Distance(at) > 3).Select(b => Enumerable.Range(0, 6).Min(k => b.Footprint.Distance(Vector2.Lerp(eye, at, k / 6f))))).DefaultIfEmpty(9).Min();
+            var best = spots.Where(p => t.Inside(p, 0)).DefaultIfEmpty(Vector2.Zero).MaxBy(p => MathF.Min(Room(p), 3.5f));
+            return (new Vector3(best.X, MathF.Max(t.HeightAt(best), height - 1.5f) + 3.4f, best.Y), new Vector3(at.X, height, at.Y));
         }
 
         (Vector3, Vector3) Along(Polyline line, float share, float height, float ahead)

@@ -37,22 +37,31 @@ public sealed partial class Planner
 
     private VillagePlan Run()
     {
+        ShapeStreams();
         GradeRoads();
+        BridgeStreams();
         DigPonds();
+        CutChannels();
+        // Where there is a stream to turn it, the mill is a watermill, and it picks its spot before the homes do.
+        bool mill = _recipe.Landmark is Landmark.Windmill or Landmark.Both, watermill = mill && PlaceWatermill();
         DividePlots();
-        if (_recipe.Landmark is Landmark.Windmill or Landmark.Both) PlaceWindmill();
+        if (mill && !watermill) PlaceWindmill();
         foreach (var plot in _plan.Plots.ToList()) PlaceBuildings(plot);
         // Twice, because easing the slope under one building can tilt the ground of the next.
         LevelGround();
         LevelGround();
-        foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill))) EaseEntrance(plot);
+        foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill or PlotKind.Watermill))) EaseEntrance(plot);
+        MeetBridges();
         _terrain.SnapToLand();
         SettlePonds();
+        SettleStreams();
+        BuildBridges();
         SetFloors();
         _occupied = new Occupancy(_terrain);
         MarkRoads();
         foreach (var plot in _plan.Plots.ToList()) FurnishPlot(plot);
         FurnishGreens();
+        PlantBanks();
         LayFields();
         Scatter();
         RemoveUnreachable();
@@ -158,7 +167,7 @@ public sealed partial class Planner
             if (_plan.Plots.Any(p => p.Area.Grow(0.25f).Overlaps(area))) return false;
             if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
             if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;
-            if (_plan.Greens.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f))) return false;
+            if (_plan.Greens.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) return false;
             float front = _terrain.HeightAt(area.ToWorld(0, depth / 2)), back = _terrain.HeightAt(area.ToWorld(0, -depth / 2));
             float left_ = _terrain.HeightAt(area.ToWorld(-width / 2, 0)), right_ = _terrain.HeightAt(area.ToWorld(width / 2, 0));
             if (MathF.Abs(front - back) / depth > 0.42f || MathF.Abs(left_ - right_) / width > 0.36f) return false;
@@ -186,26 +195,35 @@ public sealed partial class Planner
             }
         if (best is not { } spot) { _plan.Notes.Add("No free hill for the windmill."); return; }
 
-        var (nearest, _, along) = _plan.Nearest(spot);
-        List<Vector2>? route = null;
-        foreach (float shift in (float[])[0, 15, -15, 30, -30, 50, -50, 75, -75, 100, -100])
+        if (LayLane(spot, start => spot - Vector2.Normalize(spot - start) * (half + 0.5f), p => Vector2.Distance(p, spot) < half - 1) is not { } lane)
         {
-            var start = nearest.At(along + shift).Position;
-            var toMill = Vector2.Normalize(spot - start);
-            route = PathFinder.Route(_terrain, start, spot - toMill * (half + 0.5f), 2, 60, p =>
-                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || Vector2.Distance(p, spot) < half - 1 || _plan.ToWater(p) < 2.5f ? float.PositiveInfinity : 0);
-            if (route is not null) break;
+            _plan.Notes.Add("The windmill's hill cannot be reached from the street.");
+            return;
         }
-        if (route is null) { _plan.Notes.Add("The windmill's hill cannot be reached from the street."); return; }
-        var lane = PathFinder.Soften(route, 9, 1.5f);
-        // Smoothing may cut a corner across a plot; then keep the exact route.
-        if (lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f) || _plan.ToWater(p) < 1.8f)) lane = new Polyline(route);
         GradeRoad(lane, _plan.LaneWidth, []);
         _plan.Lane = lane;
         _plan.Tracks.Add(lane);
         var facing = Vector2.Normalize(lane.Points[^1] - spot);
         var plot = new Plot(_plan.Plots.Count, PlotKind.Windmill, new Obb(spot, new Vector2(half), MathF.Atan2(facing.X, facing.Y)));
         _plan.Plots.Add(plot);
+    }
+
+    /// <summary>A track from the nearest street, or null if there is no way around plots and water.</summary>
+    /// <param name="end">Where it ends, given where it starts.</param>
+    private Polyline? LayLane(Vector2 spot, Func<Vector2, Vector2> end, Func<Vector2, bool> blocked)
+    {
+        var (nearest, _, along) = _plan.Nearest(spot);
+        foreach (float shift in (float[])[0, 15, -15, 30, -30, 50, -50, 75, -75, 100, -100])
+        {
+            var start = nearest.At(along + shift).Position;
+            var route = PathFinder.Route(_terrain, start, end(start), 2, 60, p =>
+                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || blocked(p) || _plan.ToWater(p) < 2.5f ? float.PositiveInfinity : 0);
+            if (route is null) continue;
+            var lane = PathFinder.Soften(route, 9, 1.5f);
+            // Smoothing may cut a corner across a plot; then keep the exact route.
+            return lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f) || _plan.ToWater(p) < 1.8f) ? new Polyline(route) : lane;
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- buildings
@@ -218,6 +236,7 @@ public sealed partial class Planner
         {
             case PlotKind.Chapel: Add(plot, _catalog.Chapel, 0, a.Half.Y - 5.5f - Half(_catalog.Chapel).Y, 0); return;
             case PlotKind.Windmill: Add(plot, _catalog.Mill, 0, 0, 0); return;
+            case PlotKind.Watermill: Add(plot, _catalog.Watermill, 0, Half(_catalog.Watermill).Y - a.Half.Y, 0); return;
             case PlotKind.Green: return;
         }
 

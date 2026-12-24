@@ -45,6 +45,34 @@ public static class BuildingMesher
     }
 
     public const float SailLength = 5.4f;
+    public const float WheelRadius = 2, WheelWidth = 0.95f;
+
+    /// <summary>A mill's water wheel, turning around its Z axis at the origin. Its shaft reaches into the mill on one side.</summary>
+    public static MeshData Wheel(int lod, bool shaftBehind)
+    {
+        var b = new MeshBuilder();
+        int sides = lod == 0 ? 14 : lod == 1 ? 10 : 8, paddles = lod == 0 ? 14 : lod == 1 ? 10 : 6;
+        const float inner = WheelRadius - 0.3f, half = WheelWidth / 2;
+        foreach (int s in (int[])[1, -1])
+            using (b.Push(Matrix4x4.CreateRotationX(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, s * (half - 0.05f))))
+            {
+                b.Lathe([new(WheelRadius, -0.05f), new(WheelRadius, 0.05f)], sides, Atlas.Wood);
+                b.Lathe([new(WheelRadius, 0.05f), new(inner, 0.05f)], sides, Atlas.Wood);
+                b.Lathe([new(inner, -0.05f), new(WheelRadius, -0.05f)], sides, Atlas.Wood);
+            }
+        for (int i = 0; i < paddles; i++)
+            using (b.Push(Matrix4x4.CreateRotationZ(MathF.Tau * i / paddles)))
+                b.Box(Atlas.PlainWood, new(-0.03f, WheelRadius - 0.45f, -half + 0.06f), new(0.03f, WheelRadius + 0.06f, half - 0.06f), Sides.Left | Sides.Right);
+        for (int i = 0; i < (lod == 2 ? 2 : 3); i++)
+        {
+            float a = MathF.PI * i / (lod == 2 ? 2 : 3);
+            Vector3 d = new Vector3(MathF.Sin(a), MathF.Cos(a), 0) * (inner + 0.1f);
+            foreach (float z in lod == 2 ? (float[])[0] : [half - 0.05f, -half + 0.05f]) b.Beam(new Vector3(0, 0, z) - d, new Vector3(0, 0, z) + d, Vector3.UnitZ, 0.09f, 0.15f, false);
+        }
+        const float shaft = 2.9f;
+        b.Beam(new(0, 0, shaftBehind ? -shaft : -half - 0.25f), new(0, 0, shaftBehind ? half + 0.25f : shaft), Vector3.UnitX, 0.26f, 0.26f, lod < 2);
+        return b.Build();
+    }
 
     /// <summary>Middle of the sails relative to the mill's floor. They face away from the door.</summary>
     public static Vector3 SailHub(BuildingPlan mill) => mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);

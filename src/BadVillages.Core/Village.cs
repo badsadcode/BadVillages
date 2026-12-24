@@ -16,7 +16,7 @@ public sealed class Village
 
     public required VillagePlan Plan { get; init; }
     public required IReadOnlyList<MeshData> Ground { get; init; }
-    /// <summary>The surface of all ponds; empty if there are none.</summary>
+    /// <summary>The surface of all ponds and streams; empty if there are none.</summary>
     public required MeshData Water { get; init; }
     public required Image GroundTexture { get; init; }
     public required Image Atlas { get; init; }
@@ -34,7 +34,7 @@ public sealed class Village
             () => atlas = Core.Atlas.Get(plan.Style, textureSize),
             () => painted = GroundPainter.Paint(plan, textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
-        return new Village { Plan = plan, Ground = ground, Water = plan.BuildWater(), GroundTexture = painted!, Atlas = atlas! };
+        return new Village { Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas! };
     }
 
     /// <summary>The mesh of a model at a level, or null when it is left out that far away.</summary>

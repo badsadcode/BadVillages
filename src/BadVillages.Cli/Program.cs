@@ -25,6 +25,7 @@ static int Run(string[] args)
     if (options.Remove("seed", out var seed)) recipe = recipe with { Seed = ulong.TryParse(seed, out ulong s) ? s : throw new FormatException($"--seed needs a whole number, not '{seed}'.") };
     if (options.Remove("landmark", out var landmark)) recipe = recipe with { Landmark = Enum.TryParse<Landmark>(landmark, true, out var l) && Enum.IsDefined(l) ? l : throw new FormatException($"--landmark is one of: {string.Join(", ", Enum.GetNames<Landmark>()).ToLowerInvariant()}.") };
     if (options.Remove("shape", out var shape)) recipe = recipe with { Shape = Enum.TryParse<VillageShape>(shape, true, out var kindOfShape) && Enum.IsDefined(kindOfShape) ? kindOfShape : throw new FormatException($"--shape is one of: {string.Join(", ", Enum.GetNames<VillageShape>()).ToLowerInvariant()}.") };
+    if (options.Remove("stream", out var stream)) recipe = recipe with { Stream = stream is "yes" or "no" ? stream == "yes" : throw new FormatException("--stream is yes or no.") };
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
             recipe = p.With(recipe, float.TryParse(value, out float v) ? v : throw new FormatException($"--{p.Key} needs a number like 2.5, not '{value}'."));
@@ -109,7 +110,7 @@ static void Sheet(Village village, string folder)
     const int cell = 300;
     Directory.CreateDirectory(folder);
     File.WriteAllBytes(Path.Combine(folder, $"{village.Recipe.Style}_atlas.png"), village.Atlas.ToPng());
-    var models = village.Models.Select((m, i) => (Model: m, Index: i)).Where(m => m.Model.Kind != ModelKind.Part || m.Model.Name is "Steps4" or "Ramp3" or "WindmillSails").ToList();
+    var models = village.Models.Select((m, i) => (Model: m, Index: i)).Where(m => m.Model.Kind != ModelKind.Part || m.Model.Name is "Steps4" or "Ramp3" or "WindmillSails" or "WaterWheel" or "Bridge1").ToList();
     using var camera = new Snapshot();
     const int across = 4;
     var sheet = new Image(cell * 3 * across, cell * ((models.Count + across - 1) / across));
@@ -153,7 +154,7 @@ static void Help()
           sheet    Every model at every level of detail, and the texture atlas
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both,
-        --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), and:
+        --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
 
         """);
     foreach (var p in VillageParameters.All) Console.WriteLine($"  --{p.Key,-11} {p.Min,5} to {p.Max,-5} {p.Label}. {p.Help}");

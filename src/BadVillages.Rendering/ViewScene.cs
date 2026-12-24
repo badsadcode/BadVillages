@@ -4,15 +4,24 @@ using BadVillages.Core;
 namespace BadVillages.Rendering;
 
 /// <summary>What the renderer shows: a village on its slab of land, or one model on a lawn.</summary>
+/// <param name="Turning">Models that turn around their Z axis, in radians per second.</param>
 public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instance> Instances, IReadOnlyList<MeshData> Ground, Image GroundTexture, Image Atlas,
-    MeshData? Water, MeshData Skirt, Vector3 Center, float Radius, int SpinningModel, Func<Vector2, float> HeightAt, float LandSize = 0)
+    MeshData? Water, MeshData Skirt, Vector3 Center, float Radius, IReadOnlyDictionary<int, float> Turning, Func<Vector2, float> HeightAt, float LandSize = 0)
 {
     public static ViewScene Of(Village village)
     {
         var t = village.Plan.Terrain;
         float half = t.Size / 2, middle = t.HeightAt(Vector2.Zero);
-        return new ViewScene(village.Models, village.Instances, village.Ground, village.GroundTexture, village.Atlas, village.Water.TriangleCount > 0 ? village.Water : null, Edge(t), new Vector3(0, middle, 0), half * 1.35f,
-            village.Plan.Catalog["WindmillSails"], p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))), t.Size);
+        return new ViewScene(village.Models, village.Instances, village.Ground, village.GroundTexture, village.Atlas, village.Water.TriangleCount > 0 ? village.Water : null, Edge(village.Plan), new Vector3(0, middle, 0), half * 1.35f,
+            TurningModels(village), p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))), t.Size);
+    }
+
+    private static Dictionary<int, float> TurningModels(Village village)
+    {
+        var catalog = village.Plan.Catalog;
+        var result = new Dictionary<int, float> { [catalog["WindmillSails"]] = 0.45f };
+        if (catalog.Find("WaterWheel") is { } wheel) result[wheel] = 0.6f;
+        return result;
     }
 
     public static ViewScene Of(Village village, int model)
@@ -21,14 +30,17 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
         var instances = new List<Instance> { new(model, Vector3.Zero, Quaternion.Identity, Vector3.One) };
         int sails = village.Plan.Catalog["WindmillSails"];
         if (m.Plan is { Kind: BuildingKind.PostMill or BuildingKind.TowerMill } plan) instances.Add(new(sails, BuildingMesher.SailHub(plan), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.35f), Vector3.One));
+        if (m.Plan is { Kind: BuildingKind.WaterMill } mill && village.Plan.Catalog.Find("WaterWheel") is { } wheel)
+            instances.Add(new(wheel, new Vector3(0, 0.8f, -mill.Half.Y - 1.9f), village.Instances.First(i => i.Model == wheel).Rotation is var hung && village.Instances.First(i => i.Model == model).Rotation is var stands
+                ? Quaternion.Concatenate(hung, Quaternion.Inverse(stands)) : Quaternion.Identity, Vector3.One));
         var (min, max) = m.Lods[0].Mesh.Bounds;
         bool steps = m.Name.StartsWith("Steps", StringComparison.Ordinal) || m.Name.StartsWith("Ramp", StringComparison.Ordinal);
-        float ground = m.Plan is not null ? -0.35f : steps ? min.Y + 0.55f : model == sails ? min.Y - 0.3f : 0;
+        float ground = m.Plan is not null ? -0.35f : steps ? min.Y + 0.55f : model == sails || m.Name == "WaterWheel" ? min.Y - 0.3f : m.Name.StartsWith("Bridge", StringComparison.Ordinal) ? -1.4f : 0;
         float size = Vector3.Distance(min with { Y = MathF.Max(min.Y, ground) }, max);
         var b = new MeshBuilder();
         b.Lathe([new(size * 1.1f, ground - size * 0.05f), new(size * 1.12f, ground)], 48, Core.Atlas.Stone);
         Disc(b, size * 1.12f, ground);
-        return new ViewScene(village.Models, instances, [], village.GroundTexture, village.Atlas, null, b.Build(), new Vector3(0, (ground + max.Y) / 2, 0), size * 0.62f, sails, _ => ground);
+        return new ViewScene(village.Models, instances, [], village.GroundTexture, village.Atlas, null, b.Build(), new Vector3(0, (ground + max.Y) / 2, 0), size * 0.62f, TurningModels(village), _ => ground);
     }
 
     private static void Disc(MeshBuilder b, float r, float y)
@@ -46,8 +58,9 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
     }
 
     /// <summary>Earth walls around the land, so it looks like a slab rather than a sheet.</summary>
-    private static MeshData Edge(Terrain t)
+    private static MeshData Edge(VillagePlan plan)
     {
+        var t = plan.Terrain;
         var b = new MeshBuilder();
         float bottom = float.MaxValue;
         for (int i = 0; i <= Terrain.Cells; i++) bottom = MathF.Min(bottom, MathF.Min(MathF.Min(t[i, 0], t[i, Terrain.Cells]), MathF.Min(t[0, i], t[Terrain.Cells, i])));
@@ -63,6 +76,9 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
             Vector2 p = t.PointAt(x0, z0), q = t.PointAt(x1, z1);
             Vector3 a = new(p.X, t[x0, z0], p.Y), c = new(q.X, t[x1, z1], q.Y), low = new(0, 1.2f, 0);
             Vector2 Uv(float v) => Core.Atlas.Soil.Uv(0.5f, v);
+            // Where a stream leaves the land, its water is cut off like the ground.
+            if ((plan.WaterOver(p) ?? plan.WaterOver(q)) is { } level)
+                b.Quad(a, c, c with { Y = MathF.Max(c.Y, level) }, a with { Y = MathF.Max(a.Y, level) }, Core.Atlas.Water.Uv(0, 0), Core.Atlas.Water.Uv(1, 0), Core.Atlas.Water.Uv(1, 1), Core.Atlas.Water.Uv(0, 1));
             b.Quad(a - low, c - low, c, a, Uv(0.4f), Uv(0.4f), Uv(0.6f), Uv(0.6f));
             using (b.Shade(0.55f)) b.Quad(a with { Y = bottom }, c with { Y = bottom }, c - low, a - low, Uv(0.4f), Uv(0.4f), Uv(0.6f), Uv(0.6f));
         }

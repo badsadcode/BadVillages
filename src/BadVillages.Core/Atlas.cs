@@ -45,6 +45,11 @@ public static class Atlas
         LogEnds = new(512, 784, 32, 128), Sail = new(544, 784, 64, 128), Loft = new(608, 784, 64, 64), LogEnd = new(608, 848, 64, 64);
     /// <summary>White, for facades to colour. Only the rich look has it.</summary>
     public static readonly Tile PaintedShutter = new(672, 784, 64, 64);
+    /// <summary>What a city wall of stone or brick is built from; empty without one. See <see cref="RampartMesher"/>.</summary>
+    public static readonly Tile Masonry = new(736, 784, 288, 128);
+    /// <summary>The part of <see cref="Masonry"/> that repeats in both directions, in 1024ths and in metres. Around it the pattern goes on for a little, against bleeding.</summary>
+    internal const int MasonryGuard = 4;
+    public const float MasonryWidth = 3, MasonryHeight = 3 * 120 / 280f;
     public static readonly Tile Iron = Swatch(0), Hay = Swatch(1), Soil = Swatch(2), Water = Swatch(3), Lime = Swatch(4), Accent = Swatch(5),
         Grass = Swatch(6), Dark = Swatch(7), PlainWood = Swatch(8), Gold = Swatch(9);
 
@@ -57,16 +62,52 @@ public static class Atlas
 
     private static readonly ConcurrentDictionary<(string, int), Lazy<Image>> OwnCache = new();
 
-    public static Image Get(BuildingStyle style, int size = 1024, Materials? materials = null)
+    public static Image Get(BuildingStyle style, int size = 1024, Materials? materials = null, CityWall wall = CityWall.None)
     {
-        if (OwnKey(style, materials) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Image>(() => Paint(style, size, null))).Value;
+        if (OwnKey(style, materials, wall) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Image>(() => Paint(style, size, null, CityWall.None))).Value;
         if (OwnCache.Count >= 4 && !OwnCache.ContainsKey((key, size))) OwnCache.Clear();
-        return OwnCache.GetOrAdd((key, size), _ => new Lazy<Image>(() => Paint(materials!.Tone(style), size, materials))).Value;
+        return OwnCache.GetOrAdd((key, size), _ => new Lazy<Image>(() => Paint(materials?.Tone(style) ?? style, size, materials, wall))).Value;
     }
 
     /// <summary>Null if nothing in the atlas differs from the style's own.</summary>
-    internal static string? OwnKey(BuildingStyle style, Materials? materials) =>
-        materials?.Key(Surface.Wall, Surface.Boards, Surface.Stone, Surface.Roof, Surface.Roof2, Surface.Timber) is { } key && key.Trim('|') != "" ? style.Id + "|" + key : null;
+    internal static string? OwnKey(BuildingStyle style, Materials? materials, CityWall wall)
+    {
+        bool masonry = wall is not (CityWall.None or CityWall.Palisade);
+        string key = (materials?.Key(Surface.Wall, Surface.Boards, Surface.Stone, Surface.Roof, Surface.Roof2, Surface.Timber) ?? "") + (masonry ? $"|{wall}{materials?.Key(Surface.Masonry)}" : "");
+        return key.Trim('|') != "" ? style.Id + "|" + key : null;
+    }
+
+    /// <summary>What a wall is built from unless somebody picked something else. Stone is the stone the style's houses stand on.</summary>
+    public static Material MasonryOf(CityWall wall, BuildingStyle style) => wall switch
+    {
+        CityWall.Brick => new Material { Pattern = Pattern.Bricks, Wear = 0.45f },
+        CityWall.Ashlar => new Material { Pattern = Pattern.Blocks, Color = Lighter(style.Colors["stone"], 1.12f), Wear = 0.45f },
+        _ => new Material { Pattern = Pattern.Fieldstone, Color = Lighter(style.Colors["stone"], 1), Wear = 0.5f },
+    };
+
+    private static string Lighter(string color, float by)
+    {
+        var c = Vector3.Clamp(Image.Color(color) * by * 255, Vector3.Zero, new Vector3(255));
+        return $"#{(int)c.X:x2}{(int)c.Y:x2}{(int)c.Z:x2}";
+    }
+
+    /// <summary>Paints <see cref="Masonry"/>. Without a normal map the relief only shades the colour.</summary>
+    internal static void PaintMasonry(CityWall wall, BuildingStyle style, Materials? own, int size, Image color, Image? normal)
+    {
+        if (wall is CityWall.None or CityWall.Palisade) return;
+        var material = own?.Usable(Surface.Masonry) ?? MasonryOf(wall, style);
+        float scale = size / 1024f;
+        int guard = (int)(MasonryGuard * scale), left = (int)(Masonry.X * scale), top = (int)(Masonry.Y * scale), w = (int)(Masonry.W * scale), h = (int)(Masonry.H * scale), across = w - 2 * guard, up = h - 2 * guard;
+        float stepX = MasonryWidth / across, stepY = MasonryHeight / up;
+        var tile = Carving.Carve(across, up, stepX, stepY, true, true, Patterns.Painter(material, MasonryWidth, MasonryHeight, stepX, true));
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int tx = (x - guard + across) % across, ty = (y - guard + up) % up;
+                color.Set(left + x, top + y, tile.Color.Get(tx, ty));
+                normal?.Set(left + x, top + y, tile.Normal.Get(tx, ty));
+            }
+    }
 
     /// <summary>A painter for one band, in metres.</summary>
     internal static Func<float, float, Dot> Own(Material material, Surface surface, Strip s, int size)
@@ -81,7 +122,7 @@ public static class Atlas
 
     // ---------------------------------------------------------------- painting
 
-    private static Image Paint(BuildingStyle style, int size, Materials? own)
+    private static Image Paint(BuildingStyle style, int size, Materials? own, CityWall rampart)
     {
         var image = new Image(size, size);
         Vector3 C(string name) => style.Colors.TryGetValue(name, out var hex) ? Image.Color(hex) : throw new FormatException($"Style '{style.Id}' has no colour '{name}'.");
@@ -144,6 +185,7 @@ public static class Atlas
         Plain(Iron, new Vector3(0.24f, 0.25f, 0.27f), 0.06f); Plain(Hay, new Vector3(0.80f, 0.67f, 0.34f), 0.14f); Plain(Soil, C("soil"), 0.1f);
         Plain(Water, new Vector3(0.20f, 0.34f, 0.38f), 0.03f); Plain(Lime, new Vector3(0.88f, 0.86f, 0.80f), 0.04f); Plain(Accent, accent, 0.05f);
         Plain(Grass, C("grass"), 0.06f); Plain(Dark, new Vector3(0.10f, 0.09f, 0.08f), 0.02f); Plain(PlainWood, wood * 1.15f, 0.05f); Plain(Gold, new Vector3(0.86f, 0.68f, 0.28f), 0.03f);
+        PaintMasonry(rampart, style, own, size, image, null);
         return image;
 
         void Fill(Surface? surface, Strip s, Func<float, float, Vector3> paint)

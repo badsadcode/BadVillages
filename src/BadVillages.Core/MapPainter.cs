@@ -23,6 +23,12 @@ public static class MapPainter
         foreach (var i in plan.Instances)
             if (plan.Catalog.Models[i.Model].Kind == ModelKind.Nature) Fill(new Obb(new Vector2(i.Position.X, i.Position.Z), new Vector2(1.6f * i.Scale.X), 0.6f), _ => leaf);
         foreach (var b in plan.Bridges) Fill(b.Area.Grow(0.5f), q => MathF.Abs(q.X) > b.Area.Half.X - 0.4f ? new Vector3(0.2f, 0.16f, 0.12f) : new Vector3(0.62f, 0.54f, 0.42f));
+        if (plan.Rampart is { } wall)
+        {
+            var stone = wall.Kind == CityWall.Palisade ? new Vector3(0.36f, 0.27f, 0.18f) : Image.Color(Atlas.MasonryOf(wall.Kind, plan.Style).Color ?? "#9c5540");
+            foreach (var solid in wall.Solids()) Fill(solid.Grow(0.7f) with { Center = solid.Center - new Vector2(0.8f) }, _ => new Vector3(0.12f, 0.14f, 0.10f));
+            foreach (var solid in wall.Solids()) Fill(solid.Grow(0.4f), _ => stone);
+        }
         foreach (var b in plan.Buildings)
         {
             var color = b.Plan.Kind is BuildingKind.House or BuildingKind.Barn ? roof : chapel;

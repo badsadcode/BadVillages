@@ -34,6 +34,7 @@ public static class GroundPainter
             {
                 var p = t.PointAt(x, z);
                 walls[z * Terrain.Side + x] = plan.Buildings.Count == 0 ? 99 : plan.Buildings.Min(b => b.Footprint.Distance(p));
+                if (plan.Rampart is { } wall) walls[z * Terrain.Side + x] = MathF.Min(walls[z * Terrain.Side + x], MathF.Abs(wall.Ring.Distance(p, 6)) - Rampart.Thickness(wall.Kind) / 2);
                 yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind is PlotKind.Farm or PlotKind.Smithy or PlotKind.Tavern && q.Area.Contains(p)) ? 1 : 0;
             }
         });
@@ -228,6 +229,7 @@ public static class GroundPainter
                 distance = MathF.Min(distance, MathF.Min(greens[i], water[i]));
                 foreach (var plot in plan.Plots) distance = MathF.Min(distance, plot.Area.Distance(p));
                 foreach (var field in plan.Fields) distance = MathF.Min(distance, field.Area.Distance(p));
+                if (plan.Rampart is { } wall) distance = MathF.Min(distance, wall.Ring.Distance(p) - 4);
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
                 image.Set(x, z, new Vector3(Curve.Smooth(clearing, 2, distance) * Curve.Smooth(0, 12, border)));
             }

@@ -39,7 +39,7 @@ public sealed class Village
         Image? atlas = null, normal = null, painted = null;
         var ground = new MeshData[GroundErrors.Length];
         Parallel.Invoke(
-            () => { if (rich) (atlas, normal) = RichAtlas.Get(BuildingStyle.Find(recipe.Style), textureSize, recipe.Materials); else atlas = Core.Atlas.Get(BuildingStyle.Find(recipe.Style), textureSize, recipe.Materials); },
+            () => { if (rich) (atlas, normal) = RichAtlas.Get(BuildingStyle.Find(recipe.Style), textureSize, recipe.Materials, recipe.CityWall); else atlas = Core.Atlas.Get(BuildingStyle.Find(recipe.Style), textureSize, recipe.Materials, recipe.CityWall); },
             () => painted = GroundPainter.Paint(plan, rich ? textureSize : textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
         if (recipe.Materials is { } materials) plan.Notes.AddRange(materials.Problems());

@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 7;
+    public const int CurrentVersion = 8;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -47,6 +47,8 @@ public sealed record VillageRecipe
     public Look Look { get; init; } = Look.Rich;
     public Landmark Landmark { get; init; } = Landmark.Both;
     public Trades Trades { get; init; } = Trades.All;
+    /// <summary>Around everything but the mills.</summary>
+    public CityWall CityWall { get; init; }
     public VillageShape Shape { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
@@ -78,6 +80,9 @@ public sealed record VillageRecipe
     public float RoofPitch { get; init; } = 1;
     public float RoofSag { get; init; } = 1;
     public float Facades { get; init; } = 0.7f;
+
+    public float WallHeight { get; init; } = 1;
+    public float WallTowers { get; init; } = 34;
 
     public float Fences { get; init; } = 0.85f;
     public float Props { get; init; } = 0.7f;
@@ -144,6 +149,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(Look)) throw new FormatException($"Unknown look '{Look}'.");
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
+        if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         var sound = this with { Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
@@ -184,6 +190,8 @@ public static class VillageParameters
         new("pitch", "Buildings", "Roof steepness", "Relative to the style", 0.7f, 1.3f, 0.05f, r => r.RoofPitch, (r, v) => r with { RoofPitch = v }),
         new("sag", "Buildings", "Roof sag", "How tired the ridges look", 0, 2.5f, 0.1f, r => r.RoofSag, (r, v) => r with { RoofSag = v }),
         new("facades", "Buildings", "Facades", "How much houses differ: paint, timber patterns, dormers, flower boxes, stone ground floors", 0, 1, 0.05f, r => r.Facades, (r, v) => r with { Facades = v }),
+        new("wallheight", "City wall", "Height", "Relative to what is usual for the kind of wall, if there is one", 0.7f, 1.5f, 0.05f, r => r.WallHeight, (r, v) => r with { WallHeight = v }),
+        new("towers", "City wall", "Between towers", "Metres from one tower to the next", 16, 80, 2, r => r.WallTowers, (r, v) => r with { WallTowers = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),
         new("fields", "Details", "Fields", "Share of plots with a field behind them", 0, 1, 0.05f, r => r.Fields, (r, v) => r with { Fields = v }),

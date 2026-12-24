@@ -300,7 +300,7 @@ public class VillageTests
     }
 
     /// <summary>Finds the triangle under a point.</summary>
-    private sealed class GroundMesh
+    internal sealed class GroundMesh
     {
         private const int Grid = 64;
         private readonly MeshData _mesh;
@@ -337,7 +337,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", "citywall", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Distinct(taken);

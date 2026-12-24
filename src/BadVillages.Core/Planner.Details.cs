@@ -18,6 +18,10 @@ public sealed partial class Planner
             _occupied.Take(b.Footprint.Grow(0.35f));
             _occupied.Take(b.ApproachArea.Grow(0.3f));
         }
+        if (_plan.Rampart is not { } wall) return;
+        // Nobody leaves a tree where it helps an attacker, least of all in front of a gate.
+        foreach (var solid in wall.Solids()) _occupied.Take(solid.Grow(2));
+        foreach (var gate in wall.Gates) _occupied.Take(new Obb(gate.Area.ToWorld(0, gate.Kind == GateKind.Street ? 9 : 1), gate.Area.Half + new Vector2(1, gate.Kind == GateKind.Street ? 9 : 2), gate.Area.Yaw));
     }
 
     // ---------------------------------------------------------------- one plot
@@ -366,6 +370,7 @@ public sealed partial class Planner
             }
         }
 
+        PlaceWall();
         foreach (var b in _plan.Bridges) _plan.Instances.Add(new Instance(b.Model, new Vector3(b.Area.Center.X, b.Deck, b.Area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, b.Area.Yaw), Vector3.One));
 
         var posts = new HashSet<(int, int)>();

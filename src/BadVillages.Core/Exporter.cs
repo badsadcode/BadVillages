@@ -209,8 +209,8 @@ public static class Exporter
 
     private static string AtlasFile(Village village) => AtlasName(village) + "_atlas.png";
     private static string NormalFile(Village village) => AtlasName(village) + "_atlas_normal.png";
-    /// <summary>Villages of one style share an atlas, except those with materials of their own.</summary>
-    private static string AtlasName(Village village) => Atlas.OwnKey(BuildingStyle.Find(village.Recipe.Style), village.Recipe.Materials) is null ? village.Recipe.Style : FileName(village.Recipe.Name);
+    /// <summary>Villages of one style share an atlas, except those with materials of their own or a city wall.</summary>
+    private static string AtlasName(Village village) => Atlas.OwnKey(BuildingStyle.Find(village.Recipe.Style), village.Recipe.Materials, village.Recipe.CityWall) is null ? village.Recipe.Style : FileName(village.Recipe.Name);
 
     /// <summary>The texture files that single models refer to.</summary>
     private static List<string> WriteAtlas(Village village, string folder)
@@ -275,9 +275,17 @@ public static class Exporter
             ["bridges"] = new JsonArray([.. plan.Bridges.Select(b => (JsonNode)new JsonObject { ["deck"] = MathF.Round(b.Deck, 4), ["area"] = Numbers(b.Area.Center.X, b.Area.Center.Y, b.Area.Half.X, b.Area.Half.Y, b.Area.Yaw) })]),
             ["buildings"] = buildings, ["objects"] = objects,
         };
+        if (plan.Rampart is { } wall)
+            root["cityWall"] = new JsonObject
+            {
+                ["kind"] = wall.Kind.ToString(), ["height"] = MathF.Round(wall.Height, 4), ["thickness"] = Rampart.Thickness(wall.Kind), ["ring"] = Area(wall.Ring),
+                ["towers"] = new JsonArray([.. wall.Towers.Select(t => (JsonNode)Box(t))]),
+                ["gates"] = new JsonArray([.. wall.Gates.Select(g => (JsonNode)new JsonObject { ["kind"] = g.Kind.ToString(), ["passage"] = MathF.Round(g.Passage, 4), ["area"] = Box(g.Area) })]),
+            };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 
         JsonArray Downstream(Watercourse w) => new([.. w.Line.Points.Select((p, i) => (p, i)).Where(q => plan.Terrain.Inside(q.p, 0)).Select(q => (JsonNode)Numbers(q.p.X, w.Levels[q.i], q.p.Y))]);
+        static JsonArray Box(Obb b) => Numbers(b.Center.X, b.Center.Y, b.Half.X, b.Half.Y, b.Yaw);
         JsonArray Point(Vector2 p) => Numbers(p.X, plan.Terrain.HeightAt(p), p.Y);
         JsonArray Area(Polygon area) => new([.. area.Points.Select(p => (JsonNode)Numbers(p.X, p.Y))]);
         JsonArray Lines(IEnumerable<Polyline> lines) => new([.. lines.Select(l => (JsonNode)Line(l))]);

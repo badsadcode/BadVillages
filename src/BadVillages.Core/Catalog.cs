@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum ModelKind { Building, Part, Fence, Prop, Nature }
+public enum ModelKind { Building, Part, Fence, Prop, Nature, Wall }
 
 /// <param name="MaxDistance">Where the next level takes over, in metres. After the last level small things disappear.</param>
 public sealed record ModelLod(MeshData Mesh, float MaxDistance);
@@ -19,6 +19,8 @@ public sealed class Catalog
     public const int MaxSteps = 9, MaxRamps = 5;
     public const float RampRise = 0.3f;
 
+    private readonly VillageRecipe _recipe;
+    private readonly BuildingStyle _style;
     private readonly List<Model> _models = [];
     private readonly Dictionary<string, int> _byName = [];
     private readonly Dictionary<(BridgeKind, float, float, float), int> _bridges = [];
@@ -39,6 +41,7 @@ public sealed class Catalog
 
     public Catalog(VillageRecipe recipe, BuildingStyle style)
     {
+        (_recipe, _style) = (recipe, style);
         ulong seed = Rng.Key(recipe.Seed, 100);
         var straw = Array.IndexOf(style.Roofs, RoofKind.Thatch) is >= 0 and var thatch ? Atlas.Roof(thatch) : Atlas.Straw;
         var leaf = Image.Color(style.Colors["leaf"]);
@@ -122,6 +125,22 @@ public sealed class Catalog
     /// <param name="shaftBehind">Whether the shaft points to -Z instead of +Z.</param>
     public int Wheel(bool shaftBehind) => Find("WaterWheel") ?? Register(new Model("WaterWheel", ModelKind.Part,
         [new(BuildingMesher.Wheel(0, shaftBehind), 45), new(BuildingMesher.Wheel(1, shaftBehind), 120), new(BuildingMesher.Wheel(2, shaftBehind), float.PositiveInfinity)]));
+
+    // The city wall. It is seen from far away, so its simplest level never disappears.
+
+    public int WallPanel(int variant) => Rampart("WallPanel" + (char)('A' + variant), (b, m, lod) => m.Panel(b, variant, lod));
+    public int WallJoint() => Rampart("WallJoint", (b, m, lod) => m.Joint(b, lod));
+    public int WallTower() => Rampart("WallTower", (b, m, lod) => m.Tower(b, lod));
+    public int WallGate(GateKind kind, float passage) => Rampart(kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
+    /// <param name="water">How far the water is below the banks.</param>
+    public int WaterGate(float passage, float water) => Rampart($"WaterGate{(int)MathF.Round(passage * 100)}_{(int)MathF.Round(water * 100)}", (b, m, lod) => m.WaterGate(b, passage, water, lod));
+
+    private int Rampart(string name, Action<MeshBuilder, RampartMesher, int> make)
+    {
+        if (Find(name) is { } known) return known;
+        var mesher = new RampartMesher(_recipe.CityWall, Core.Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _style);
+        return Register(new Model(name, ModelKind.Wall, [.. new[] { 50f, 130, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => make(b, mesher, lod)), d))]));
+    }
 
     public int? Find(string name) => _byName.TryGetValue(name, out int i) ? i : null;
 

@@ -16,6 +16,8 @@ public enum Surface
     /// <summary>Beams, posts and fences.</summary>
     Timber,
     Grass, Earth, Paving,
+    /// <summary>City walls of stone or brick.</summary>
+    Masonry,
 }
 
 /// <summary>What covers a surface: a picture from the disk or a generated pattern.</summary>
@@ -100,11 +102,12 @@ public sealed record Materials
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Material? Grass { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Material? Earth { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Material? Paving { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Material? Masonry { get; init; }
 
     [JsonIgnore]
     public Material? this[Surface surface] => surface switch
     {
-        Surface.Wall => Wall, Surface.Boards => Boards, Surface.Stone => Stone, Surface.Roof => Roof, Surface.Roof2 => Roof2, Surface.Timber => Timber, Surface.Grass => Grass, Surface.Earth => Earth, _ => Paving,
+        Surface.Wall => Wall, Surface.Boards => Boards, Surface.Stone => Stone, Surface.Roof => Roof, Surface.Roof2 => Roof2, Surface.Timber => Timber, Surface.Grass => Grass, Surface.Earth => Earth, Surface.Paving => Paving, _ => Masonry,
     };
 
     /// <summary>With one surface changed, or null once nothing is left.</summary>
@@ -115,7 +118,8 @@ public sealed record Materials
         {
             Surface.Wall => old with { Wall = material }, Surface.Boards => old with { Boards = material }, Surface.Stone => old with { Stone = material },
             Surface.Roof => old with { Roof = material }, Surface.Roof2 => old with { Roof2 = material }, Surface.Timber => old with { Timber = material },
-            Surface.Grass => old with { Grass = material }, Surface.Earth => old with { Earth = material }, _ => old with { Paving = material },
+            Surface.Grass => old with { Grass = material }, Surface.Earth => old with { Earth = material },
+            Surface.Paving => old with { Paving = material }, _ => old with { Masonry = material },
         };
         return next == new Materials() ? null : next;
     }
@@ -135,7 +139,7 @@ public sealed record Materials
     public static string Name(Surface surface) => surface switch
     {
         Surface.Wall => "the walls", Surface.Boards => "the boards", Surface.Stone => "the stonework", Surface.Roof => "the roofs", Surface.Roof2 => "the second roofs", Surface.Timber => "the timber",
-        Surface.Grass => "the grass", Surface.Earth => "the earth", _ => "the paving",
+        Surface.Grass => "the grass", Surface.Earth => "the earth", Surface.Paving => "the paving", _ => "the city wall",
     };
 
     /// <summary>The material of a surface if it can be painted.</summary>

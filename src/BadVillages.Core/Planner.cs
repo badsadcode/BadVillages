@@ -16,23 +16,41 @@ public sealed partial class Planner
     private readonly Terrain _terrain;
     private readonly VillagePlan _plan;
     private readonly ulong _seed;
+    private readonly float _room;
 
     /// <param name="land">Existing ground to build on. Without it the recipe makes its own hills.</param>
-    public static VillagePlan Plan(VillageRecipe recipe, Land? land = null) => Plan(recipe.Checked(), land, true);
+    public static VillagePlan Plan(VillageRecipe recipe, Land? land = null) => Walled(recipe.Checked(), land);
 
-    private static VillagePlan Plan(VillageRecipe recipe, Land? land, bool trades)
+    /// <summary>Close to the end of the land a wall can run out of room. Then the plots move in a little.</summary>
+    private static VillagePlan Walled(VillageRecipe recipe, Land? land)
     {
-        var plan = new Planner(recipe, land, trades).Run();
+        if (recipe.CityWall == CityWall.None) return Plan(recipe, land, true, 3);
+        VillagePlan? first = null;
+        foreach (float room in (float[])[15, 24, 34])
+        {
+            var plan = Plan(recipe, land, true, room);
+            if (plan.Rampart is not null) return plan;
+            first ??= plan;
+        }
+        return first!;
+    }
+
+
+    /// <param name="room">Metres from plots to the end of the land.</param>
+    private static VillagePlan Plan(VillageRecipe recipe, Land? land, bool trades, float room)
+    {
+        var plan = new Planner(recipe, land, trades, room).Run();
         if (plan.Homes >= 3 || !trades || !plan.Plots.Any(p => p.Kind is PlotKind.Smithy or PlotKind.Tavern)) return plan;
         // In a hamlet or on cramped land they would take the place of the people they serve.
-        var without = Plan(recipe, land, false);
+        var without = Plan(recipe, land, false, room);
         if (without.Homes <= plan.Homes) return plan;
         without.Notes.Add("Too few homes fit for a smithy or a tavern, so there is none.");
         return without;
     }
 
-    private Planner(VillageRecipe recipe, Land? land, bool trades)
+    private Planner(VillageRecipe recipe, Land? land, bool trades, float room)
     {
+        _room = room;
         _recipe = recipe;
         _seed = recipe.Seed;
         _style = recipe.Materials?.Tone(BuildingStyle.Find(recipe.Style)) ?? BuildingStyle.Find(recipe.Style);
@@ -60,6 +78,8 @@ public sealed partial class Planner
         DividePlots();
         if (mill && !watermill) PlaceWindmill();
         foreach (var plot in _plan.Plots.ToList()) PlaceBuildings(plot);
+        // Now it is known what there is to protect. The wall wants even ground, and the houses inside have the last word on theirs.
+        RaiseWall();
         // Twice, because easing the slope under one building can tilt the ground of the next.
         LevelGround();
         LevelGround();
@@ -215,7 +235,7 @@ public sealed partial class Planner
             var area = new Obb(position + away * (verge + setback + depth / 2), new Vector2(width, depth) / 2, MathF.Atan2(-away.X, -away.Y) + turn);
             // Around a corner a row of houses starts anew.
             if (model >= 0 && (MathF.Abs(Vector2.Dot(At(street, at - width / 2).Tangent, away)) > 0.16f || MathF.Abs(Vector2.Dot(At(street, at + width / 2).Tangent, away)) > 0.16f)) return false;
-            if (area.Corners().Any(c => !_terrain.Inside(c, 3))) return false;
+            if (area.Corners().Any(c => !_terrain.Inside(c, _room))) return false;
             if (_plan.Plots.Any(p => p.Area.Grow(0.25f).Overlaps(area))) return false;
             if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
             if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;

@@ -40,4 +40,13 @@ Round huts (`round` in a style's `house` block is the chance of one) are a `Hall
 
 ## Bigger places
 
-Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what is usual for a hamlet, a village and a town, and `Planner.DividePlots` lines rows of town houses up wall to wall. City walls and castles would need a planner step of their own. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.
+Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what is usual for a hamlet, a village and a town, and `Planner.DividePlots` lines rows of town houses up wall to wall. 
+
+## City walls (built)
+
+`Planner.RaiseWall` runs after the houses are placed. `Outline` draws a line around everything that has to be inside, `Fit` turns it into a `Rampart` (runs, gates, towers, joints) or says where it does not work, and then that spot is taken inside and the line drawn again. If no line works, `Planner.Walled` plans once more with plots further from the end of the land. `RampartMesher` builds the pieces.
+
+- A new kind of wall is a value in `CityWall`, its measures in `Rampart`, its cases in `RampartMesher` and a material in `Atlas.MasonryOf`. The planner needs no change.
+- Stone and brick have a tile of their own in the atlas, only painted when a recipe has such a wall, so other atlases stay as they were.
+- A wall drawn by hand would be a new `SketchKind` whose line goes to `Fit` instead of the one from `Outline`.
+- A castle would need rooms of its own; its curtain wall could be a second, smaller `Rampart`. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.

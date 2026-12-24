@@ -71,6 +71,8 @@ public sealed class VillagePlan
     public List<Pond> Ponds { get; } = [];
     public List<Watercourse> Watercourses { get; } = [];
     public List<Bridge> Bridges { get; } = [];
+    /// <summary>Null without a city wall.</summary>
+    public Rampart? Rampart { get; set; }
     /// <summary>The track to the mill.</summary>
     public Polyline? Lane { get; set; }
     public List<Plot> Plots { get; } = [];

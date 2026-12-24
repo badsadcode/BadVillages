@@ -65,6 +65,11 @@
             <CheckBox x:Name="SmithyBox" Content="Smithy" ToolTip.Tip="A forge with a wide door, beside the street" />
             <CheckBox x:Name="TavernBox" Content="Tavern" ToolTip.Tip="A large house with a taproom and guest rooms, near the middle" />
           </StackPanel>
+          <TextBlock Classes="group" Text="City wall" />
+          <ComboBox x:Name="WallList" HorizontalAlignment="Stretch" ToolTip.Tip="Around everything but the mills, with gates for roads and streams">
+            <ComboBoxItem Content="None" /><ComboBoxItem Content="Palisade of logs" /><ComboBoxItem Content="Fieldstone, round towers" />
+            <ComboBoxItem Content="Dressed stone, battlements" /><ComboBoxItem Content="Brick, roofed walk" />
+          </ComboBox>
           <TextBlock Classes="group" Text="Shape" />
           <ListBox x:Name="ShapeList" Classes="shapes">
             <ListBoxItem ToolTip.Tip="One street with houses on both sides"><StackPanel><Path Data="M2,13 C9,5 19,17 26,8" /><TextBlock Text="Street" /></StackPanel></ListBoxItem>

@@ -33,7 +33,7 @@ public static class Shapes
     public static void Box(this MeshBuilder b, Strip s, Vector3 min, Vector3 max, Sides sides = Sides.NoBottom) =>
         Box(min, max, sides, (o, r, u) => b.Panel(s, o, Vector3.Normalize(r), Vector3.Normalize(u), r.Length(), u.Length()));
 
-    private static void Box(Vector3 min, Vector3 max, Sides sides, Action<Vector3, Vector3, Vector3> face)
+    internal static void Box(Vector3 min, Vector3 max, Sides sides, Action<Vector3, Vector3, Vector3> face)
     {
         var d = max - min;
         Vector3 x = new(d.X, 0, 0), y = new(0, d.Y, 0), z = new(0, 0, d.Z);

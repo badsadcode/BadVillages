@@ -21,14 +21,14 @@ public static class RichAtlas
     /// <summary>Atlases with materials of somebody's own. Only a few, since every turn of a knob makes another one.</summary>
     private static readonly ConcurrentDictionary<(string, int), Lazy<Surfaces>> Own = new();
 
-    public static Surfaces Get(BuildingStyle style, int size = 2048, Materials? materials = null)
+    public static Surfaces Get(BuildingStyle style, int size = 2048, Materials? materials = null, CityWall wall = CityWall.None)
     {
-        if (Atlas.OwnKey(style, materials) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Surfaces>(() => Paint(style, size, null))).Value;
+        if (Atlas.OwnKey(style, materials, wall) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Surfaces>(() => Paint(style, size, null, CityWall.None))).Value;
         if (Own.Count >= 4 && !Own.ContainsKey((key, size))) Own.Clear();
-        return Own.GetOrAdd((key, size), _ => new Lazy<Surfaces>(() => Paint(materials!.Tone(style), size, materials))).Value;
+        return Own.GetOrAdd((key, size), _ => new Lazy<Surfaces>(() => Paint(materials?.Tone(style) ?? style, size, materials, wall))).Value;
     }
 
-    private static Surfaces Paint(BuildingStyle style, int size, Materials? own)
+    private static Surfaces Paint(BuildingStyle style, int size, Materials? own, CityWall rampart)
     {
         Image color = new(size, size), normal = new(size, size);
         Parallel.For(0, size, y => { for (int x = 0; x < size; x++) normal.Set(x, y, new Vector3(0.5f, 0.5f, 1)); });
@@ -72,6 +72,7 @@ public static class RichAtlas
         Plain(Atlas.Iron, Metal, 0.10f, 9, 9); Plain(Atlas.Hay, new Vector3(0.80f, 0.67f, 0.34f), 0.24f, 5, 26); Plain(Atlas.Soil, C("soil"), 0.18f, 12, 12);
         Plain(Atlas.Water, new Vector3(0.20f, 0.34f, 0.38f), 0.03f, 9, 9); Plain(Atlas.Lime, new Vector3(0.88f, 0.86f, 0.80f), 0.05f, 9, 9); Plain(Atlas.Accent, C("accent"), 0.07f, 9, 9);
         Plain(Atlas.Grass, C("grass"), 0.14f, 14, 14); Plain(Atlas.Dark, new Vector3(0.10f, 0.09f, 0.08f), 0.02f, 9, 9); Plain(Atlas.PlainWood, wood * 1.15f, 0.13f, 3, 16); Plain(Atlas.Gold, new Vector3(0.86f, 0.68f, 0.28f), 0.05f, 9, 9);
+        Atlas.PaintMasonry(rampart, style, own, size, color, normal);
         return new Surfaces(color, normal);
 
         void Fill(Surface? surface, Strip s, Painter paint)

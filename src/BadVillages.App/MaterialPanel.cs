@@ -14,7 +14,7 @@ namespace BadVillages.App;
 public sealed class MaterialPanel : StackPanel
 {
     private const int Thumb = 56, Preview = 288;
-    private static readonly string[] Labels = ["Walls", "Boards", "Stone", "Roofs", "Second roofs", "Timber", "Grass", "Earth", "Paving"];
+    private static readonly string[] Labels = ["Walls", "Boards", "Stone", "Roofs", "Second roofs", "Timber", "Grass", "Earth", "Paving", "City walls"];
 
     private readonly Dictionary<Surface, (Button Button, AvaloniaImage Picture)> _surfaces = [];
     private readonly Dictionary<Pattern, Button> _patterns = [];
@@ -190,6 +190,7 @@ public sealed class MaterialPanel : StackPanel
     private static Core.Image StyleSample(Village village, Surface surface)
     {
         const int size = Thumb * 2, fine = 3;
+        if (surface == Surface.Masonry) return Paint(Atlas.MasonryOf(village.Recipe.CityWall, village.Plan.Style), size);
         Strip? strip = surface switch { Surface.Wall => Atlas.Wall, Surface.Boards => Atlas.Boards, Surface.Stone => Atlas.Stone, Surface.Roof => Atlas.Roof0, Surface.Roof2 => Atlas.Roof1, Surface.Timber => Atlas.Wood, _ => null };
         if (strip is not { } s)
         {

@@ -45,6 +45,19 @@ Plainer places: *log cabins* with porches, stone chimneys and rail fences among 
 
 A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
+### City walls
+
+![A palisade, fieldstone, dressed stone and brick](docs/images/walls.jpg)
+
+Pick one on the left, for any settlement and style:
+
+- **Palisade**: sharpened logs with a walk behind them, watchtowers on posts and a timber gate.
+- **Fieldstone**: a rough stone wall with round towers under pointed roofs.
+- **Dressed stone**: battlements, arrow slits and square towers.
+- **Brick**: a roofed walk with loopholes, and one tall tower over each gate.
+
+The wall goes around all homes and farms; mills may stay outside. Streets get a gatehouse, tracks a small gate and streams a grated arch. Two sliders set its height and how far apart the towers are. The stone matches the style's foundations, and *City walls* on the Materials page changes it. Where the land is too tight, plots move in a little to make room, which can cost a few homes. If that does not help either, the app says so and leaves the wall out.
+
 ### Smithy, tavern and facades
 
 A village has a **smithy** and a **tavern** unless you untick them. The tavern stands near the middle, with tables in front, and has a bar, a kitchen and guest beds. The smithy has a wide door, a forge, an anvil and bellows. Each hangs out a sign and takes the place of one of the homes you asked for. Where fewer than three homes would be left, the village does without them.
@@ -65,7 +78,7 @@ The ground gets worn edges, clover and flowers, and up close blades of grass and
 
 ![The same village in its own logs, in brick and slate, and a town in ochre plaster on flagstones](docs/images/materials.jpg)
 
-The **Materials** page on the right changes what covers walls, boards, stonework, both kinds of roof, timber, grass, earth and paving. Each keeps the style's look until you give it one of these:
+The **Materials** page on the right changes what covers walls, boards, stonework, both kinds of roof, timber, grass, earth, paving and city walls. Each keeps the style's look until you give it one of these:
 
 - **A picture from your disk**: PNG, JPG, BMP or TGA, up to 8192 px. Set how many metres it covers, and tint it if you like. If it does not repeat, its edges are blended so that no seam shows. Its normal map comes from its brightness, which suits stone and wood better than printed patterns.
 - **A generated pattern**: 18 of them, from bricks and flagstones to clapboards, slates and turf, each with its colours, size, depth, wear and a seed.
@@ -122,7 +135,7 @@ An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the city wall with its gates and towers, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
@@ -170,7 +183,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 

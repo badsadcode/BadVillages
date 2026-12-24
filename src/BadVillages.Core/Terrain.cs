@@ -13,11 +13,20 @@ public sealed class Terrain
     public float Size { get; }
     public float CellSize => Size / Cells;
 
+    /// <summary>Samples per side of the land this was made from, or 0 if the hills are its own.</summary>
+    private int _landSide;
+
     private Terrain(float size) => Size = size;
 
-    public static Terrain Create(VillageRecipe recipe)
+    public static Terrain Create(VillageRecipe recipe, Land? land = null)
     {
         var terrain = new Terrain(recipe.Size);
+        if (land is not null)
+        {
+            terrain.Edit((p, _) => land.HeightAt(p / recipe.Size + new Vector2(0.5f)));
+            terrain._landSide = land.Side;
+            return terrain;
+        }
         ulong seed = Rng.Key(recipe.Seed, 1);
         var rng = new Rng(seed);
         float angle = rng.Range(0, MathF.Tau);
@@ -36,8 +45,35 @@ public sealed class Terrain
     public bool Inside(Vector2 p, float margin) => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) <= Size / 2 - margin;
 
     /// <summary>Replaces every height with <paramref name="height"/>(point, old height).</summary>
-    public void Edit(Func<Vector2, float, float> height) =>
-        Parallel.For(0, Side, z => { for (int x = 0; x < Side; x++) _heights[z * Side + x] = height(PointAt(x, z), _heights[z * Side + x]); });
+    public void Edit(Func<Vector2, float, float> height) => Parallel.For(0, Side, z =>
+    {
+        for (int x = 0; x < Side; x++)
+        {
+            ref float h = ref _heights[z * Side + x];
+            var p = PointAt(x, z);
+            // Given land has to keep fitting what lies around it.
+            float weight = _landSide > 0 ? Curve.Smooth(0, 10, Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y))) : 1;
+            h += (height(p, h) - h) * weight;
+        }
+    });
+
+    /// <summary>The ground as it is now, in the grid the land came in.</summary>
+    public Land ToLand()
+    {
+        int side = _landSide > 0 ? _landSide : Side;
+        return new Land([.. Enumerable.Range(0, side * side).Select(i => HeightAt((new Vector2(i % side, i / side) / (side - 1) - new Vector2(0.5f)) * Size))]);
+    }
+
+    /// <summary>
+    /// Gives up every detail the land's own grid cannot hold. Whatever is placed after this stands on exactly the
+    /// ground its world will draw.
+    /// </summary>
+    public void SnapToLand()
+    {
+        if (_landSide == 0) return;
+        var land = ToLand();
+        Edit((p, _) => land.HeightAt(p / Size + new Vector2(0.5f)));
+    }
 
     public float HeightAt(Vector2 p) => Sample(_heights, p);
 

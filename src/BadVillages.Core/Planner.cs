@@ -17,15 +17,16 @@ public sealed partial class Planner
     private readonly VillagePlan _plan;
     private readonly ulong _seed;
 
-    public static VillagePlan Plan(VillageRecipe recipe) => new Planner(recipe.Checked()).Run();
+    /// <param name="land">Existing ground to build on. Without it the recipe makes its own hills.</param>
+    public static VillagePlan Plan(VillageRecipe recipe, Land? land = null) => new Planner(recipe.Checked(), land).Run();
 
-    private Planner(VillageRecipe recipe)
+    private Planner(VillageRecipe recipe, Land? land)
     {
         _recipe = recipe;
         _seed = recipe.Seed;
         _style = BuildingStyle.Find(recipe.Style);
         _catalog = new Catalog(recipe, _style);
-        _terrain = Terrain.Create(recipe);
+        _terrain = Terrain.Create(recipe, land);
         _plan = new VillagePlan { Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Street = LayStreet() };
     }
 
@@ -39,6 +40,7 @@ public sealed partial class Planner
         LevelGround();
         LevelGround();
         foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill))) EaseEntrance(plot);
+        _terrain.SnapToLand();
         SetFloors();
         _occupied = new Occupancy(_terrain);
         MarkRoads();

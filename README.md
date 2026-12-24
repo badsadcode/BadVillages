@@ -40,7 +40,7 @@ A 200 m square of hilly land with a street that follows it, fenced plots, houses
 An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
-- `<name>.layout.json`: where every object stands, plus the street, and each building's door and the spot in front of it.
+- `<name>.layout.json`: where every object stands, plus the street, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share one `<style>_atlas.png`; **keep it beside them**.
 
@@ -48,6 +48,24 @@ There are two layouts. *Instanced* gives one node per object, with copies sharin
 
 GLB has no standard way to say "swap this for that at 60 m", so setting up LOD switching is up to the engine.
 In Godot, turn on mipmaps for the shared atlas if single models shimmer in the distance.
+
+## In your own world
+
+![A village on the BadVeggies island](docs/images/island.jpg)
+
+A village can be built on ground that already exists. From the command line:
+
+```powershell
+src/BadVillages.Cli/bin/Release/net10.0/badvillages.exe export --land hill.r32 --size 240 --models all --ground no --out exports/hill
+```
+
+`hill.r32` is a square of 32-bit float heights in metres, row by row from -Z to +Z, covering `--size` metres. Back come, besides the usual files:
+
+- `<name>.heights.r32`: the same grid with streets and plots graded in. The borders are unchanged, so it drops back into place, and everything in the layout stands on exactly this ground.
+- `<name>_ground.png`: roads, yards and fields to lay over your own grass; alpha says how much of it is gone.
+- `<name>_clearing.png`: white where nothing wild should grow.
+
+The [BadVeggies demo](https://github.com/badsadcode/BadVeggies/tree/main/demo) does this in Godot. The app itself still makes its own hills.
 
 ## What it costs
 

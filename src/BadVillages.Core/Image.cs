@@ -26,16 +26,17 @@ public sealed class Image(int width, int height)
         return new Vector3(Pixels[i], Pixels[i + 1], Pixels[i + 2]) / 255;
     }
 
-    /// <summary>A PNG without alpha, since nothing here is transparent.</summary>
-    public byte[] ToPng()
+    /// <param name="alpha">Most pictures here have nothing transparent and go without.</param>
+    public byte[] ToPng(bool alpha = false)
     {
-        var raw = new byte[Height * (Width * 3 + 1)];
+        int channels = alpha ? 4 : 3;
+        var raw = new byte[Height * (Width * channels + 1)];
         for (int y = 0, o = 0; y < Height; y++)
         {
             // The "up" filter: smooth painted textures shrink to about half with it.
             raw[o++] = 2;
             for (int x = 0; x < Width; x++)
-                for (int c = 0; c < 3; c++)
+                for (int c = 0; c < channels; c++)
                 {
                     int i = (y * Width + x) * 4 + c;
                     raw[o++] = (byte)(Pixels[i] - (y == 0 ? 0 : Pixels[i - Width * 4]));
@@ -49,7 +50,7 @@ public sealed class Image(int width, int height)
         var header = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header, Width);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), Height);
-        header[8] = 8; header[9] = 2;
+        header[8] = 8; header[9] = (byte)(alpha ? 6 : 2);
         Chunk("IHDR", header); Chunk("IDAT", packed.ToArray()); Chunk("IEND", []);
         return png.ToArray();
 

@@ -22,9 +22,9 @@ public sealed class Village
     public IReadOnlyList<Model> Models => Plan.Catalog.Models;
     public IReadOnlyList<Instance> Instances => Plan.Instances;
 
-    public static Village Generate(VillageRecipe recipe, int textureSize = 1024)
+    public static Village Generate(VillageRecipe recipe, int textureSize = 1024, Land? land = null)
     {
-        var plan = Planner.Plan(recipe);
+        var plan = Planner.Plan(recipe, land);
         Image? atlas = null, painted = null;
         var ground = new MeshData[GroundErrors.Length];
         Parallel.Invoke(

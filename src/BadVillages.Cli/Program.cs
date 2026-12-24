@@ -30,12 +30,12 @@ static int Run(string[] args)
     recipe = recipe.Checked();
 
     string folder = Take("out", "out"), views = Take("views", string.Join(',', Cameras.Names)), size = Take("size-px", "1600x900"), level = Take("lod", "-1"), mode = Take("mode", "shaded"),
-        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes");
+        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes"), landFile = Take("land", "");
     if (options.Count > 0) throw new ArgumentException($"Unknown option --{options.Keys.First()}. Run 'badvillages help'.");
     if (!int.TryParse(textures, out int textureSize) || textureSize is not (512 or 1024 or 2048 or 4096)) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
 
     var clock = Stopwatch.StartNew();
-    var village = Village.Generate(recipe, textureSize);
+    var village = Village.Generate(recipe, textureSize, landFile == "" ? null : Land.Load(landFile));
     Console.WriteLine($"{recipe.Name}, seed {recipe.Seed}, {recipe.Style}: generated in {clock.ElapsedMilliseconds} ms");
     foreach (var note in village.Plan.Notes) Console.WriteLine("  Note: " + note);
     switch (command)
@@ -52,6 +52,7 @@ static int Run(string[] args)
                 _ => models.Split(',').Select(n => village.Models.ToList().FindIndex(m => m.Name.Equals(n, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i ? i
                     : throw new ArgumentException($"No model '{n}'. Available: {string.Join(", ", village.Models.Select(m => m.Name))}.")),
             };
+            if (landFile != "") files.AddRange(Exporter.WriteLand(village, folder, recipe.Name));
             if (models != "none") files.AddRange(Exporter.WriteModels(village, Path.Combine(folder, "models"), chosen));
             Stats(village);
             Console.WriteLine($"Wrote {files.Count} files, {files.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
@@ -146,6 +147,7 @@ static void Help()
 
           stats    Triangles, draw calls and models
           export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no  --textures 1024
+                   --land heights.r32 builds on existing ground (a square of 32-bit floats); the graded heights, a ground picture and a clearing map come back with the village
           render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
           sheet    Every model at every level of detail, and the texture atlas
 

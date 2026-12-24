@@ -276,4 +276,47 @@ public class VillageTests
         Assert.Equal(Map(3), Map(3));
         Assert.NotEqual(Map(3), Map(4));
     }
+
+    private static Land Hillside() => new([.. Enumerable.Range(0, 61 * 61).Select(i => 120 + i % 61 * 0.35f + 5 * MathF.Sin(i / 61 * 0.2f))]);
+
+    [Fact]
+    public void GivenLandKeepsItsBorders()
+    {
+        var land = Hillside();
+        var recipe = new VillageRecipe { Seed = 4, Size = 240 };
+        var plan = Planner.Plan(recipe, land);
+        Assert.True(plan.Homes >= 6, $"only {plan.Homes} homes");
+        float changed = 0;
+        for (int i = 0; i <= Terrain.Cells; i++)
+            for (int k = 0; k <= Terrain.Cells; k++)
+            {
+                var p = plan.Terrain.PointAt(i, k);
+                float off = MathF.Abs(plan.Terrain[i, k] - land.HeightAt(p / recipe.Size + new System.Numerics.Vector2(0.5f)));
+                changed = MathF.Max(changed, off);
+                if (i is 0 or Terrain.Cells || k is 0 or Terrain.Cells) Assert.True(off < 0.001f, $"border off by {off} m");
+            }
+        Assert.True(changed > 0.1f, "the ground was not graded at all");
+        var walk = new Walkability(plan);
+        Assert.All(plan.Buildings, b => Assert.True(walk.CanReach(b)));
+    }
+
+    [Fact]
+    public void LandFilesComeBackWithTheVillage()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "badvillages-" + Guid.NewGuid());
+        try
+        {
+            var village = Village.Generate(new VillageRecipe { Seed = 4, Size = 240 }, 512, Hillside());
+            var files = Exporter.WriteLand(village, folder, "Test", 256);
+            var back = Land.Load(files[0]);
+            Assert.Equal(61, back.Side);
+            // What was placed stands on the ground that is handed back, as far as 1 m triangles can follow 4 m ones.
+            foreach (var b in village.Plan.Buildings) Assert.Equal(village.Plan.Terrain.HeightAt(b.Foot), back.HeightAt(b.Foot / 240 + new System.Numerics.Vector2(0.5f)), 0.06f);
+            var clearing = GroundPainter.Clearing(village.Plan);
+            Assert.All(village.Plan.Buildings, b => Assert.True(clearing.Get((int)((b.Footprint.Center.X / 240 + 0.5f) * 256), (int)((b.Footprint.Center.Y / 240 + 0.5f) * 256)).X > 0.95f));
+            Assert.Equal(0, clearing.Get(0, 0).X);
+            Assert.Throws<FormatException>(() => new Land(new float[7]));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
 }

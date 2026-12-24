@@ -36,6 +36,21 @@ public static class Exporter
         }
     }
 
+    /// <summary>
+    /// What a world needs to take a village in on its own ground: the graded heights, a picture of roads, fields and
+    /// worn earth to lay over the grass, and a map of where nothing wild may grow. All cover the same square.
+    /// </summary>
+    public static List<string> WriteLand(Village village, string folder, string name, int pictureSize = 2048)
+    {
+        Directory.CreateDirectory(folder);
+        string Path_(string end) => Path.Combine(folder, FileName(name) + end);
+        List<string> files = [Path_(".heights.r32"), Path_("_ground.png"), Path_("_clearing.png")];
+        village.Plan.Terrain.ToLand().Save(files[0]);
+        File.WriteAllBytes(files[1], GroundPainter.Paint(village.Plan, pictureSize, overlay: true).ToPng(alpha: true));
+        File.WriteAllBytes(files[2], GroundPainter.Clearing(village.Plan).ToPng());
+        return files;
+    }
+
     /// <summary>Models on their own, origin at the floor, one GLB per level. They share one texture file next to them.</summary>
     public static List<string> WriteModels(Village village, string folder, IEnumerable<int> models)
     {
@@ -143,11 +158,11 @@ public static class Exporter
             });
         var buildings = new JsonArray();
         foreach (var b in plan.Buildings)
-            buildings.Add(new JsonObject { ["model"] = b.Plan.Name, ["kind"] = b.Plan.Kind.ToString(), ["plot"] = b.Plot, ["door"] = Numbers(b.Door.X, b.Floor, b.Door.Y), ["outside"] = Point(b.Foot) });
+            buildings.Add(new JsonObject { ["model"] = b.Plan.Name, ["kind"] = b.Plan.Kind.ToString(), ["plot"] = b.Plot, ["door"] = Numbers(b.Door.X, b.Floor, b.Door.Y), ["outside"] = Point(b.Foot), ["walls"] = Numbers(b.Footprint.Center.X, b.Footprint.Center.Y, b.Footprint.Half.X, b.Footprint.Half.Y, b.Footprint.Yaw) });
         var root = new JsonObject
         {
-            ["units"] = "metres, +Y up, right-handed", ["at"] = "position xyz, rotation quaternion xyzw, scale xyz",
-            ["street"] = Line(plan.Street), ["lane"] = plan.Lane is { } lane ? Line(lane) : null, ["buildings"] = buildings, ["objects"] = objects,
+            ["units"] = "metres, +Y up, right-handed", ["walls"] = "centre x z, half width and depth, turn around +Y in radians", ["at"] = "position xyz, rotation quaternion xyzw, scale xyz",
+            ["size"] = plan.Terrain.Size, ["street"] = Line(plan.Street), ["lane"] = plan.Lane is { } lane ? Line(lane) : null, ["buildings"] = buildings, ["objects"] = objects,
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 

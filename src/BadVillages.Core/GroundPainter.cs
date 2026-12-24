@@ -5,7 +5,8 @@ namespace BadVillages.Core;
 /// <summary>Paints grass, roads, yards and fields into one picture for the whole terrain.</summary>
 public static class GroundPainter
 {
-    public static Image Paint(VillagePlan plan, int size)
+    /// <param name="overlay">Only what the village did to the ground; alpha says how much of the grass is gone. For land that has its own look.</param>
+    public static Image Paint(VillagePlan plan, int size, bool overlay = false)
     {
         var t = plan.Terrain;
         var colors = plan.Style.Colors;
@@ -40,16 +41,24 @@ public static class GroundPainter
                 var color = Vector3.Lerp(grass, dry, Math.Clamp(0.32f + broad * 0.8f + fine * 0.25f, 0, 1)) * (0.94f + 0.13f * fine);
                 float steep = t.SlopeAt(p);
                 color = Vector3.Lerp(color, dirt * 0.85f, Curve.Smooth(0.6f, 1.0f, steep + fine * 0.15f) * 0.7f);
+                var added = dirt * 0.01f;
+                float covered = 0.01f; // never quite zero, so the colour is right where alpha fades out
+                void Cover(Vector3 with, float share)
+                {
+                    color = Vector3.Lerp(color, with, share);
+                    added = Vector3.Lerp(added, with, share);
+                    covered += (1 - covered) * share;
+                }
 
                 foreach (var f in plan.Fields)
                 {
                     var q = f.Area.ToLocal(p);
                     var inside = f.Area.Half - Vector2.Abs(q);
                     float edge = MathF.Min(inside.X, inside.Y);
-                    if (edge > 0) color = Vector3.Lerp(color, FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f));
+                    if (edge > 0) Cover(FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f));
                 }
                 foreach (var g in plan.Gardens)
-                    if (g.Contains(p)) color = Vector3.Lerp(color, soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));
+                    if (g.Contains(p)) Cover(soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));
 
                 // Bare earth: worn around walls and through farmyards, solid on paths and roads.
                 float wobble = Noise.Fbm(p.X * 0.55f, p.Y * 0.55f, seed + 20, 2) * 0.8f;
@@ -57,11 +66,14 @@ public static class GroundPainter
                 bare = MathF.Max(bare, 0.36f * t.Sample(yards, p) * Curve.Smooth(-0.5f, 0.7f, broad + fine));
                 bare = MathF.Max(bare, 0.85f * Curve.Smooth(1.15f, 0.35f, t.Sample(paths, p) + wobble * 0.4f));
                 bare = MathF.Max(bare, Track(t.Sample(lane, p), plan.LaneWidth));
-                bare = MathF.Max(bare, Track(t.Sample(street, p), width));
-                color = Vector3.Lerp(color, dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
+                float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
+                bare = MathF.Max(bare, Track(t.Sample(street, p), width) * (overlay ? Curve.Smooth(0, 22, border + wobble * 6) : 1)); // out there the road runs into a meadow
+                Cover(dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
+                if (overlay) color = added / covered;
                 // Grain at the size of the pixels keeps the ground from looking blurred up close.
                 color *= 0.955f + 0.09f * Noise.Hash(x, y, seed) + 0.05f * Noise.Value(p.X * 4.2f, p.Y * 4.2f, seed + 30);
                 image.Set(x, y, color);
+                if (overlay) image.Pixels[(y * size + x) * 4 + 3] = (byte)(covered * 255);
 
                 float Track(float distance, float w)
                 {
@@ -70,6 +82,33 @@ public static class GroundPainter
                     float ruts = 0.80f + 0.20f * Curve.Smooth(0.7f, 0.2f, MathF.Abs(distance - 0.75f));
                     return body * ruts;
                 }
+            }
+        });
+        return image;
+    }
+
+    /// <summary>
+    /// How much of the wild has to go, one pixel per height sample: white on plots, fields and roads, fading out over
+    /// the clearing around them.
+    /// </summary>
+    public static Image Clearing(VillagePlan plan)
+    {
+        const float clearing = 26;
+        var t = plan.Terrain;
+        var street = Distances(t, [plan.Street]);
+        var lane = Distances(t, plan.Lane is { } l ? [l] : []);
+        var image = new Image(Terrain.Side, Terrain.Side);
+        Parallel.For(0, Terrain.Side, z =>
+        {
+            for (int x = 0; x < Terrain.Side; x++)
+            {
+                var p = t.PointAt(x, z);
+                int i = z * Terrain.Side + x;
+                float distance = MathF.Min(street[i] - plan.Recipe.StreetWidth / 2, (lane[i] - plan.LaneWidth / 2) * 2.5f);
+                foreach (var plot in plan.Plots) distance = MathF.Min(distance, plot.Area.Distance(p));
+                foreach (var field in plan.Fields) distance = MathF.Min(distance, field.Area.Distance(p));
+                float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
+                image.Set(x, z, new Vector3(Curve.Smooth(clearing, 2, distance) * Curve.Smooth(0, 12, border)));
             }
         });
         return image;

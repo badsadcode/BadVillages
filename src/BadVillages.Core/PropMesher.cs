@@ -271,6 +271,7 @@ public static class PropMesher
     /// <summary>A wayside shrine: a carved post with a small roofed box and a cross.</summary>
     public static void Shrine(MeshBuilder b, BuildingStyle style, int lod)
     {
+        if (style.RuneStone) { LonghouseMesher.RuneStone(b, lod); return; }
         b.Box(Atlas.Stone, new(-0.45f, -0.4f, -0.45f), new(0.45f, 0.35f, 0.45f));
         b.Box(Atlas.Lime, new(-0.3f, 0.35f, -0.3f), new(0.3f, 1.5f, 0.3f), Sides.Around);
         b.Box(Atlas.Lime, new(-0.4f, 1.5f, -0.38f), new(0.4f, 2.3f, 0.38f), Sides.Around);

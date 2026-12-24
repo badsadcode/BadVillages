@@ -224,7 +224,7 @@ internal static class FenceMesher
     /// <summary>In what the style's houses are plastered with, or whitewash where they are logs.</summary>
     private static void Plastered(MeshBuilder b, BuildingStyle style, Vector3 min, Vector3 max, Sides sides)
     {
-        if (style.House.Walls == WallKind.Logs) b.Box(Atlas.Lime, min, max, sides); else b.Box(Atlas.Wall, min, max, sides);
+        if (style.House.Walls is WallKind.Logs or WallKind.Turf) b.Box(Atlas.Lime, min, max, sides); else b.Box(Atlas.Wall, min, max, sides);
     }
 
     /// <summary>A little roof that keeps rain off the wall. Tiled if the style has tiles, slates or shingles.</summary>

@@ -43,7 +43,7 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
     /// <summary>The boards somebody inside sees when there is no ceiling. <see cref="Build"/> leaves them out.</summary>
     public void Underside(MeshBuilder b)
     {
-        var xs = Columns(Sag > 0.03f ? 4 : 1);
+        var xs = Columns(MathF.Abs(Sag) > 0.03f ? 4 : 1);
         float low = Overhang / HalfSpan * 0.9f;
         var s = Atlas.Boards;
         using var _ = b.Shade(0.6f);
@@ -59,7 +59,7 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
     public void Build(MeshBuilder b, Strip strip, int lod, bool ridgeCap)
     {
         float l = HalfLength, hipAt = 1 - Hip, inner = l - Inset;
-        var xs = Columns(lod == 0 && Sag > 0.03f ? 4 : lod == 1 && Sag > 0.12f ? 2 : 1);
+        var xs = Columns(lod == 0 && MathF.Abs(Sag) > 0.03f ? Sag < -0.2f ? 6 : 4 : lod == 1 && MathF.Abs(Sag) > 0.12f ? 2 : 1);
 
         foreach (int side in (int[])[1, -1])
         {

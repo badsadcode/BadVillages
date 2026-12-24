@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
-public enum WallKind { Logs, Timber, Plaster, Boards, Stone, Clay }
+public enum WallKind { Logs, Timber, Plaster, Boards, Stone, Clay, Turf }
 public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate }
 public enum FenceKind
 {
@@ -33,7 +33,7 @@ public sealed record FenceChoice
     public FenceKind[] Farm { get; init; } = [];
     public FenceKind[] Chapel { get; init; } = [];
 }
-public enum SteepleKind { Onion, Spire, Low }
+public enum SteepleKind { Onion, Spire, Low, Stave }
 public enum MillKind { Post, Tower }
 public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar }
 
@@ -53,7 +53,7 @@ public sealed record HallStyle
     public float Overhang { get; init; } = 0.45f;
     public float GableOverhang { get; init; } = 0.4f;
     public float RoofThickness { get; init; } = 0.2f;
-    /// <summary>How far the middle of the ridge hangs down, in metres.</summary>
+    /// <summary>How far the middle of the ridge hangs down, in metres. Below 0 it rises instead, like an upturned boat.</summary>
     public float[] Sag { get; init; } = [0, 0];
     /// <summary>0 is a plain gable, 1 a full hip, anything between cuts the gable's tip off.</summary>
     public float[] Hip { get; init; } = [0, 0];
@@ -61,6 +61,10 @@ public sealed record HallStyle
     public float Porch { get; init; }
     /// <summary>Chance of being a round hut with a pointed roof instead; houses only.</summary>
     public float Round { get; init; }
+    /// <summary>One room with a long fire in the middle and a hole in the roof for the smoke, instead of a chimney. Always one storey.</summary>
+    public bool OpenFire { get; init; }
+    /// <summary>Posts that lean against the long walls.</summary>
+    public bool Props { get; init; }
     /// <summary>Chance of standing with the narrow end to the street.</summary>
     public float GableToStreet { get; init; }
 }
@@ -84,6 +88,8 @@ public sealed record BuildingStyle
     public required TreeKind[] Trees { get; init; }
     /// <summary>Wayside shrine at the village entrance.</summary>
     public bool Shrine { get; init; }
+    /// <summary>A carved standing stone takes the shrine's place.</summary>
+    public bool RuneStone { get; init; }
     /// <summary>Whether homes have a whitewashed stove with an oven instead of an open fireplace.</summary>
     public bool Stove { get; init; }
     /// <summary>How much its houses can differ from each other.</summary>

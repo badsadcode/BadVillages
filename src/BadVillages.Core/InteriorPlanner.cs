@@ -39,6 +39,7 @@ public sealed class InteriorPlanner
             case BuildingKind.WaterMill: Mill(); break;
             case BuildingKind.Smithy: Smithy(); break;
             case BuildingKind.House when _hall.Round: Hut(); break;
+            case BuildingKind.House or BuildingKind.Tavern when _hall.ChimneyX is null: Longhouse(); break;
             default: House(); break;
         }
         return _plan;
@@ -93,6 +94,41 @@ public sealed class InteriorPlanner
         for (int i = 0; i < 10 && !Against(0, room.Area, "Bed", corner: true); i++) { }
         string[] things = ["Table", "Chest", "Stool", "Sacks", "Bucket", "Shelf", "Barrel", "Stool"];
         for (int i = 0; i < things.Length; i++) if (i < 3 || _rng.Chance(0.6f)) Against(0, room.Area, things[i], corner: things[i] is "Barrel" or "Sacks" or "Chest");
+    }
+
+    /// <summary>One hall around a long fire, and a chamber or kitchen at the end away from the door.</summary>
+    private void Longhouse()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        var fire = Rect.Around(Vector2.Zero, new Vector2(Math.Clamp(inside.Width * 0.11f, 0.6f, 1.3f), 0.4f));
+        var walls = new List<float?>();
+        for (float small = 1.9f; small < inside.Width * 0.32f; small += 0.1f)
+        {
+            float x = _plan.Building.DoorX > 0 ? inside.MinX + small : inside.MaxX - small;
+            if (ClearOfWindows(0, x) && MathF.Abs(x) > fire.MaxX + 1.1f && MathF.Abs(x - _plan.Building.DoorX) > 1.2f) walls.Add(x);
+        }
+        foreach (var wall in walls.OrderBy(_ => _rng.Value()).Append(null).ToList())
+        {
+            _plan.Rooms.Clear(); _plan.Partitions.Clear();
+            _keepClear.RemoveRange(1, _keepClear.Count - 1); // all but the door
+            _places.Clear(); _plan.Furnishings.Clear();
+            _plan.Hearth = new Hearth(fire, 1, 0);
+            Keep(0, fire.Grow(0.15f));
+            if (wall is { } x)
+            {
+                _plan.Rooms.Add(new Room(Main, 0, x < 0 ? inside with { MinX = x + T / 2 } : inside with { MaxX = x - T / 2 }));
+                _plan.Rooms.Add(new Room(IsTavern ? Side : RoomUse.Chamber, 0, x < 0 ? inside with { MaxX = x - T / 2 } : inside with { MinX = x + T / 2 }));
+                _plan.Partitions.Add(new Partition(0, true, x, inside.MinZ, inside.MaxZ, [_rng.Signed() * (inside.Depth / 2 - DoorHalf - 0.5f)]));
+            }
+            else _plan.Rooms.Add(new Room(Main, 0, inside));
+            foreach (var (_, way) in _plan.Doorways()) Keep(0, way.Grow(0.6f));
+            foreach (var room in _plan.Rooms) _places.Add((0, Middle(room)));
+            if (_places.Any(p => !Walk(0).Near(p.At))) continue;
+            if (_plan.Rooms.OrderBy(r => r.Use != RoomUse.Chamber).ThenBy(r => r.Use != Main).ToList().Any(r => Against(0, r.Area, "Bed", corner: true))) break;
+        }
+        // Benches line the walls, as close to the fire as the way past it allows.
+        if (!IsTavern) for (int i = 0; i < 3; i++) Against(0, _plan.Rooms[0].Area, "Bench");
+        foreach (var room in _plan.Rooms.ToList()) Furnish(room);
     }
 
     private void Divide(Rect inside, float chimney, (float X, int Mouth)? wall)

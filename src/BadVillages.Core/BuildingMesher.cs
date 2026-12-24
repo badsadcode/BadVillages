@@ -108,6 +108,8 @@ public static class BuildingMesher
             if (storey > 0 && lod < 2)
                 using (b.Shade(0.45f)) b.Panel(Atlas.Boards, new(-width / 2, storey * h.WallHeight, -depth / 2), Vector3.UnitX, Vector3.UnitZ, width, depth);
         }
+        LonghouseMesher.Props(b, h, lod);
+        LonghouseMesher.Shields(b, h, lod);
         Gable(b, h, roof, Face.Right, lod);
         Gable(b, h, roof, Face.Left, lod);
         foreach (var o in h.Openings)
@@ -371,6 +373,16 @@ public static class BuildingMesher
                 Vector2[] profile = lod == 2 ? [new(1.15f, height + 0.9f), new(1.75f, height + 2), new(0.3f, height + 3.6f), new(0, tip)]
                     : [new(1.2f, height + 0.9f), new(1.65f, height + 1.35f), new(1.8f, height + 1.9f), new(1.5f, height + 2.5f), new(0.8f, height + 3.05f), new(0.32f, height + 3.5f), new(0.1f, height + 4.2f), new(0, tip)];
                 b.Lathe(profile, lod == 0 ? 10 : lod == 1 ? 7 : 5, cover, MathF.PI / 8);
+            }
+            else if (style.Steeple == SteepleKind.Stave)
+            {
+                tip = height + 6.4f;
+                Pyramid(b, cover, r * 1.32f, r * 0.72f, height - 0.15f, height + 1.15f);
+                Stage(0.66f, height + 0.9f, height + 2.1f);
+                Pyramid(b, cover, r * 0.98f, r * 0.46f, height + 2, height + 3);
+                Stage(0.4f, height + 2.8f, height + 3.7f);
+                Pyramid(b, cover, r * 0.64f, 0, height + 3.6f, tip);
+                void Stage(float share, float from, float to) => b.Box(Atlas.Boards, new(-half * share, from, -half * share), new(half * share, to, half * share), Sides.Around);
             }
             else if (style.Steeple == SteepleKind.Low)
             {

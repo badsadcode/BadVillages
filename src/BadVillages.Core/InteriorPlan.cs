@@ -63,7 +63,7 @@ public sealed class InteriorPlan
 
     public HallPlan Hall => Building.Hall;
     /// <summary>Whether the roof can be seen from inside; otherwise there is a ceiling.</summary>
-    public bool OpenRoof => Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy || Hall.Round;
+    public bool OpenRoof => Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy || Hall.Round || Hall.Style.OpenFire && Building.Kind is BuildingKind.House or BuildingKind.Tavern && Hall.ChimneyX is null;
     public float FloorOf(int storey) => storey * Hall.WallHeight + FloorLift;
 
     /// <summary>The floor of a storey between its outer walls. In a round hut this is the square whose corners touch the wall.</summary>

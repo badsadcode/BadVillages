@@ -63,7 +63,7 @@ public class InteriorTests
             if (plan.Building.Kind == BuildingKind.House)
             {
                 Assert.Contains(plan.Furnishings, f => f.Model == "Bed");
-                Assert.True(plan.Hearth is { } h && h.Area.Grow(0.01f).Contains(Rect.Around(new Vector2(plan.Hall.Round ? 0 : plan.Hall.ChimneyX!.Value, 0), new Vector2(0.36f))), $"{name}: the hearth is not under the chimney");
+                Assert.True(plan.Hearth is { } h && h.Area.Grow(0.01f).Contains(Rect.Around(new Vector2(plan.Hall.ChimneyX ?? 0, 0), new Vector2(0.36f))), $"{name}: the hearth is not under the chimney");
             }
             Assert.True(plan.Furnishings.Count >= 3, $"{name} is empty");
         }
@@ -103,7 +103,7 @@ public class InteriorTests
         }
     }
 
-    [Theory, InlineData("slavic"), InlineData("medieval"), InlineData("cabins"), InlineData("stonehuts"), InlineData("mudhuts")]
+    [Theory, InlineData("slavic"), InlineData("medieval"), InlineData("cabins"), InlineData("stonehuts"), InlineData("mudhuts"), InlineData("viking"), InlineData("vikingturf")]
     public void InteriorMeshesAreSoundAndAffordable(string style)
     {
         for (ulong seed = 1; seed <= 6; seed++)

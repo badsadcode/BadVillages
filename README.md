@@ -43,6 +43,10 @@ Switching moves every setting to what is usual there, except those you have chan
 
 Plainer places: *log cabins* with porches, stone chimneys and rail fences among conifers; *stone huts* under thatch and turf behind stone walls; and *mud huts* with smoothed clay walls, a painted foot and wattle fences. More than half of the homes in the two hut styles are round, the rest rectangular. In a town, the rows of houses are always rectangular.
 
+![Viking longhouses, a turf house, and the long fire in the middle of one](docs/images/viking.jpg)
+
+*Viking*: longhouses with ridges that rise in the middle, props leaning against the walls, dragon heads, painted shields, a stave church and a rune stone by the road. *Viking turf houses*: the same life behind walls of stacked sods. Neither has chimneys. The hall has one long fire under a hole in the roof, and the tavern is a mead hall.
+
 A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
 ### City walls

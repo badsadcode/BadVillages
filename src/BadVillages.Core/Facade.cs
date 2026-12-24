@@ -20,6 +20,9 @@ public sealed record FacadeStyle
     public float Crowns { get; init; }
     public float Finials { get; init; }
     public float NoShutters { get; init; }
+    public float Shields { get; init; }
+    /// <summary>Carved heads instead of crossed boards.</summary>
+    public bool Dragons { get; init; }
 }
 
 /// <summary>How one building differs from its neighbours without being built differently.</summary>
@@ -41,6 +44,10 @@ public sealed record Facade
     public bool Crowns { get; init; }
     /// <summary>Crossed boards at the ends of the ridge.</summary>
     public bool Finials { get; init; }
+    /// <summary>The finials are dragons.</summary>
+    public bool Dragons { get; init; }
+    /// <summary>Round shields on the front wall.</summary>
+    public bool Shields { get; init; }
     /// <summary>Middles of the dormers in the front slope of the roof.</summary>
     public IReadOnlyList<float> Dormers { get; init; } = [];
 
@@ -63,6 +70,7 @@ public sealed record Facade
         };
         bool bare = Roll() < style.NoShutters, dormers = Roll() < style.Dormers;
         float shift = rng.Signed();
+        facade = facade with { Dragons = style.Dragons && facade.Finials, Shields = Roll() < style.Shields };
         if (bare && !facade.FlowerBoxes)
             hall = hall with { Openings = [.. hall.Openings.Select(o => o.Kind == OpeningKind.ShutteredWindow ? o with { Kind = OpeningKind.Window } : o)] };
         if (dormers) facade = facade with { Dormers = PlaceDormers(hall, shift) };

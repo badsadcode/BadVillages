@@ -68,7 +68,9 @@ internal static class FacadeMesher
         var f = h.Facade;
         foreach (float x in f.Dormers) Dormer(b, h, x, lod);
         if (h.FrontGable > 0) FrontGable(b, h, lod);
+        LonghouseMesher.SmokeHole(b, h, roof, lod);
         if (!f.Finials || lod == 2) return;
+        if (f.Dragons) { foreach (int end in (int[])[1, -1]) LonghouseMesher.Dragon(b, roof, end, lod); return; }
         float top = roof.RidgeY + roof.Thickness;
         foreach (int end in (int[])[1, -1])
             foreach (int side in (int[])[1, -1])

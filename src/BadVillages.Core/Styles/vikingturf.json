@@ -1,0 +1,19 @@
+{
+  "id": "vikingturf",
+  "name": "Viking turf houses",
+  "house": {"walls": "turf", "gable": "boards", "roof": 0, "length": [9.5, 13], "depth": [5.4, 6.1], "wallHeight": [2.05, 2.25], "pitch": [37, 43], "overhang": 0.3, "gableOverhang": 0.3, "roofThickness": 0.36, "sag": [-0.45, -0.15], "openFire": true, "gableToStreet": 0.65},
+  "barn": {"walls": "turf", "gable": "boards", "roof": 0, "length": [9, 11.5], "depth": [6, 6.6], "wallHeight": [2.8, 3], "pitch": [36, 41], "overhang": 0.3, "gableOverhang": 0.25, "roofThickness": 0.36, "sag": [-0.3, -0.1]},
+  "chapel": {"walls": "turf", "gable": "boards", "roof": 0, "length": [8.6, 9.4], "depth": [5.6, 6], "wallHeight": [3.2, 3.5], "pitch": [46, 50], "overhang": 0.35, "gableOverhang": 0.3, "roofThickness": 0.34},
+  "steeple": "stave",
+  "mill": "post",
+  "bridge": "timber",
+  "roofs": ["turf", "shingles"],
+  "yardFence": "stoneWall",
+  "chapelFence": "stoneWall",
+  "otherFences": {"yard": ["roundpole", "stakes", "wattle"], "farm": ["stoneWall", "roundpole"], "chapel": ["roundpole", "stakes"]},
+  "trees": ["birch", "birch", "conifer", "birch"],
+  "shrine": true,
+  "runeStone": true,
+  "facade": {"walls": ["#ffffff", "#e6e0c8", "#d6e0c8", "#e8d4bc"], "roofs": ["#ffffff", "#f2ecc8", "#dfe8d0"], "paints": ["#8a2f22", "#2f4a5c", "#c49a3c"], "finials": 0.45, "dragons": true, "shields": 0.3, "noShutters": 1},
+  "colors": {"wall": "#6c6a40", "wallGap": "#4d3a29", "boards": "#75604b", "stone": "#74757a", "roof0": "#64773a", "roof1": "#5c5046", "wood": "#57432f", "door": "#7a3a28", "frame": "#a08a66", "shutter": "#7a3a28", "accent": "#a8322a", "grass": "#60793f", "grassDry": "#8f9057", "dirt": "#7c6e5a", "soil": "#4c3c30", "crop": "#b8a85c", "leaf": "#5a7842"}
+}

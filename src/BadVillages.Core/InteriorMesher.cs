@@ -31,6 +31,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 else Plinth(b, plan.Building.Half, 0);
                 if (_hall.Porch) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
+                if (!_hall.Round && !IsChapel) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
             }
             if (_hall.Round) RoundRoom(b);
             else using (b.Push(ToBuilding)) Storey(b, storey);
@@ -98,11 +99,12 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         if (plan.Hearth is { } hearth)
         {
             float top = floor + h.WallHeight;
-            if (plan.Building.Kind == BuildingKind.Smithy) Forge(b, hearth);
+            if (_hall.ChimneyX is null) LonghouseMesher.LongFire(b, hearth.Area, Lift);
+            else if (plan.Building.Kind == BuildingKind.Smithy) Forge(b, hearth);
             else if (storey == 0) Fireplace(b, hearth);
             else b.Box(Atlas.Lime, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, top, 0.36f), Sides.Around);
             // Only seen while the storey above is hidden.
-            b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
+            if (_hall.ChimneyX is not null) b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
         }
         if (storey == 0 && plan.Stair is { } stair) Stairs(b, stair);
     }
@@ -424,7 +426,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         if (!plan.OpenRoof) { Ceiling(b, InteriorPlan.Inside(h, h.Storeys - 1), h.TopHeight - Slab); return; }
 
         roof.Underside(b);
-        if (plan.Hearth is { } forge) b.Box(Atlas.Stone, new(forge.ChimneyX - 0.36f, h.TopHeight, -0.36f), new(forge.ChimneyX + 0.36f, h.RidgeHeight, 0.36f), Sides.Around);
+        if (plan.Hearth is { } forge && h.ChimneyX is not null) b.Box(Atlas.Stone, new(forge.ChimneyX - 0.36f, h.TopHeight, -0.36f), new(forge.ChimneyX + 0.36f, h.RidgeHeight, 0.36f), Sides.Around);
         // Ties across the hall, with a post up to the ridge.
         for (int i = 1; i < h.BaysX + 1; i++)
         {
@@ -436,6 +438,8 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             foreach (int s in (int[])[1, -1])
             {
                 b.Beam(new(x, y + 0.1f, s * half * 0.45f), new(x, y + half * 0.5f, 0), Vector3.UnitX, 0.12f, 0.12f, false);
+                // The walls of a longhouse are so low that a brace would cross its windows.
+                if (h.Style.OpenFire && h.Openings.Any(o => o.Face == (s > 0 ? Face.Front : Face.Back) && MathF.Abs(s * o.Along - x) < o.Width / 2 + 0.1f)) continue;
                 b.Beam(new(x, y - 0.7f, s * half), new(x, y, s * (half - 0.7f)), Vector3.UnitX, 0.12f, 0.12f, false);
             }
         }

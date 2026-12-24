@@ -128,9 +128,9 @@ public static class Atlas
         Vector3 C(string name) => style.Colors.TryGetValue(name, out var hex) ? Image.Color(hex) : throw new FormatException($"Style '{style.Id}' has no colour '{name}'.");
         Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"),
             shutter = C("shutter"), accent = C("accent"), dirt = C("dirt");
-        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay;
+        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay, sods = style.House.Walls == WallKind.Turf;
 
-        Fill(Surface.Wall, Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Wall, Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : sods ? (u, v) => RichAtlas.Sods(u, v, wall, gap).Color : (u, v) => Plaster(u, v, wall, dirt));
         Fill(Surface.Boards, Boards, (u, v) => Planks(u, v, boards, 34) * Ends(v));
         Fill(Surface.Stone, Stone, (u, v) => Stones(u, v, stone));
         Fill(Surface.Roof, Roof0, RoofPainter(style.Roofs[0], C("roof0")));

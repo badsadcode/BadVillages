@@ -34,9 +34,9 @@ public static class RichAtlas
         Parallel.For(0, size, y => { for (int x = 0; x < size; x++) normal.Set(x, y, new Vector3(0.5f, 0.5f, 1)); });
         Vector3 C(string name) => Image.Color(style.Colors[name]);
         Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"), shutter = C("shutter"), dirt = C("dirt");
-        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay;
+        bool logs = style.House.Walls == WallKind.Logs, clay = style.House.Walls == WallKind.Clay, sods = style.House.Walls == WallKind.Turf;
 
-        Fill(Surface.Wall, Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Wall, Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : clay ? (u, v) => Clay(u, v, wall, gap) : sods ? (u, v) => Sods(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
         Fill(Surface.Boards, Atlas.Boards, (u, v) => Planks(u, v, boards, 34, true) * Ends(v));
         Fill(Surface.Stone, Atlas.Stone, (u, v) => Stones(u, v, stone));
         Fill(Surface.Roof, Atlas.Roof0, Roof(style.Roofs[0], C("roof0")));
@@ -174,6 +174,26 @@ public static class RichAtlas
         var tone = Vary(Vector3.Lerp(color, paint, foot), 0.97f + 0.12f * broad + 0.035f * finger + 0.03f * sand, 0.05f * broad) * (1 - 0.28f * crack);
         tone = Vector3.Lerp(tone, new Vector3(0.80f, 0.68f, 0.42f), straw * 0.42f * (1 - 0.6f * foot));
         return new Dot(tone * (1 - 0.16f * Curve.Smooth(0.84f, 1, v)), 0.014f + 0.010f * broad + 0.006f * finger + 0.0015f * straw + 0.0008f * sand - 0.005f * crack);
+    }
+
+    /// <summary>Turf cut into slanting bricks, one row leaning left and the next right, with a flat strip of sod after every few.</summary>
+    internal static Dot Sods(float u, float v, Vector3 color, Vector3 earth)
+    {
+        const int columns = 54, rows = 16;
+        float sway = Noise.Value(u * 18, v * 4, 230, 18) * 0.10f, y = v * rows + sway;
+        int row = (int)MathF.Floor(y);
+        float fy = y - row, grain = Noise.Fbm(u * 90, v * 34, 231, 4, 0.6f, 90), roots = Noise.Value(u * 420, v * 60, 232, 420);
+        float weather = Noise.Fbm(u * 8, v * 4, 233, 3, 0.55f, 8);
+        bool strip = row % 4 == 3;
+        float x = u * columns + (strip ? 0 : row % 2 == 0 ? fy : 1 - fy) * 0.95f + 0.08f * grain;
+        int column = (int)MathF.Floor(x);
+        float fx = x - column, random = strip ? 0.5f : Noise.Hash((column % columns + columns) % columns, row, 234);
+        float side = strip ? 1 : MathF.Min(fx, 1 - fx), edge = MathF.Min(side * 1.2f, MathF.Min(fy, 1 - fy));
+        // The upper side of every sod still has its grass on.
+        float green = Math.Clamp(0.25f + 0.55f * Curve.Smooth(0.45f, 0.95f, fy) + 0.5f * weather + 0.35f * (random - 0.5f) + (strip ? 0.3f : 0), 0, 1);
+        var tone = Vary(Vector3.Lerp(earth, color, green), 0.86f + 0.24f * random + 0.22f * grain + 0.10f * roots, 0.10f * (random - 0.5f));
+        float joint = Curve.Smooth(0.14f, 0.03f, edge);
+        return new Dot(tone * (1 - 0.5f * joint) * Ends(v), 0.030f * (1 - joint) + 0.008f * grain + 0.004f * roots + 0.010f * random);
     }
 
     private static Dot Planks(float u, float v, Vector3 color, int count, bool nails)

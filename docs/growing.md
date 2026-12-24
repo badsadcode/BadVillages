@@ -36,6 +36,8 @@ A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageSha
 
 A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and one in `RichAtlas` and perhaps a case in the mesher; `WallKind.Clay` is an example.
 
+Longhouses are ordinary halls with extras from `LonghouseMesher`. In a style's `house` block, `openFire` swaps the chimney for a long fire (`InteriorPlanner.Longhouse`), `props` adds the leaning posts, and a `sag` below 0 raises the middle of the ridge. `dragons` and `shields` are in the `facade` block.
+
 Round huts (`round` in a style's `house` block is the chance of one) are a `HallPlan` with `Round` set. `HutMesher` builds them from twelve flat sides, so doors and windows are the same as anywhere else, and `MeshBuilder.Round` shades them smoothly. Inside, `InteriorPlan.Inside` is the square that fits in the circle, and the planner works in that. A round tower for a city wall could start from the same sides.
 
 ## Bigger places

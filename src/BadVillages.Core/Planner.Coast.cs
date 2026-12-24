@@ -11,13 +11,24 @@ public sealed partial class Planner
     private const float DeckHeight = 0.75f, PierWidth = 2.2f;
 
     private Sea? _sea;
-    private string? _noSea;
+    private string? _noSea, _noQuay;
+    /// <summary>What lies on the water already.</summary>
+    private readonly List<Obb> _afloat = [];
 
     private void FindSea(Sketch sketch)
     {
-        if (sketch.Coast is not { } coast) return;
+        if (sketch.Coast is not { } coast)
+        {
+            if (sketch.Quay is not null) _noQuay = "A quay needs a coast to stand on.";
+            return;
+        }
         if (_terrain.LandStep > 0) _noSea = "Land from a file keeps the water it has, so there is no sea.";
-        else _sea = Sea.From(coast, _recipe.Size, out _noSea);
+        else if (sketch.Quay is { } drawn && new Polyline(drawn.Points).Length >= 14 && Sea.From(coast, _recipe.Size, out _, drawn.Points) is { } harbour) _quay = new Quay(drawn.Points, _sea = harbour);
+        else
+        {
+            _sea = Sea.From(coast, _recipe.Size, out _noSea);
+            if (_sea is not null && sketch.Quay is not null) _noQuay = "The quay is too short, or it crosses itself or the coast. Pull its corners apart.";
+        }
     }
 
     /// <summary>Roads end on the beach.</summary>
@@ -43,6 +54,7 @@ public sealed partial class Planner
     private void ShapeSea()
     {
         if (_noSea is not null) _plan.Notes.Add(_noSea);
+        if (_noQuay is not null) _plan.Notes.Add(_noQuay);
         if (_sea is not { } sea) return;
         var coast = sea.Coast.Points.Where(p => _terrain.Inside(p, 1)).Select(_terrain.HeightAt).Order().ToList();
         if (coast.Count == 0) coast = [0];
@@ -69,6 +81,12 @@ public sealed partial class Planner
         if (_sea is not { } sea) return;
         _catalog.NeedShore();
         if (_plan.Streets.Count == 0) return;
+        if (_quay is { } quay)
+        {
+            _catalog.NeedPort();
+            PlaceJetties(quay, sea);
+            PlaceMole(quay, sea);
+        }
         PlacePiers(sea);
         PlaceHuts(sea);
     }
@@ -77,7 +95,7 @@ public sealed partial class Planner
     {
         var rng = Stream(660);
         int wanted = (int)_recipe.Piers;
-        if (wanted == 0) return;
+        if (wanted <= _plan.Piers.Count) return;
         var heart = Heart() ?? _plan.Streets[0].At(_plan.Streets[0].Length / 2).Position;
         var ends = _plan.Streets.Where(s => !s.IsLoop).SelectMany(s => new[] { s.Points[0], s.Points[^1] }).Where(p => sea.Distance(p) < _recipe.Beach + 2).ToList();
         // A stronghold has a small gate towards the water.
@@ -90,6 +108,7 @@ public sealed partial class Planner
             var way = -Vector2.Normalize(sea.Inland(at) + sea.Inland(at + sea.Inland(at) * 5) + sea.Inland(at - sea.Inland(at) * 8));
             Vector2 root = at - way * 4, head = at + way * 22;
             if (!_terrain.Inside(root, 5) || !_terrain.Inside(head, 6) || sea.Distance(head) > -13 || sea.Distance(root) < 2) continue;
+            if (_quay is { } quay && (quay.Distance(at) < 9 || quay.Mole is { } mole && mole.Area.Grow(9).Contains(head))) continue;
             if (_plan.Watercourses.Any(w => w.Distance(at) < 9 || w.Distance(head) < 9) || _plan.Ponds.Any(w => w.Shore.Distance(root, 20) < 4) || AtWall(root, 5) && !gates.Any(g => Vector2.Distance(g, root) < 5)) continue;
             var (nearest, street, _) = _plan.Nearest(root);
             // Nobody carries a pier's track through a rampart.
@@ -142,6 +161,7 @@ public sealed partial class Planner
             var inland = sea.Inland(at);
             float back = MathF.Max(_recipe.Beach * 0.75f, 4.5f) + 2 + rng.Value() * 1.5f + half.Y, turn = rng.Signed() * 0.12f;
             var area = new Obb(at + inland * back, half + new Vector2(0.9f, 1.1f), MathF.Atan2(-inland.X, -inland.Y) + turn);
+            if (_quay?.Near(at).Distance < 9 || OnApron(area)) continue;
             if (area.Corners().Any(c => !_terrain.Inside(c, 4)) || sea.Touches(area, 3) || _plan.Plots.Any(p => p.Area.Grow(0.8f).Overlaps(area)) || _plan.Commons.Any(g => g.Touches(area, 0.5f)) || WallTouches(area, 1.5f)) continue;
             if (_plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 2)) || _plan.Bridges.Any(b => b.Area.Grow(1).Overlaps(area))) continue;
             if (_plan.Streets.Any(r => r.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.6f)) || _plan.Tracks.Any(r => r.Points.Any(q => area.Distance(q) < _plan.LaneWidth / 2 + 0.6f)) || _plan.Piers.Any(p => p.Area.Grow(1.2f).Overlaps(area))) continue;
@@ -157,7 +177,7 @@ public sealed partial class Planner
     /// <summary>The beach meets the planks, and the posts reach the seabed.</summary>
     private void BuildPiers()
     {
-        foreach (var pier in _plan.Piers)
+        foreach (var pier in _plan.Piers.Where(p => !p.Quay))
             _terrain.Edit((p, h) =>
             {
                 // Whatever a track heaped up here must not bury the planks.
@@ -184,24 +204,28 @@ public sealed partial class Planner
             if (rng.Chance(_recipe.Props * 0.55f)) Against(hut, name, half, rng, true);
     }
 
+    /// <summary>Puts a boat on the water, if there is room for it and enough water under its keel.</summary>
+    private bool Float(Rng rng, int model, Vector2 at, float yaw, Vector2 half)
+    {
+        var area = new Obb(at, half, yaw);
+        float water = float.MaxValue;
+        var sea = _sea!;
+        foreach (var p in area.Samples(1)) { if (!_terrain.Inside(p, 2)) return false; water = MathF.Min(water, sea.Level - _terrain.HeightAt(p)); }
+        if (water < (half.Y > 5 ? 1.7f : half.Y > 3 ? 0.8f : 0.4f) || _afloat.Any(o => o.Grow(0.35f).Overlaps(area)) || _plan.Piers.Any(p => p.Area.Grow(0.15f).Overlaps(area) || p.Head is { } h && h.Grow(0.15f).Overlaps(area))) return false;
+        _afloat.Add(area);
+        // No two boats lie quite the same on the water.
+        var turn = Quaternion.CreateFromYawPitchRoll(yaw, rng.Signed() * 0.015f, rng.Signed() * 0.04f);
+        _plan.Instances.Add(new Instance(model, new Vector3(at.X, sea.Level, at.Y), turn, Vector3.One));
+        return true;
+    }
+
     private void FurnishShore()
     {
         if (_sea is not { } sea) return;
         var rng = Stream(680);
         float props = _recipe.Props, beach = _recipe.Beach;
-        var afloat = new List<Obb>();
-        bool Float(string model, Vector2 at, float yaw, Vector2 half)
-        {
-            var area = new Obb(at, half, yaw);
-            float water = float.MaxValue;
-            foreach (var p in area.Samples(1)) { if (!_terrain.Inside(p, 2)) return false; water = MathF.Min(water, sea.Level - _terrain.HeightAt(p)); }
-            if (water < (half.Y > 3 ? 0.8f : 0.4f) || afloat.Any(o => o.Grow(0.35f).Overlaps(area)) || _plan.Piers.Any(p => p.Area.Grow(0.15f).Overlaps(area) || p.Head is { } h && h.Grow(0.15f).Overlaps(area))) return false;
-            afloat.Add(area);
-            // No two boats lie quite the same on the water.
-            var turn = Quaternion.CreateFromYawPitchRoll(yaw, rng.Signed() * 0.015f, rng.Signed() * 0.04f);
-            _plan.Instances.Add(new Instance(_catalog[model], new Vector3(at.X, sea.Level, at.Y), turn, Vector3.One));
-            return true;
-        }
+        FurnishQuay();
+        bool Float(string model, Vector2 at, float yaw, Vector2 half) => this.Float(rng, _catalog[model], at, yaw, half);
 
         Vector2 small = new(0.85f, 2.4f), large = new(1.35f, 4.2f);
         string Rowboat() => rng.Chance(0.5f) ? "RowboatA" : "RowboatB";
@@ -228,8 +252,8 @@ public sealed partial class Planner
                 if (!wanted) continue;
                 var at = pier.Head is { } head ? head.ToWorld((rng.Chance(0.5f) ? 1 : -1) * (head.Half.X - 0.8f), rng.Signed() * 0.6f) : pier.Area.ToWorld(edge * (pier.Area.Half.X - 0.4f), z);
                 var spot = new Obb(at, new Vector2(MathF.Min(reach, 0.45f), reach), pier.Area.Yaw);
-                if (afloat.Any(o => o.Overlaps(spot))) continue;
-                afloat.Add(spot);
+                if (_afloat.Any(o => o.Overlaps(spot))) continue;
+                _afloat.Add(spot);
                 _plan.Obstacles.Add(spot);
                 _plan.Instances.Add(new Instance(_catalog[name], new Vector3(at.X, pier.Deck, at.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, name == "NetPile" ? turn : pier.Area.Yaw + MathF.PI / 2), Vector3.One));
             }

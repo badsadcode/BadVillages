@@ -29,6 +29,7 @@ public static class BuildingMesher
                     Hall(b, plan.Hall, lod);
                 }
                 FacadeMesher.Sign(b, plan, lod);
+                if (plan.Kind == BuildingKind.Warehouse) PortMesher.Hoist(b, plan, lod);
                 break;
         }
         return plan.Warp?.Bend(b.Build(), lod) ?? b.Build();

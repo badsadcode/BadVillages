@@ -150,7 +150,7 @@ public sealed partial class Planner
         var spans = nodes.Select((n, i) => (From: n.Out, To: nodes[(i + 1) % nodes.Count].In)).ToList();
 
         float thick = Rampart.Thickness(kind) / 2;
-        bool InTheWay(Vector2 p) => !_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1);
+        bool InTheWay(Vector2 p) => !_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || _quay?.Distance(p) < Quay.Apron + 1 || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1);
         var ends = new List<Vector2>();
         if (gaps)
         {
@@ -267,7 +267,7 @@ public sealed partial class Planner
             float half = Rampart.TowerHalf(kind);
             var spot = new Obb(at + facing * Rampart.TowerOut(kind), new Vector2(half), MathF.Atan2(facing.X, facing.Y));
             var room = spot.Grow(0.6f);
-            bool free = room.Corners().Append(spot.Center).All(p => _terrain.Inside(p, 1) && ToRoad(p) > 0.4f && _plan.ToWater(p) > 0.4f) && !_plan.Plots.Any(p => p.Area.Overlaps(room))
+            bool free = room.Corners().Append(spot.Center).All(p => _terrain.Inside(p, 1) && ToRoad(p) > 0.4f && _plan.ToWater(p) > 0.4f && !(_quay?.Distance(p) < Quay.Apron + 1)) && !_plan.Plots.Any(p => p.Area.Overlaps(room))
                 && !_plan.Bridges.Any(b => b.Area.Overlaps(room)) && !nodes.Any(n => n.Gate?.Area.Overlaps(room) == true) && !towers.Any(t => t.Grow(3).Overlaps(room));
             // On a steep bank its inner side would hang in the air.
             return free && spot.Corners().All(p => _terrain.HeightAt(p) > _terrain.HeightAt(at) - 1.9f) ? spot : null;
@@ -289,6 +289,7 @@ public sealed partial class Planner
         static Quaternion Turn(float yaw) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         void Put(int model, Vector2 at, float height, float yaw, float stretch = 1) => _plan.Instances.Add(new Instance(model, new Vector3(at.X, height, at.Y), Turn(yaw), new Vector3(stretch, 1, 1)));
         int number = 0;
+        var walk = new List<(Vector2 From, Vector2 To, float Height)>();
         // Next to a gatehouse a wall goes on into its solid sides; elsewhere a joint covers the corner between them.
         bool Solid(WallGate g) => g.Kind == GateKind.Street && (wall.Kind is CityWall.Ashlar or CityWall.Brick);
         var solid = wall.Gates.Where(Solid).SelectMany(g => new[] { g.Left, g.Right }).ToHashSet();
@@ -301,10 +302,12 @@ public sealed partial class Planner
             for (int i = 0; i < count; i++)
             {
                 Vector2 a = Vector2.Lerp(from, to, i / (float)count), b = Vector2.Lerp(from, to, (i + 1f) / count);
+                walk.Add((a, b, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2));
                 Put(_catalog.WallPanel(Noise.Hash(number, 3, _seed) < 0.5f ? 0 : 1), (a + b) / 2, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2, yaw, length / count / Rampart.PanelLength);
                 number++;
             }
         }
+        if (wall.Kind == CityWall.Palisade) JoinWalk(wall, walk);
         // An earthwork is too thick for its corners to look the same from all sides, and its gates are solid enough to end at.
         bool earthwork = wall.Kind == CityWall.Timber;
         foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(), joint, _terrain.HeightAt(joint), earthwork ? Outwards(joint) : 0);
@@ -327,6 +330,42 @@ public sealed partial class Planner
             var stream = _plan.Watercourses.MinBy(w => w.Closest(gate.Area.Center).Distance)!;
             // In steps, so that several gates can share a model.
             Put(_catalog.WaterGate(gate.Passage, MathF.Round((bank - stream.LevelNear(gate.Area.Center)) * 4) / 4), gate.Area.Center, bank, gate.Area.Yaw);
+        }
+    }
+
+    /// <summary>Makes one walk of the pieces behind the panels, so that nothing falls through at a bend and nobody gets stuck at a ledge.</summary>
+    private void JoinWalk(Rampart wall, List<(Vector2 From, Vector2 To, float Height)> panels)
+    {
+        const float rise = 0.24f, tread = 0.3f;
+        float up = RampartMesher.WalkHeight(wall.Height);
+        for (int i = 0; i < panels.Count; i++)
+        {
+            var before = panels[i];
+            int next = panels.FindIndex(p => Vector2.Distance(p.From, before.To) < 0.05f);
+            if (next < 0) continue; // a gate or a gap
+            var after = panels[next];
+            Obb a = Rampart.Box(before.From, before.To, 1), b = Rampart.Box(after.From, after.To, 1);
+            float drop = after.Height - before.Height, high = MathF.Max(before.Height, after.Height), low = MathF.Min(before.Height, after.Height);
+            // The walk is on the side of -Z, so it opens where the wall turns towards +Z.
+            bool open = Vector2.Dot(a.AxisX, b.AxisZ) < -0.02f;
+            if (open)
+            {
+                var inwards = -Vector2.Normalize(a.AxisZ + b.AxisZ);
+                _plan.Instances.Add(new Instance(_catalog.WalkLanding(), new Vector3(before.To.X, high + 0.012f + up, before.To.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(-inwards.X, -inwards.Y)), Vector3.One));
+            }
+            if (high - low < 0.03f) continue;
+            // Steps stand on the lower side. A turned block would face out of town, so before the ledge it is mirrored by moving it.
+            var (lower, side) = drop > 0 ? (a, -1) : (b, 1);
+            void Block(float from, float length, float top)
+            {
+                var foot = before.To + lower.AxisX * (side > 0 ? from : -from - length);
+                _plan.Instances.Add(new Instance(_catalog.WalkStep(), new Vector3(foot.X, top + up, foot.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, lower.Yaw), new Vector3(length, top - low + 0.02f, 1)));
+            }
+            // The steps begin where the landing ends, or on the inside of a bend where the boards of the higher panel do.
+            float edge = high - low <= rise ? 0.05f : 0.05f + RampartMesher.WalkDepth * (open ? MathF.Sqrt((1 + Vector2.Dot(a.AxisX, b.AxisX)) / 2) : MathF.Abs(Vector2.Dot(a.AxisX, b.AxisZ)));
+            Block(0, edge, high - 0.004f);
+            int steps = (int)MathF.Ceiling((high - low) / rise) - 1;
+            for (int k = 1; k <= steps; k++) Block(edge + (steps - k) * tread, tread, low + (high - low) * k / (steps + 1));
         }
     }
 }

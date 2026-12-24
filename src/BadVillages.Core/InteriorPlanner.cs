@@ -130,6 +130,7 @@ public sealed class InteriorPlanner
             case BuildingKind.WaterMill: Mill(); break;
             case BuildingKind.Smithy: Smithy(); break;
             case BuildingKind.FishingHut: Store(); break;
+            case BuildingKind.Warehouse: Warehouse(); break;
             case BuildingKind.House when _hall.Round: Hut(); break;
             case BuildingKind.House or BuildingKind.Tavern when _hall.ChimneyX is null: Longhouse(); break;
             default: House(); break;
@@ -322,6 +323,7 @@ public sealed class InteriorPlanner
         Keep(0, Rect.Around(s.Foot, new Vector2(0.4f, 0.42f)));
         Keep(1, Rect.Around(s.Head, new Vector2(0.4f, 0.42f)));
         _places.Add((0, s.Foot));
+        if (_plan.Building.Kind == BuildingKind.Warehouse) return;
 
         // A landing with the stair, and a chamber beside it if both are big enough.
         var walls = new List<(float X, bool ChamberRight)>();
@@ -412,6 +414,30 @@ public sealed class InteriorPlanner
         _plan.Rooms.Add(new Room(RoomUse.Store, 0, inside));
         _places.Add((0, inside.Center));
         foreach (var name in (string[])["Nets", "Barrel", "Workbench", "Crate", "Barrel", "ToolRack", "Bucket", "Stool"]) if (name is "Nets" or "Barrel" || _rng.Chance(0.75f)) Against(0, inside, name, corner: name is "Nets" or "Barrel");
+    }
+
+    /// <summary>Goods along the walls, and a way through the middle for a cart. Upstairs is one large loft.</summary>
+    private void Warehouse()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Store, 0, inside));
+        Keep(0, new Rect(-1.1f, inside.MinZ + 2.2f, 1.1f, inside.MaxZ));
+        _places.Add((0, inside.Center));
+        if (_hall.Storeys > 1)
+        {
+            UpperFloor();
+            if (_plan.Stair is not null)
+            {
+                _plan.Rooms[^1] = _plan.Rooms[^1] with { Use = RoomUse.Store };
+                // Whatever the hoist brings up has to come in.
+                var above = InteriorPlan.Inside(_hall, 1);
+                Keep(1, new Rect(-1, above.MaxZ - 1.6f, 1, above.MaxZ));
+                _places.Add((1, above.Center));
+            }
+        }
+        foreach (var room in _plan.Rooms.ToList())
+            foreach (var name in (string[])["Crate", "Barrel", "Sacks", "Crate", "Barrel", "Crate", "Sacks", "Barrel", "Shelf", "Crate", "Sacks", "Workbench", "Barrel", "Crate", "Crate", "Sacks", "Barrel", "Barrel", "Crate", "Sacks"])
+                if (_rng.Chance(0.9f)) Against(room.Storey, room.Area, name);
     }
 
     private void Mill()

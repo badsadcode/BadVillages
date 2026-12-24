@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -72,7 +72,7 @@ public sealed record VillageRecipe
     public StreetPaving Paving { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
-    /// <summary>Puts a sea beside a ready-made shape. A shore and a gród always have one, and a drawn village has the coast somebody drew.</summary>
+    /// <summary>Puts a sea beside a ready-made shape. A shore, a gród and a port always have one, and a drawn village has the coast somebody drew.</summary>
     public bool Sea { get; init; }
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -114,6 +114,11 @@ public sealed record VillageRecipe
     public float Piers { get; init; } = 2;
     public float Huts { get; init; } = 5;
     public float Boats { get; init; } = 0.7f;
+    /// <summary>These three only matter where there is a quay.</summary>
+    public float Warehouses { get; init; } = 4;
+    public float Cranes { get; init; } = 1;
+    /// <summary>At the end of a stone mole.</summary>
+    public bool Lighthouse { get; init; } = true;
 
     public float StreetWidth { get; init; } = 5;
     public float StreetBend { get; init; } = 0.5f;
@@ -144,6 +149,12 @@ public sealed record VillageRecipe
     {
         var r = Usual(settlement);
         var (homes, size) = settlement switch { Settlement.Hamlet => (12, 170), Settlement.Town => (76, 280), _ => (38, 220) };
+        if (shape == VillageShape.Port)
+        {
+            (homes, size) = settlement switch { Settlement.Hamlet => (8, 200), Settlement.Town => (70, 290), _ => (26, 250) };
+            var (piers, huts, warehouses, cranes) = settlement switch { Settlement.Hamlet => (2, 3, 1, 1), Settlement.Town => (5, 4, 7, 2), _ => (3, 5, 4, 1) };
+            return r with { Shape = shape, Beach = 6, Piers = piers, Huts = huts, Warehouses = warehouses, Cranes = cranes, Boats = 0.8f, Relief = MathF.Min(r.Relief, 10), Homes = homes, Size = size };
+        }
         return shape != VillageShape.Grod ? r : r with
         {
             Shape = shape, CityWall = CityWall.Timber, StreetWidth = 3.5f, Beach = 3, Huts = 3, Piers = 2, Relief = MathF.Min(r.Relief, 8), Spacing = 2.5f, Farms = 0.6f,
@@ -262,6 +273,8 @@ public static class VillageParameters
         new("piers", "Sea", "Piers", "Jetties on posts, each with a track from the street", 0, 6, 1, r => r.Piers, (r, v) => r with { Piers = v }),
         new("huts", "Sea", "Fishing huts", "Above the beach, where nets and barrels are kept", 0, 14, 1, r => r.Huts, (r, v) => r with { Huts = v }),
         new("boats", "Sea", "Boats", "At the piers, at anchor and pulled up on the beach", 0, 1, 0.05f, r => r.Boats, (r, v) => r with { Boats = v }),
+        new("warehouses", "Sea", "Warehouses", "Along the street beside the quay, if there is one", 0, 14, 1, r => r.Warehouses, (r, v) => r with { Warehouses = v }),
+        new("cranes", "Sea", "Cranes", "On the quay, if there is one", 0, 4, 1, r => r.Cranes, (r, v) => r with { Cranes = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
         new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
         new("homes", "Plots", "Homes", "How many to build, if they fit. A smithy and a tavern count as one each", 2, 80, 1, r => r.Homes, (r, v) => r with { Homes = v }),

@@ -19,6 +19,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         VillageShape.Market => Market(),
         VillageShape.Shore => Shore(),
         VillageShape.Grod => Grod(),
+        VillageShape.Port => Port(),
         _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
     };
 
@@ -172,6 +173,8 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
     public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets, Sea? sea = null)
     {
         var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Square)).Concat(village.Of(SketchKind.Pond)).Concat(village.Of(SketchKind.Rows)).Select(s => s.ToArea()).ToList();
+        // A quay and a stream each want the shore for themselves.
+        var quay = village.Quay?.ToLine();
         var heart = greens.Count > 0 ? greens[0].Centre : streets[0].At(streets[0].Length / 2).Position;
         var (from, to) = Best(80, () =>
         {
@@ -191,7 +194,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
             int near = line.Count(p => streets.Any(s => s.Closest(p).Distance < 7));
             int crossings = Enumerable.Range(1, 40).Count(i => streets.Any(s => Crosses(s, line[i - 1], line[i])));
             return line.Average(terrain.HeightAt) * 0.6f + (crossings == 0 ? 60 : (crossings - 1) * 2.5f) + near * 0.3f + line.Count(p => greens.Any(g => g.Distance(p, 20) < 5)) * 1.5f
-                + (Vector2.Distance(t.Item1, t.Item2) < recipe.Size * 0.6f ? 5 : 0) + line.Count(p => Edge(p) < 18 && streets.Any(s => s.Closest(p).Distance < 14)) * 10;
+                + (Vector2.Distance(t.Item1, t.Item2) < recipe.Size * 0.6f ? 5 : 0) + (quay is null ? 0 : 8 * line.Count(p => quay.Closest(p).Distance < Quay.Apron + 4)) + line.Count(p => Edge(p) < 18 && streets.Any(s => s.Closest(p).Distance < 14)) * 10;
         });
 
         var known = new Dictionary<Vector2, float>();
@@ -208,6 +211,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
             cost = 1.6f * (terrain.HeightAt(p) - low) / MathF.Max(high - low, 0.5f);
             if (roads.Min() < _verge + 7) cost += Edge(p) < 18 ? 60 : 4; // a bridge needs road on both sides
             if (sea?.Distance(p) < 3 && Vector2.Distance(p, to) > 14) cost += 30;
+            if (quay?.Closest(p).Distance < Quay.Apron + 4) cost += 30;
             if (roads.Count(d => d < 24) > 1) cost += 10;
             if (greens.Any(g => g.Distance(p, 20) < recipe.StreamWidth / 2 + _verge * 2 + 3)) cost += 20;
             cost += 3 * Curve.Smooth(_half * 0.16f, 0, Edge(p)) * Curve.Smooth(8, 30, MathF.Min(Vector2.Distance(p, from), Vector2.Distance(p, to)));
@@ -258,10 +262,9 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         return new SketchShape(SketchKind.Coast, Bay(angle, 1));
     }
 
-    /// <summary>A bay between two headlands, crossing the land with the sea in the given direction.</summary>
-    private List<Vector2> Bay(float angle, float rough)
+    /// <summary>How far from the middle a straight coast has to lie for the sea to get its share.</summary>
+    private float Waterline(Vector2 sea)
     {
-        Vector2 sea = Direction(angle), along = new(-sea.Y, sea.X);
         // Slide the line inland until enough of the land lies behind it.
         float low = 0, high = _half * 1.4f;
         for (int k = 0; k < 12; k++)
@@ -271,6 +274,14 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
             for (int i = 0; i < 1600; i++) if (Vector2.Dot(new Vector2(i % 40 + 0.5f, i / 40 + 0.5f) / 40 * recipe.Size - new Vector2(_half), sea) > at) wet++;
             if (wet > recipe.SeaShare * 1600) low = at; else high = at;
         }
+        return low;
+    }
+
+    /// <summary>A bay between two headlands, crossing the land with the sea in the given direction.</summary>
+    private List<Vector2> Bay(float angle, float rough)
+    {
+        Vector2 sea = Direction(angle), along = new(-sea.Y, sea.X);
+        float low = Waterline(sea);
         const int n = 9;
         float deep = recipe.Size * 0.045f, reach = _half * 1.5f;
         return [.. Enumerable.Range(0, n).Select(i =>
@@ -379,6 +390,91 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
             float sag = wall / MathF.Cos(MathF.PI / corners) + (a + wall) * (1 / MathF.Cos(MathF.PI / corners) - 1);
             shapes.Add(new(SketchKind.Wall, Enumerable.Range(0, corners).Select(i => At(-MathF.PI / 2 + MathF.Tau * (i + 0.5f) / corners, sag))));
         }
+        return new Sketch(shapes);
+    }
+
+    /// <summary>
+    /// A quay in three straight runs around a shallow harbour, with a street along it. A market square opens to that street,
+    /// and further streets lie behind. Beaches go on where the quay ends.
+    /// </summary>
+    private Sketch Port()
+    {
+        // Low ground, so that nobody has to live on a cliff.
+        var angle = Best(32, () => rng.Range(0, MathF.Tau), a => Bay(a, 0).Where(p => terrain.Inside(p, 0)).Select(terrain.HeightAt).DefaultIfEmpty(99).Average() + 0.4f * MathF.Sqrt(Climb([.. Bay(a, 0).Where(p => terrain.Inside(p, 0)).Select(p => p - Direction(a) * 30)])));
+        Vector2 sea = Direction(angle), along = new(-sea.Y, sea.X);
+        bool town = recipe.Settlement == Settlement.Town;
+        float line = Waterline(sea) - recipe.Size * 0.02f, half = Within(46 + recipe.Homes * 1.8f, 40, recipe.Size * 0.56f) / 2, shift = rng.Signed() * recipe.Size * 0.04f;
+        const float bend = 0.58f;
+        float dip = half * (1 - bend) * rng.Range(0.32f, 0.48f);
+        Vector2 At(float x, float y) => along * (shift + x) + sea * (line + y);
+        Vector2[] edge = [At(-half, dip / 2), At(-half * bend, -dip / 2), At(half * bend, -dip / 2), At(half, dip / 2)];
+        float far = _half * 1.5f, rough = recipe.Size * 0.014f;
+        // The coast goes through the same points, so that something sensible is left if somebody deletes the quay.
+        float[] steps = [14, 34, 62, 96, 140, far];
+        Vector2 Beach(int side, float out_) => At(side * (half + out_), dip / 2 + 3 + out_ * 0.03f + rng.Signed() * rough);
+        List<Vector2> left = [.. steps.Select(s => Beach(-1, s))], right = [.. steps.Select(s => Beach(1, s))];
+        var coast = Enumerable.Reverse(left).Concat(edge).Concat(right).Where(p => terrain.Inside(p, -recipe.Size * 0.19f)).ToList();
+        var shapes = new List<SketchShape> { new(SketchKind.Coast, coast), new(SketchKind.Quay, edge) };
+
+        // The street stays beside the quay and then keeps clear of the beach and its huts.
+        float street = Quay.Apron + recipe.StreetWidth / 2 + 0.2f, clear = MathF.Max(street + 7, recipe.Beach + (recipe.Huts > 0 ? 15 : 7) + recipe.StreetWidth / 2), front = -dip / 2 - street;
+        float width = Within(5 + recipe.Homes * 0.27f, 0, MathF.Min(half * bend - 6, 24)), depth = width * 1.5f;
+        bool market = width >= 9;
+        List<Vector2> quayside = [At(-half * bend, front), .. market ? [At(-width, front), At(0, front), At(width, front)] : new[] { At(0, front) }, At(half * bend, front)];
+        List<Vector2> Onwards(int side)
+        {
+            Vector2 last = At(side * half, dip / 2 - street), next = At(side * (half + 24), dip / 2 - clear);
+            var road = new List<Vector2> { last };
+            if (!terrain.Inside(next, 6)) { road.Add(Border(last, along * side)); return road; }
+            road.Add(next);
+            var border = Border(next, Vector2.Normalize(along * side - sea * 0.12f));
+            if (Vector2.Distance(next, border) > 4) road.Add(border);
+            return road;
+        }
+        quayside.InsertRange(0, Enumerable.Reverse(Onwards(-1)));
+        quayside.AddRange(Onwards(1));
+        shapes.Add(new(SketchKind.Road, quayside));
+
+        // Around the square, from the quayside and back to it.
+        float back = front;
+        if (market)
+        {
+            float middle = front - depth / 2, cx = 1 - 3.5f / width, cz = 1 - 3.5f / (depth / 2);
+            Vector2 Rim(float x, float z) => At(x * width, middle + z * depth / 2);
+            shapes.Add(new(SketchKind.Road, [Rim(1, 1), Rim(1, 0.5f), Rim(1, 0), Rim(1, -cz), Rim(cx, -1), Rim(0, -1), Rim(-cx, -1), Rim(-1, -cz), Rim(-1, 0), Rim(-1, 0.5f), Rim(-1, 1)]));
+            shapes.Add(new(SketchKind.Square, [Rim(1, 0), Rim(1, cz), Rim(cx, 1), Rim(0, 1), Rim(-cx, 1), Rim(-1, cz), Rim(-1, 0), Rim(-1, -cz), Rim(-cx, -1), Rim(0, -1), Rim(cx, -1), Rim(1, -cz)]));
+            back = front - depth;
+        }
+        // Back to back yards lie between one street and the next.
+        float behind = (town ? 2 * recipe.PlotDepth * 0.7f : 2 * recipe.PlotDepth * 0.95f) + recipe.StreetWidth + 4;
+        float inland = -Vector2.Dot(Border(At(0, 0), -sea) - At(0, 0), sea);
+        int rows = (int)MathF.Ceiling((recipe.Homes - (town ? 14 : 7)) / (town ? 22 : 12));
+        var crossings = new List<float>();
+        for (int k = 1; k <= rows && -front + behind * k < inland - 26; k++) crossings.Add(MathF.Min(front - behind * k, back - 20));
+        var road = new List<Vector2> { At(0, back) };
+        road.AddRange(crossings.Select(y => At(0, y)));
+        if (road.Count == 1) road.Add(At(0, back - 16));
+        if (terrain.Inside(road[^1], 14)) road.AddRange(Way(road[^1] - sea * 6, Border(road[^1], Rotate(-sea, rng.Signed() * 0.25f * recipe.StreetBend)), _ => 0));
+        shapes.Add(new(SketchKind.Road, road));
+        foreach (float y in crossings)
+        {
+            List<Vector2> Side(int side)
+            {
+                var from = At(side * 26, y + rng.Signed() * 3 * recipe.StreetBend);
+                return terrain.Inside(from, 20) ? Way(from, Border(from, along * side), p => Vector2.Dot(p, sea) - line - y is var off && MathF.Abs(off) > 9 ? MathF.Min(MathF.Abs(off) - 9, 12) : 0) : [from];
+            }
+            shapes.Add(new(SketchKind.Road, [.. Enumerable.Reverse(Side(-1)), At(0, y), .. Side(1)]));
+        }
+        // Lanes that lead from the quay into the town.
+        if (crossings.Count > 0 && half * bend > width + 34)
+            foreach (int side in (int[])[1, -1])
+            {
+                float x = side * MathF.Min(half * bend + 6, half - 6);
+                var line0 = shapes[2].ToLine();
+                var line1 = shapes.Where(s => s.Kind == SketchKind.Road).Skip(market ? 3 : 2).First().ToLine();
+                Vector2 a = line0.Points.MinBy(p => Vector2.Distance(p, At(x, front))), b = line1.Points.MinBy(p => Vector2.Distance(p, At(x, crossings[0])));
+                shapes.Add(new(SketchKind.Road, [a, Vector2.Lerp(a, b, 0.5f) + along * rng.Signed() * 3 * recipe.StreetBend, b]));
+            }
         return new Sketch(shapes);
     }
 

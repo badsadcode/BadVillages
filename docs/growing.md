@@ -40,6 +40,8 @@ A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageSha
 
 A sea is one line in the sketch, `SketchKind.Coast`. `Sea` turns it into an area and a map of distances to the coast, negative in the water, and everything that has to stay dry asks that map. `Planner.Coast.cs` has the rest in the order it happens: shape the land, place piers and huts before the plots, meet the planks with the ground, and last the boats and gear. A lakeside place needs nothing new: a coast across the land is a lake as well as a sea.
 
+A quay is another line, `SketchKind.Quay`, and `Sea` splices it into the coast. `Quay` knows its stones, corners and mole, and answers how far a place is from the edge; `Planner.Port.cs` shapes the ground, places jetties, mole, cranes and cargo, and finds the street along the quay for the warehouses; `PortMesher` has the models. Stones lie in straight runs, so every bend is covered by a round corner piece. Whatever is built from straight pieces needs something like it: the walk behind a palisade has `WallLanding` at bends and `WallStep` where panels differ in height, put there by `JoinWalk`.
+
 A quarter of equal houses is an area in the sketch, `SketchKind.Rows`. `RowQuarter.Lay` divides it into a street around, lanes and plots; `Planner.Rows.cs` adds those streets to the plan, levels the ground, places the houses before all others and paves with logs. `Sketcher.Grod` is only a coast, two roads, a track, a wall and one such area, so barracks in a fort or terraces in a mining town need a sketch and perhaps another house, not a new planner. A shape with settings of its own has them in `VillageRecipe.Usual(settlement, shape)`, and has to be picked with `Shaped`.
 
 ## New styles

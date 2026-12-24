@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -33,7 +33,7 @@ public sealed record PlacedBuilding(int Plot, int Model, BuildingPlan Plan, Obb 
     {
         get
         {
-            float half = MathF.Max(Plan.DoorWidth / 2 + 0.2f, Plan.Kind == BuildingKind.Smithy ? 1.55f : 0.75f);
+            float half = MathF.Max(Plan.DoorWidth / 2 + 0.2f, Plan.Kind is BuildingKind.Smithy or BuildingKind.Warehouse ? 1.55f : 0.75f);
             return new Obb(Footprint.ToWorld(Plan.DoorX, Plan.DoorZ + ApproachLength / 2), new Vector2(half, ApproachLength / 2), Footprint.Yaw);
         }
     }
@@ -71,7 +71,7 @@ public sealed class VillagePlan
     /// <summary>Greens and squares: ground that stays free of plots.</summary>
     public IEnumerable<Polygon> Commons => Greens.Concat(Squares);
     /// <summary>Whether any of it is paved.</summary>
-    public bool Paved => Squares.Count > 0 || Cobbled;
+    public bool Paved => Squares.Count > 0 || Quay is not null || Cobbled;
     /// <summary>Whether that includes the streets.</summary>
     public bool Cobbled => Recipe.Paving == StreetPaving.Cobbles || Recipe.Paving == StreetPaving.Usual && Recipe.Settlement == Settlement.Town;
     /// <summary>Areas full of equal houses.</summary>
@@ -81,6 +81,8 @@ public sealed class VillagePlan
     /// <summary>Null away from the coast.</summary>
     public Sea? Sea { get; set; }
     public List<Pier> Piers { get; } = [];
+    /// <summary>Null without a port.</summary>
+    public Quay? Quay { get; set; }
     public List<Bridge> Bridges { get; } = [];
     /// <summary>Null without a city wall.</summary>
     public Rampart? Rampart { get; set; }
@@ -139,11 +141,12 @@ public sealed class VillagePlan
         return null;
     }
 
-    /// <summary>World height of the bridge or pier someone at this spot would stand on.</summary>
+    /// <summary>World height of the bridge, pier or quay someone at this spot would stand on.</summary>
     public float? DeckAt(Vector2 p)
     {
         if (BridgeAt(p) is { } bridge) return bridge.Deck;
         foreach (var pier in Piers) if (pier.Holds(p)) return pier.Deck;
+        if (Quay?.Holds(p) == true) return Quay.Top;
         return null;
     }
 

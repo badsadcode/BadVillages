@@ -38,7 +38,8 @@ public sealed class Sea
     }
 
     /// <summary>Null if the line does not divide the land, and why.</summary>
-    public static Sea? From(SketchShape shape, float size, out string? problem)
+    /// <param name="quay">Straight lines that take the place of the coast between their two ends.</param>
+    public static Sea? From(SketchShape shape, float size, out string? problem, IReadOnlyList<Vector2>? quay = null)
     {
         problem = null;
         float half = size / 2;
@@ -55,6 +56,7 @@ public sealed class Sea
             Extend(0, 1);
             Extend(line.Count - 1, line.Count - 2);
         }
+        if (quay is not null) line = Joined(line, quay, shape.IsLoop);
         for (int i = 1; i < line.Count; i++)
             for (int j = i + 2; j < line.Count; j++)
                 if (!(shape.IsLoop && i == 1 && j == line.Count - 1) && Cross(line[i - 1], line[i], line[j - 1], line[j])) { problem = "The coast crosses itself. Pull its points apart."; return null; }
@@ -106,9 +108,48 @@ public sealed class Sea
             if (end == 0) { added.Reverse(); line.InsertRange(0, added); } else line.AddRange(added);
         }
 
+        // Down the coast to where the quay begins, along the quay, and on from where it ends.
+        static List<Vector2> Joined(List<Vector2> line, IReadOnlyList<Vector2> quay, bool loop)
+        {
+            if (loop)
+            {
+                // The seam must not lie beside the quay.
+                var middle = new Polyline([.. quay]) is var whole ? whole.At(whole.Length / 2).Position : default;
+                int far = Enumerable.Range(0, line.Count - 1).MaxBy(i => Vector2.Distance(line[i], middle));
+                line = [.. line[far..^1], .. line[..far], line[far]];
+            }
+            var coast = new Polyline(line);
+            float from = coast.Closest(quay[0]).Along, to = coast.Closest(quay[^1]).Along;
+            var edge = from <= to ? quay : [.. quay.Reverse()];
+            (from, to) = (MathF.Min(from, to), MathF.Max(from, to));
+            var result = new List<Vector2>();
+            // Where the coast wanders back and forth across the edge, it would cross the quay.
+            var wall = new Polyline([.. quay]);
+            bool Clear(Vector2 p) => wall.Closest(p).Distance > 3;
+            float along = 0;
+            for (int i = 0; i < line.Count; i++)
+            {
+                if (i > 0) along += Vector2.Distance(line[i - 1], line[i]);
+                if (i == 0 || along < from - 1 && Clear(line[i])) result.Add(line[i]);
+            }
+            for (int i = 1; i < edge.Count; i++)
+            {
+                int steps = Math.Max(1, (int)(Vector2.Distance(edge[i - 1], edge[i]) / 2));
+                for (int k = i == 1 ? 0 : 1; k <= steps; k++) result.Add(Vector2.Lerp(edge[i - 1], edge[i], k / (float)steps));
+            }
+            along = 0;
+            for (int i = 1; i < line.Count; i++)
+            {
+                along += Vector2.Distance(line[i - 1], line[i]);
+                if (i == line.Count - 1 || along > to + 1 && Clear(line[i])) result.Add(line[i]);
+            }
+            return result;
+        }
+
         static float Turn(IReadOnlyList<Vector2> loop) => Enumerable.Range(1, loop.Count - 1).Sum(i => (loop[i].X - loop[i - 1].X) * (loop[i].Y + loop[i - 1].Y));
         static bool Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) > 0;
-        static bool Cross(Vector2 a, Vector2 b, Vector2 c, Vector2 d) => Side(a, b, c) != Side(a, b, d) && Side(c, d, a) != Side(c, d, b);
+        // Along a straight quay all points lie on one line, where rounding alone decides about sides. Pieces that are too far apart to touch do not cross.
+        static bool Cross(Vector2 a, Vector2 b, Vector2 c, Vector2 d) => Vector2.Distance(a + b, c + d) <= Vector2.Distance(a, b) + Vector2.Distance(c, d) + 1e-3f && Side(a, b, c) != Side(a, b, d) && Side(c, d, a) != Side(c, d, b);
     }
 
     /// <summary>Metres to the coast, negative in the sea.</summary>
@@ -173,6 +214,8 @@ public sealed record Pier(Obb Area, Obb? Head, float Deck)
 {
     /// <summary>Index into the catalog, once the ground under it is final.</summary>
     public int Model { get; init; } = -1;
+    /// <summary>Whether it starts at the edge of a quay instead of on the beach.</summary>
+    public bool Quay { get; init; }
     public bool Holds(Vector2 p) => Area.Contains(p) || Head?.Contains(p) == true;
     /// <summary>Where one steps onto it.</summary>
     public Vector2 Root => Area.ToWorld(0, -Area.Half.Y);

@@ -41,6 +41,9 @@ public sealed class Catalog
     /// <summary>Only on a coast.</summary>
     public IReadOnlyList<int> Huts { get; private set; } = [];
 
+    /// <summary>Only beside a quay.</summary>
+    public IReadOnlyList<int> Warehouses { get; private set; } = [];
+
     /// <summary>What somebody should know about their drawings.</summary>
     public List<string> Notes { get; } = [];
 
@@ -131,10 +134,9 @@ public sealed class Catalog
         ulong Seed(string name, int number) => Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), number);
         if (_recipe.Huts > 0) Huts = [.. Enumerable.Range(0, _recipe.Huts > 2 ? 2 : 1).Select(i => _building(BuildingPlan.FishingHut(_style, _recipe, "FishingHut" + (char)('A' + i), Seed("FishingHut" + (char)('A' + i), 70 + i))))];
         // Painted like the doors and shutters of the village, or tarred where nobody paints.
-        static Vector3 Linear(string color) { var c = Image.Color(color); return new(MathF.Pow(c.X, 2.2f), MathF.Pow(c.Y, 2.2f), MathF.Pow(c.Z, 2.2f)); }
         var paints = _style.Facade?.Paints is { Length: > 0 } own ? own : [_style.Colors["shutter"], _style.Colors["accent"]];
         bool prow = _style.RuneStone;
-        var sail = prow ? new Vector3(0.50f, 0.13f, 0.09f) : new Vector3(0.74f, 0.66f, 0.50f);
+        var sail = Sail(prow);
         for (int i = 0; i < 2; i++)
         {
             var paint = Linear(paints[(i + (int)(_recipe.Seed % 7)) % paints.Length]) * 1.25f;
@@ -152,6 +154,50 @@ public sealed class Catalog
 
         void Small(string name, float a, float end, Action<MeshBuilder, int> make) => Register(new Model(name, ModelKind.Prop, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
     }
+
+    /// <summary>Warehouses and large ships, for a village with a quay. The rest is made when somebody asks for it.</summary>
+    public void NeedPort()
+    {
+        if (Warehouses.Count > 0 || _recipe.Warehouses <= 0) return;
+        Warehouses = [.. Enumerable.Range(0, Math.Min(3, (int)_recipe.Warehouses)).Select(i => "Warehouse" + (char)('A' + i)).Select((name, i) => _building(BuildingPlan.Warehouse(_style, _recipe, name, Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), 90 + i))))];
+    }
+
+    /// <summary>Nobody puts thatch above an open fire.</summary>
+    private Strip Fireproof => Array.FindIndex([.. _style.Roofs], r => r is not (RoofKind.Thatch or RoofKind.Turf)) is >= 0 and var i ? Atlas.Roof(i) : Atlas.Boards;
+
+    public int QuayPiece(int variant) => Masonry("Quay" + (char)('A' + variant), (b, lod) => PortMesher.Piece(b, variant, lod));
+    public int QuayCorner() => Masonry("QuayCorner", PortMesher.Corner);
+    public int MolePiece() => Masonry("Mole", PortMesher.MolePiece);
+    public int MoleHead() => Masonry("MoleHead", PortMesher.MoleHead);
+    /// <summary>Of stone where chapels are, else of timber.</summary>
+    public int Lighthouse() => Masonry("Lighthouse", (b, lod) =>
+    {
+        if (_style.Chapel.Walls is WallKind.Stone or WallKind.Plaster) PortMesher.StoneLighthouse(b, Linear(_style.Colors["accent"]) * 1.2f, Fireproof, lod); else PortMesher.TimberBeacon(b, Fireproof, lod);
+    });
+    private int Masonry(string name, Action<MeshBuilder, int> make) => Find(name) ?? Three(name, ModelKind.Part, 45, 140, make);
+
+    /// <summary>What ships bring, and what lifts it out of them.</summary>
+    public int Cargo(string name) => Find(name) ?? name switch
+    {
+        "Crane" => Three(name, ModelKind.Part, 45, 130, (b, lod) => PortMesher.Crane(b, Fireproof, lod)),
+        "CargoCrates" => Goods(name, PortMesher.Crates), "CargoBarrels" => Goods(name, PortMesher.Barrels), "CargoSacks" => Goods(name, PortMesher.Sacks), "CargoTimber" => Goods(name, PortMesher.Timber),
+        _ => throw new ArgumentException($"There is no '{name}' in a harbour.", nameof(name)),
+    };
+    private int Goods(string name, Action<MeshBuilder, int> make) => Register(new Model(name, ModelKind.Prop, [new(PropMesher.Make(m => make(m, 0)), 24), new(PropMesher.Make(m => make(m, 1)), 120)]));
+
+    /// <summary>A ship for goods, in one of two colours.</summary>
+    public int CargoShip(int color)
+    {
+        string name = "CargoShip" + (char)('A' + color);
+        if (Find(name) is { } known) return known;
+        var paints = _style.Facade?.Paints is { Length: > 0 } own ? own : [_style.Colors["shutter"], _style.Colors["accent"]];
+        bool prow = _style.RuneStone;
+        var paint = Linear(paints[(color + 1 + (int)(_recipe.Seed % 5)) % paints.Length]) * 1.25f;
+        return Three(name, ModelKind.Prop, 50, 140, (b, lod) => BoatMesher.CargoShip(b, paint, Sail(prow), prow, lod));
+    }
+
+    private static Vector3 Linear(string color) { var c = Image.Color(color); return new(MathF.Pow(c.X, 2.2f), MathF.Pow(c.Y, 2.2f), MathF.Pow(c.Z, 2.2f)); }
+    private static Vector3 Sail(bool prow) => prow ? new Vector3(0.50f, 0.13f, 0.09f) : new Vector3(0.74f, 0.66f, 0.50f);
 
     /// <summary>The house of every quarter full of rows.</summary>
     public int Rowhouse() => Find("Rowhouse") ?? _building(BuildingPlan.Rowhouse(_style, _recipe, "Rowhouse", Rng.Key(Rng.Key(_recipe.SeedFor("Rowhouse"), 100), 80)));
@@ -203,6 +249,9 @@ public sealed class Catalog
 
     public int WallPanel(int variant) => Rampart("WallPanel" + (char)('A' + variant), (b, m, lod) => m.Panel(b, variant, lod));
     public int WallJoint() => Rampart("WallJoint", (b, m, lod) => m.Joint(b, lod));
+    /// <summary>Behind a bend in a palisade, and between two of its panels at different heights.</summary>
+    public int WalkLanding() => Rampart("WallLanding", (b, m, lod) => m.Landing(b, lod));
+    public int WalkStep() => Rampart("WallStep", (b, _, lod) => RampartMesher.WalkStep(b, lod));
     public int WallTower() => Rampart("WallTower", (b, m, lod) => m.Tower(b, lod));
     public int WallGate(GateKind kind, float passage) => Rampart(kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
     /// <param name="water">How far the water is below the banks.</param>

@@ -167,3 +167,66 @@ public class WallTests
         Assert.InRange(Differs(plain, bricks), 1000, (int)(Atlas.Masonry.W * Atlas.Masonry.H / 4) + 1);
     }
 }
+
+public class WalkwayTests
+{
+    /// <summary>A star, so that the wall bends both ways.</summary>
+    private static VillagePlan Star(ulong seed, float relief)
+    {
+        var corners = Enumerable.Range(0, 10).Select(i => new Vector2(MathF.Cos(i * MathF.Tau / 10), MathF.Sin(i * MathF.Tau / 10)) * (i % 2 == 0 ? 78 : 50));
+        return Planner.Plan(new VillageRecipe { Seed = seed, Relief = relief, CityWall = CityWall.Palisade, Shape = VillageShape.Drawn, Sketch = new Sketch([new(SketchKind.Road, [new(-100, 8), new(0, 0), new(100, 8)]), new(SketchKind.Wall, corners)]) });
+    }
+
+    [Theory, InlineData(6), InlineData(14), InlineData(30)]
+    public void TheWalkBehindAPalisadeHasNoHolesAndNoHighLedges(float relief)
+    {
+        for (ulong seed = 1; seed <= 5; seed++)
+        {
+            var plan = Star(seed, relief);
+            var wall = plan.Rampart!;
+            var solids = new List<(Instance Place, string Name)>();
+            foreach (var i in plan.Instances) if (plan.Catalog.Models[i.Model].Name is var name && name is "WallPanelA" or "WallPanelB" or "WallLanding" or "WallStep") solids.Add((i, name));
+            float up = 0;
+            // The height somebody stands at, or null where they would fall.
+            float? Stand(Vector2 p)
+            {
+                float? best = null;
+                foreach (var (i, name) in solids)
+                {
+                    var q = Vector3.Transform(new Vector3(p.X, 0, p.Y) - i.Position with { Y = 0 }, Quaternion.Inverse(i.Rotation)) / i.Scale with { Y = 1 };
+                    bool on = name switch { "WallLanding" => q.Z <= 0.01f && new Vector2(q.X, q.Z).Length() < 1.16f, "WallStep" => q.X is > -0.01f and < 1.01f && q.Z is > -1.15f and < -0.15f, _ => MathF.Abs(q.X) < Rampart.PanelLength / 2 + 0.01f && q.Z is > -1.15f and < -0.15f };
+                    float high = i.Position.Y + (name.StartsWith("WallPanel", StringComparison.Ordinal) ? up : 0);
+                    if (on && (best is null || high > best)) best = high;
+                }
+                return best;
+            }
+            up = wall.Height - 1.45f;
+            int bends = 0;
+            foreach (var (from, to) in wall.Runs)
+            {
+                var next = wall.Runs.FirstOrDefault(r => Vector2.Distance(r.From, to) < 0.05f && r.From != r.To);
+                if (next == default) continue;
+                Obb a = Rampart.Box(from, to, 1), b = Rampart.Box(next.From, next.To, 1);
+                bends++;
+                // Around the corner in small steps, in the middle of the boards.
+                float? before = null;
+                var route = new Polyline([to - a.AxisX * 1.4f - a.AxisZ * 0.65f, to - Vector2.Normalize(a.AxisZ + b.AxisZ) * 0.65f / MathF.Max(0.5f, Vector2.Dot(Vector2.Normalize(a.AxisZ + b.AxisZ), a.AxisZ)), to + b.AxisX * 1.4f - b.AxisZ * 0.65f]);
+                for (float s = 0; s < route.Length; s += 0.1f)
+                {
+                    var here = Stand(route.At(s).Position);
+                    Assert.True(here is not null, $"seed {seed}, relief {relief}: a hole at {route.At(s).Position}");
+                    if (before is { } last) Assert.True(MathF.Abs(here.Value - last) < 0.45f, $"seed {seed}, relief {relief}: a ledge of {MathF.Abs(here.Value - last):0.00} m");
+                    before = here;
+                }
+            }
+            Assert.True(bends >= 5);
+        }
+    }
+
+    [Fact]
+    public void ItsPiecesAreSound()
+    {
+        var catalog = new Catalog(new VillageRecipe { CityWall = CityWall.Palisade }, BuildingStyle.All[0]);
+        foreach (int i in new[] { catalog.WalkLanding(), catalog.WalkStep() }) Assert.All(catalog.Models[i].Lods, l => VillageTests.CheckMesh(catalog.Models[i].Name, l.Mesh));
+    }
+}

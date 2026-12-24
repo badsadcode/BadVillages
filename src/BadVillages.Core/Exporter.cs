@@ -279,6 +279,12 @@ public static class Exporter
         };
         if (plan.Sea is { } sea) root["sea"] = new JsonObject { ["level"] = MathF.Round(sea.Level, 4), ["coast"] = Area(new Polygon(sea.Coast.IsLoop ? sea.Coast.Points[..^1] : sea.Coast.Points)), ["island"] = sea.Coast.IsLoop };
         if (plan.Piers.Count > 0) root["piers"] = new JsonArray([.. plan.Piers.Select(p => (JsonNode)new JsonObject { ["deck"] = MathF.Round(p.Deck, 4), ["area"] = Box(p.Area), ["head"] = p.Head is { } head ? Box(head) : null })]);
+        if (plan.Quay is { } quay)
+            root["quay"] = new JsonObject
+            {
+                ["top"] = MathF.Round(quay.Top, 4), ["edge"] = Line(quay.Edge), ["blocks"] = new JsonArray([.. quay.Pieces.Select(p => (JsonNode)Box(p))]),
+                ["mole"] = quay.Mole is { } mole ? new JsonObject { ["area"] = Box(mole.Area), ["head"] = Numbers(mole.Head.X, mole.Head.Y, Mole.HeadRadius) } : null,
+            };
         if (plan.Rampart is { } wall)
             root["cityWall"] = new JsonObject
             {

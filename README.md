@@ -80,7 +80,7 @@ Wonky buildings can still be walked into. Rooms, doors and window holes bend wit
 
 Pick one on the left, for any settlement and style:
 
-- **Palisade**: sharpened logs with a walk behind them, watchtowers on posts and a timber gate.
+- **Palisade**: sharpened logs with a walk behind them that goes on around bends and up steps on slopes, watchtowers on posts and a timber gate.
 - **Fieldstone**: a rough stone wall with round towers under pointed roofs.
 - **Dressed stone**: battlements, arrow slits and square towers.
 - **Brick**: a roofed walk with loopholes, and one tall tower over each gate.
@@ -138,7 +138,7 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, or a *gród*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, or a *port*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
@@ -157,6 +157,14 @@ A stream flows from its higher end to its lower one and digs its own valley, so 
 The **Shore** shape is a fishing village: a street along a bay, a road inland, and between the street and the water a beach with piers, fishing huts, boats, nets hung up to dry, racks of split fish, crates and creels. Any other shape gets the same with **Sea** ticked, a town included. Sliders set how much land the sea takes, how wide the beach is, and how many piers, huts and boats there are.
 
 The hills come down to the beach by themselves. Roads end where the sand begins, and a pier goes on from there if one runs straight to the water; otherwise it gets a track of its own. Streams flow into the sea. A city wall closes around the harbour side if there is room, with gates to the piers, and has gaps there if there is not; the app says so. Fishing huts can be entered like any other building. Look out for the dog.
+
+### A port
+
+![Quays of a medieval, a Mediterranean and a Viking port, and a port town from above](docs/images/port.jpg)
+
+The **Port** shape is a harbour for trade: a stone quay along the water with cobbles behind it, cargo ships and smaller boats alongside, timber jetties, a crane with a treadwheel, the market right at the water, the tavern and warehouses along the front, and a stone mole that shelters it all, with a lighthouse at its end. Styles that build in timber get a fire on a wooden tower instead. Beside the quay the beach goes on, with its fishing huts. Sliders set the number of warehouses and cranes; **Lighthouse** switches the light and its mole off. Warehouses can be entered, upper floors included.
+
+With **Draw on the land**, the **Quay** tool puts one along any coast, an island's too. It runs straight from corner to corner and takes the coast's place there. Warehouses need a road along it.
 
 ### A gród
 
@@ -255,7 +263,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A port village is about 210,000 triangles and a port town 250,000, both in under 90 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 

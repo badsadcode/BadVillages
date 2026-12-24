@@ -109,7 +109,7 @@ public static class GroundPainter
                     Cover(dirt * (0.72f + 0.1f * fine), 0.8f * Curve.Smooth(0.9f, 0.1f, shore + wobble * 0.6f) * (1 - bare));
                     Cover(soil * 0.45f, Curve.Smooth(0, -2.2f, shore) * (1 - bare));
                 }
-                if (sea is not null && sea.Distance(p) is var coast && coast < plan.Recipe.Beach + 6)
+                if (sea is not null && sea.Distance(p) is var coast && coast < plan.Recipe.Beach + 6 && !(plan.Quay is not null && coast > 0 && plan.Quay.Near(p) is var (_, past, _) && plan.Quay.Distance(p) < plan.Recipe.Beach + 8 && past <= 0))
                 {
                     float above = t.HeightAt(p) - sea.Level, wander = wobble * 2.2f + 1.2f * broad;
                     var strand = sand * (0.97f + 0.10f * fine + 0.05f * broad);
@@ -187,12 +187,14 @@ public static class GroundPainter
         var squares = Distances(t, plan.Squares);
         bool town = plan.Cobbled, chosen = plan.Recipe.Paving == StreetPaving.Cobbles;
         float half = plan.Recipe.StreetWidth / 2;
-        var fronts = plan.Plots.Where(p => p.Kind is PlotKind.Townhouse or PlotKind.Tavern or PlotKind.Smithy or PlotKind.Chapel || chosen && p.Kind is PlotKind.Home or PlotKind.Farm or PlotKind.Rowhouse).Select(p => p.Area).ToList();
+        var fronts = plan.Plots.Where(p => p.Kind is PlotKind.Townhouse or PlotKind.Tavern or PlotKind.Smithy or PlotKind.Chapel or PlotKind.Warehouse || chosen && p.Kind is PlotKind.Home or PlotKind.Farm or PlotKind.Rowhouse).Select(p => p.Area).ToList();
         var map = new float[street.Length];
+        var quay = plan.Quay;
         Parallel.For(0, map.Length, i =>
         {
             var p = t.PointAt(i % Terrain.Side, i / Terrain.Side);
             float share = Curve.Smooth(half + 1.4f, half - 0.4f, squares[i]);
+            if (quay is not null && plan.Sea!.Distance(p) > -1 && quay.Distance(p) < Quay.Apron + 3 && quay.Near(p) is var (away, beyond, _)) share = MathF.Max(share, Curve.Smooth(Quay.Apron + 1.2f, Quay.Apron - 0.2f, away) * Curve.Smooth(2.5f, 0.5f, beyond));
             if (town && street[i] < half + 6 && fronts.Count > 0)
             {
                 // Beyond the last houses the street goes on as earth.
@@ -200,7 +202,7 @@ public static class GroundPainter
                 share = MathF.Max(share, urban * Curve.Smooth(half + 1.1f, half + 0.1f, street[i]));
                 foreach (var plot in plan.Plots)
                 {
-                    if (plot.Kind != PlotKind.Townhouse || !plot.Area.Grow(1.4f).Contains(p)) continue;
+                    if (plot.Kind is not (PlotKind.Townhouse or PlotKind.Warehouse) || !plot.Area.Grow(1.4f).Contains(p)) continue;
                     // In front of a house up to its wall, and a little into the passage beside it.
                     float along = plot.Area.ToLocal(p).Y - plot.Area.Half.Y;
                     share = MathF.Max(share, Curve.Smooth(-3.2f, -1.6f, along));

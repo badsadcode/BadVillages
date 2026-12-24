@@ -10,8 +10,9 @@ public static class BoatMesher
     public const float RowboatKeel = 0.2f, RowboatSide = 0.42f;
 
     /// <summary>The lines of a hull. Heights are relative to the water.</summary>
+    /// <param name="Floor">Where the boards inside lie, and <paramref name="Wider"/> the height at which their width is measured.</param>
     /// <param name="Prow">How far stem and stern rise above the sides. Boats without a prow have a flat stern.</param>
-    private sealed record Hull(float Half, float Beam, float Keel, float Side, float Prow)
+    private sealed record Hull(float Half, float Beam, float Keel, float Side, float Prow, float Floor = 0.06f, float Wider = 0.07f)
     {
         private bool Pointed => Prow > 0;
         /// <summary>Half its width at the rail, for t from -1 at the stern to 1 at the bow.</summary>
@@ -100,6 +101,70 @@ public static class BoatMesher
         b.Beam(new(0, 0.9f, -3.9f), new(0.12f, 1.0f, -2.75f), Vector3.UnitX, 0.06f, 0.05f);
     }
 
+    /// <summary>A ship for goods: a round-bellied cog with a castle at its stern, or in the north an open knarr with a hold full of cargo.</summary>
+    public static void CargoShip(MeshBuilder b, Vector3 paint, Vector3 sail, bool prow, int lod)
+    {
+        var hull = prow ? new Hull(6.6f, 1.95f, 0.75f, 1.15f, 1.35f, 0.45f, 0.46f) : new Hull(6.3f, 2.1f, 1.1f, 1.85f, 0, 1.2f, 1.21f);
+        Planks(b, hull, paint, prow, lod);
+        float mast = prow ? 9 : 10.5f, yard = mast - 1.6f, floor = hull.Floor, foot = 0.4f;
+        int sides = lod == 0 ? 9 : lod == 1 ? 6 : 4;
+        using (b.Push(Place(0, floor, foot))) b.Lathe([new(0.2f, 0), new(0.11f, mast - floor), new(0, mast - floor + 0.06f)], sides, Atlas.Wood);
+        // The square sail is rolled up, and its yard turned out of the way of the cranes.
+        const float reach = 3.9f;
+        using (b.Push(Matrix4x4.CreateRotationY(1.15f) * Place(0, yard, foot + 0.24f)))
+        {
+            b.Beam(new(-reach - 0.25f, 0.2f, 0), new(reach + 0.25f, 0.2f, 0), Vector3.UnitY, 0.14f, 0.14f, lod == 0);
+            using (b.Push(Matrix4x4.CreateRotationZ(MathF.PI / 2)))
+            using (b.Shade(sail))
+                b.Lathe(lod == 2 ? [new(0.06f, -reach), new(0.26f, 0), new(0.06f, reach)] : [new(0, -reach), new(0.16f, -reach + 0.15f), new(0.26f, -reach * 0.5f), new(0.21f, 0), new(0.27f, reach * 0.5f), new(0.16f, reach - 0.15f), new(0, reach)], sides, Atlas.Lime);
+            if (lod == 0) for (float x = -reach + 0.5f; x < reach; x += 0.78f) b.Box(Atlas.PlainWood, new(x - 0.03f, -0.29f, -0.29f), new(x + 0.03f, 0.3f, 0.29f), Sides.All);
+        }
+        if (lod < 2)
+        {
+            float rail = hull.At(0, 1).Y;
+            foreach (var end in (Vector3[])[hull.At(0.97f, 1), hull.At(-0.95f, 1) with { X = 0 }, .. new[] { 1, -1 }.SelectMany(s => new[] { -0.9f, 0.15f }.Select(z => new Vector3(s * (hull.At(z / hull.Half, 1).X - 0.02f), rail, z)))])
+                b.Beam(end with { X = MathF.Abs(end.Z) > 4 ? 0 : end.X }, new(0, mast - 0.5f, foot), Vector3.UnitX, lod == 0 ? 0.03f : 0.05f, lod == 0 ? 0.03f : 0.05f, false);
+            // The hatch, and what did not fit below.
+            if (!prow) { b.Box(Atlas.Boards, new(-0.75f, floor, 1.1f), new(0.75f, floor + 0.24f, 2.9f)); if (lod == 0) foreach (float z in (float[])[1.5f, 2.0f, 2.5f]) b.Box(Atlas.PlainWood, new(-0.8f, floor + 0.24f, z - 0.05f), new(0.8f, floor + 0.28f, z + 0.05f)); }
+            using (b.Push(Place(prow ? -0.35f : 0.75f, floor, prow ? 2.4f : -0.9f, 1.4f))) PortMesher.Crates(b, 1);
+            using (b.Push(Matrix4x4.CreateScale(0.9f) * Place(prow ? 0.2f : -0.85f, floor, prow ? -1.6f : -1.2f, 1.6f))) PortMesher.Sacks(b, 1);
+            foreach (var (x, z) in ((float, float)[])[(-0.7f, 3.5f), (0.25f, 3.9f), (-1.1f, 0.2f)]) using (b.Push(Place(x, floor + 0.15f, z))) PropMesher.Barrel(b, lod);
+        }
+        if (prow)
+        {
+            // A steering oar on the right side.
+            if (lod < 2) { b.Beam(new(1.05f, 1.75f, -4.9f), new(1.35f, -0.9f, -5.4f), Vector3.UnitZ, 0.12f, 0.08f, lod == 0); b.Box(Atlas.PlainWood, new(1.24f, -1.1f, -5.6f), new(1.34f, 0.2f, -5.1f), Sides.All); }
+            return;
+        }
+        // Castles at both ends, with room to stand under the larger one.
+        Castle(-6.55f, -3.9f, floor + 1.95f, 1.62f);
+        if (lod < 2) Castle(4.35f, 5.7f, floor + 1.55f, 0.95f);
+        b.Box(Atlas.PlainWood, new(-0.06f, -1.0f, -6.95f), new(0.06f, 1.9f, -6.25f), Sides.All);
+
+        void Castle(float z0, float z1, float y, float half)
+        {
+            b.Box(Atlas.Wood, new(-half, y - 0.14f, z0), new(half, y, z1), Sides.All);
+            if (lod == 2) { b.Box(Atlas.Boards, new(-half, y, z0), new(half, y + 0.75f, z1), Sides.Around); return; }
+            foreach (int s in (int[])[1, -1])
+            {
+                foreach (float z in (float[])[z0 + 0.1f, z1 - 0.1f])
+                {
+                    // The hull is narrower than its castles, so the posts lean out.
+                    b.Beam(new(s * MathF.Max(0.12f, MathF.Min(half - 0.1f, hull.Inside(z / hull.Half, floor) - 0.12f)), floor, z), new(s * (half - 0.1f), y + 0.85f, z), Vector3.UnitX, 0.13f, 0.13f, false);
+                }
+                // Boards like battlements.
+                int n = lod == 0 ? Math.Max(2, (int)((z1 - z0) / 0.5f)) : 1;
+                for (int i = 0; i < n; i++) b.Box(Atlas.Wood, new(s * half - 0.03f, y + 0.1f, z0 + (z1 - z0) * (i + 0.12f) / n), new(s * half + 0.03f, y + 0.82f, z0 + (z1 - z0) * (i + 0.88f) / n), Sides.All);
+                b.Box(Atlas.PlainWood, new(s * half - 0.05f, y + 0.36f, z0), new(s * half + 0.05f, y + 0.5f, z1), Sides.All);
+            }
+            foreach (float z in (float[])[z0, z1])
+            {
+                using (b.Shade(paint)) b.Box(Atlas.Lime, new(-half, y + 0.12f, z - 0.03f), new(half, y + 0.72f, z + 0.03f), Sides.All);
+                b.Box(Atlas.PlainWood, new(-half - 0.03f, y + 0.72f, z - 0.05f), new(half + 0.03f, y + 0.82f, z + 0.05f), Sides.All);
+            }
+        }
+    }
+
     /// <summary>Overlapping planks from stem to stern, inside and outside, with a floor just above the water.</summary>
     private static void Planks(MeshBuilder b, Hull hull, Vector3 paint, bool prow, int lod)
     {
@@ -120,7 +185,9 @@ public static class BoatMesher
                     Vector3 a = P(t0, s0, under), c = P(t1, s0, under), d = P(t1, s1, 0), e = P(t0, s1, 0);
                     if (top && paint != Vector3.One) using (b.Shade(paint)) Face(b, side > 0, a, c, d, e, (x, y) => Atlas.Lime.Uv(x, y), 0, 1);
                     else using (b.Shade(0.85f + 0.08f * (k % 2) + 0.03f * k)) Face(b, side > 0, a, c, d, e, (x, y) => Atlas.Wood.Uv(x, y), u0, u1);
-                    if (d.Y < 0) continue; // under the floor
+                    // On a large ship people see the undersides of the planks.
+                    if (under > 0 && hull.Floor > 0.1f && a.X != 0) Face(b, side > 0, P(t0, s0, 0), P(t1, s0, 0), c, a, (x, y) => Atlas.Wood.Uv(x, y * 0.1f), u0, u1);
+                    if (d.Y < hull.Floor - 0.06f) continue; // under the floor
                     using (b.Shade(0.62f)) Face(b, side < 0, P(t0, s0, -0.03f), P(t1, s0, -0.03f), P(t1, s1, -0.03f), P(t0, s1, -0.03f), (x, y) => Atlas.Wood.Uv(x, y), u0, u1);
                 }
         }
@@ -140,9 +207,9 @@ public static class BoatMesher
         // The floor hides the water that would otherwise show inside.
         for (int i = 0; i < stations; i++)
         {
-            float t0 = T(i), t1 = T(i + 1), w0 = hull.Inside(t0, 0.07f) + 0.03f, w1 = hull.Inside(t1, 0.07f) + 0.03f, z0 = hull.At(t0, 0.5f).Z, z1 = hull.At(t1, 0.5f).Z;
+            float t0 = T(i), t1 = T(i + 1), w0 = hull.Inside(t0, hull.Wider) + 0.03f, w1 = hull.Inside(t1, hull.Wider) + 0.03f, z0 = hull.At(t0, 0.5f).Z, z1 = hull.At(t1, 0.5f).Z;
             if (w0 < 0.05f && w1 < 0.05f) continue;
-            using (b.Shade(0.72f)) b.Quad(new(-w0, 0.06f, z0), new(-w1, 0.06f, z1), new(w1, 0.06f, z1), new(w0, 0.06f, z0), Atlas.Wood.Uv(z0, 0.2f), Atlas.Wood.Uv(z1, 0.2f), Atlas.Wood.Uv(z1, 0.5f), Atlas.Wood.Uv(z0, 0.5f));
+            using (b.Shade(0.72f)) b.Quad(new(-w0, hull.Floor, z0), new(-w1, hull.Floor, z1), new(w1, hull.Floor, z1), new(w0, hull.Floor, z0), Atlas.Wood.Uv(z0, 0.2f), Atlas.Wood.Uv(z1, 0.2f), Atlas.Wood.Uv(z1, 0.5f), Atlas.Wood.Uv(z0, 0.5f));
         }
         if (!prow)
         {

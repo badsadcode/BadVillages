@@ -22,6 +22,17 @@ public static class MapPainter
             }
         foreach (var i in plan.Instances)
             if (plan.Catalog.Models[i.Model].Kind == ModelKind.Nature) Fill(new Obb(new Vector2(i.Position.X, i.Position.Z), new Vector2(1.6f * i.Scale.X), 0.6f), _ => leaf);
+        if (plan.Quay is { } quay)
+        {
+            Vector3 stone = new(0.66f, 0.64f, 0.58f);
+            foreach (var piece in quay.Pieces) Fill(piece.Grow(0.2f), _ => stone);
+            if (quay.Mole is { } mole)
+            {
+                Fill(mole.Area.Grow(0.3f), _ => stone);
+                for (int i = 0; i < 4; i++) Fill(new Obb(mole.Head, new Vector2(Mole.HeadRadius * 0.94f, Mole.HeadRadius * 0.4f), i * MathF.PI / 4), _ => stone);
+                Fill(new Obb(mole.Head, new Vector2(1.7f), 0.4f), _ => new Vector3(0.93f, 0.90f, 0.82f));
+            }
+        }
         foreach (var pier in plan.Piers)
             foreach (var part in pier.Head is { } head ? new[] { pier.Area, head } : [pier.Area]) Fill(part.Grow(0.4f), _ => new Vector3(0.62f, 0.54f, 0.42f));
         foreach (var b in plan.Bridges) Fill(b.Area.Grow(0.5f), q => MathF.Abs(q.X) > b.Area.Half.X - 0.4f ? new Vector3(0.2f, 0.16f, 0.12f) : new Vector3(0.62f, 0.54f, 0.42f));

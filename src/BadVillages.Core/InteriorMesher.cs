@@ -31,6 +31,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 else using (b.Push(ToBuilding)) { Plinth(b, new Vector2(_hall.Width, _hall.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin), 0); WingPlinths(b, _hall, 0); }
                 if (_hall.Porch) using (b.Push(IsChapel ? Matrix4x4.Identity : ToBuilding)) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
+                if (plan.Building.Kind == BuildingKind.Warehouse) using (b.Push(ToBuilding)) PortMesher.Hoist(b, plan.Building, 0);
                 if (!_hall.Round && !IsChapel) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
             }
             if (_hall.Round) RoundRoom(b);

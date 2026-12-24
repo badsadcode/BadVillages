@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -58,6 +58,18 @@ public static class Cameras
                 var over = Vector2.Clamp(land - inland * 44 + beside * 26, new Vector2(-size / 2), new Vector2(size / 2));
                 return (new Vector3(over.X, sea.Level + 13, over.Y), new Vector3(land.X + inland.X * 6, sea.Level + 1, land.Y + inland.Y * 6));
             case "harbour": goto case "overview";
+            case "quay" when plan.Quay is { } quay:
+                // Along the edge, from where most of it can be seen.
+                Vector2 here = quay.Edge.At(quay.Length * 0.16f).Position, toward = quay.Edge.At(quay.Length * 0.62f).Position, land0 = plan.Sea!.Inland(quay.Edge.At(quay.Length / 2).Position);
+                here += land0 * 7.5f;
+                return (new Vector3(here.X, quay.Top + 3.2f, here.Y), new Vector3(toward.X, quay.Top + 1.8f, toward.Y));
+            case "quay": goto case "harbour";
+            case "walkway" when plan.Catalog.Find("WallLanding") is { } landing && plan.Instances.Where(i => i.Model == landing).ToList() is { Count: > 0 } bends:
+                // A bend of the walk behind a palisade, from inside the town.
+                var bend = bends.OrderBy(i => i.Position.LengthSquared()).First();
+                var from = bend.Position + Vector3.Transform(new Vector3(3.5f, 0, -5.5f), bend.Rotation) + Vector3.UnitY * 3.6f;
+                return (from, bend.Position);
+            case "walkway": goto case "wall";
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";

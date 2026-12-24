@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"), [SketchKind.Rows] = Color.Parse("#C79BE8"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"), [SketchKind.Rows] = Color.Parse("#C79BE8"), [SketchKind.Quay] = Color.Parse("#F4EBDD"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -258,8 +258,8 @@ public sealed class SketchEditor : Control
         return 0;
     }
 
-    /// <summary>Roads and tracks meet at shared points, and so do streams, but a road crosses a stream anywhere. A coast meets nothing.</summary>
-    private static bool Joins(SketchShape line, SketchKind kind) => !line.IsArea && line.Kind != SketchKind.Coast && kind != SketchKind.Coast && (line.Kind == SketchKind.Stream) == (kind == SketchKind.Stream);
+    /// <summary>Roads and tracks meet at shared points, and so do streams, but a road crosses a stream anywhere. A coast and a quay meet nothing.</summary>
+    private static bool Joins(SketchShape line, SketchKind kind) => !line.IsArea && line.Kind is not (SketchKind.Coast or SketchKind.Quay) && kind is not (SketchKind.Coast or SketchKind.Quay) && (line.Kind == SketchKind.Stream) == (kind == SketchKind.Stream);
 
     /// <summary>Lines hook onto others near the mouse, so that junctions really meet.</summary>
     private (Vector2 Place, bool Snapped) Snap(Point at, int except = -1)
@@ -290,8 +290,9 @@ public sealed class SketchEditor : Control
     {
         (int, int) best = (-1, -1);
         double nearest = GrabPoint;
-        // The selected line wins where several share a point.
-        foreach (int i in Enumerable.Range(0, _sketch.Shapes.Count).OrderBy(i => i != _shape))
+        // A quay lies on the coast and takes its place there. Otherwise the selected line wins where several share a point.
+        int quay = _sketch.Shapes.ToList().FindIndex(s => s.Kind == SketchKind.Quay);
+        foreach (int i in Enumerable.Range(0, _sketch.Shapes.Count).OrderBy(i => i != quay).ThenBy(i => i != _shape))
             for (int k = 0; k < _sketch.Shapes[i].Points.Count; k++)
                 if (Screen(_sketch.Shapes[i].Points[k]) is { } s && Distance(s, at) < nearest) (best, nearest) = ((i, k), Distance(s, at));
         if (best.Item1 >= 0) return (best.Item1, best.Item2, false);
@@ -302,6 +303,7 @@ public sealed class SketchEditor : Control
             for (int k = 1; k < curve.Length; k++)
                 if (Screen(curve[k - 1]) is { } a && Screen(curve[k]) is { } b && ToSegment(at, a, b) is var d && d < nearest) (best, nearest) = ((i, -1), d);
         }
+        if (best.Item1 >= 0 && quay >= 0 && _sketch.Shapes[best.Item1].Kind == SketchKind.Coast && Curve(_sketch.Shapes[quay]) is var edge && Enumerable.Range(1, edge.Length - 1).Any(k => Screen(edge[k - 1]) is { } a && Screen(edge[k]) is { } b && ToSegment(at, a, b) < GrabLine)) best = (quay, -1);
         if (best.Item1 >= 0) return (best.Item1, -1, false);
         var place = Viewport!.Pick(at);
         // Ponds lie on greens, so the smallest area is the one on top. A wall is only its line, or everything would be on it.
@@ -378,7 +380,7 @@ public sealed class SketchEditor : Control
             }
             if (open) g.EndFigure(false);
         }
-        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall or SketchKind.Coast ? 3.5 : 2.2;
+        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall or SketchKind.Coast or SketchKind.Quay ? 3.5 : 2.2;
         context.DrawGeometry(area ? new SolidColorBrush(color, strong ? 0.28 : 0.14) : null, new Pen(Dark, width + 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
         context.DrawGeometry(null, new Pen(new SolidColorBrush(strong ? Color.FromRgb(255, 250, 235) : color), width, kind == SketchKind.Track ? new DashStyle([3, 2], 0) : null, PenLineCap.Round, PenLineJoin.Round), geometry);
     }

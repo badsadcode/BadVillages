@@ -5,13 +5,14 @@ using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
-/// <summary>Which sketch a village starts from. A gród is a stronghold of timber and earth on a headland in a lake, like Biskupin.</summary>
-public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Grod, Drawn }
+/// <summary>Which sketch a village starts from. A gród is a stronghold of timber and earth on a headland in a lake, like Biskupin. A port has a stone quay for ships.</summary>
+public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Grod, Port, Drawn }
 
 /// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.
 /// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.
-/// The sea lies on the smaller side of a coast, or all around one that closes. Rows are an area full of equal houses, wall to wall, with streets of its own.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows }
+/// The sea lies on the smaller side of a coast, or all around one that closes. Rows are an area full of equal houses, wall to wall, with streets of its own.
+/// A quay goes straight from corner to corner and takes the place of the coast between its ends.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -45,7 +46,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
         var raw = new Polyline(stroke);
         int n = Math.Clamp((int)(raw.Length / 3), 2, 400);
         var line = Enumerable.Range(0, n + 1).Select(i => raw.At(raw.Length * i / n).Position).ToArray();
-        bool area = Encloses(kind), closes = area || raw.Length > 40 && Vector2.Distance(line[0], line[^1]) < 7;
+        bool area = Encloses(kind), closes = area || kind != SketchKind.Quay && raw.Length > 40 && Vector2.Distance(line[0], line[^1]) < 7;
         for (int pass = 0; pass < 3; pass++)
         {
             var before = line.ToArray();
@@ -57,7 +58,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
         if (closes) keep.Add(Enumerable.Range(0, n + 1).MaxBy(i => Vector2.DistanceSquared(line[i], line[0])));
         foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList()) Split(from, to);
         // Long bare stretches would let the curve swing out.
-        if (kind != SketchKind.Wall) foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
+        if (kind is not (SketchKind.Wall or SketchKind.Quay)) foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
             for (int k = 1, parts = (to - from) / 10; k <= parts; k++) keep.Add(from + (to - from) * k / (parts + 1));
         return new SketchShape(kind, keep.Select(i => line[i]));
 
@@ -81,7 +82,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
     public bool IsLoop => !IsArea && Points.Count > 3 && Points[0] == Points[^1];
     public string Name => Kind.ToString().ToLowerInvariant();
 
-    public Polyline ToLine() => Kind == SketchKind.Wall ? new Polyline([.. Points, Points[0]]) : Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
+    public Polyline ToLine() => Kind == SketchKind.Wall ? new Polyline([.. Points, Points[0]]) : Kind == SketchKind.Quay ? new Polyline(Points) : Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
     public Polygon ToArea() => new(ToLine().Points[..^1]);
 
     public bool Equals(SketchShape? other) => other is not null && Kind == other.Kind && Points.SequenceEqual(other.Points);
@@ -107,13 +108,15 @@ public sealed class Sketch : IEquatable<Sketch>
         if (Shapes.Count > MostShapes) throw new FormatException($"A sketch can have at most {MostShapes} lines and areas.");
         if (Of(SketchKind.Wall).Count() > 1) throw new FormatException("A village can have only one city wall.");
         if (Of(SketchKind.Coast).Count() > 1) throw new FormatException("A village can have only one coast.");
+        if (Of(SketchKind.Quay).Count() > 1) throw new FormatException("A village can have only one quay.");
     }
 
     public IEnumerable<SketchShape> Of(SketchKind kind) => Shapes.Where(s => s.Kind == kind);
     public SketchShape? Wall => Of(SketchKind.Wall).FirstOrDefault();
     public SketchShape? Coast => Of(SketchKind.Coast).FirstOrDefault();
-    /// <summary>With one more line or area. A new wall or coast takes the place of the old one.</summary>
-    public Sketch With(SketchShape added) => new([.. Shapes.Where(s => added.Kind is not (SketchKind.Wall or SketchKind.Coast) || s.Kind != added.Kind), added]);
+    public SketchShape? Quay => Of(SketchKind.Quay).FirstOrDefault();
+    /// <summary>With one more line or area. A new wall, coast or quay takes the place of the old one.</summary>
+    public Sketch With(SketchShape added) => new([.. Shapes.Where(s => added.Kind is not (SketchKind.Wall or SketchKind.Coast or SketchKind.Quay) || s.Kind != added.Kind), added]);
     public Sketch With(int index, SketchShape changed) => new(Shapes.Select((s, i) => i == index ? changed : s));
     public Sketch Without(int index) => new(Shapes.Where((_, i) => i != index));
 

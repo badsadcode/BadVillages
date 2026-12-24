@@ -685,7 +685,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     /// <summary>Rails that hold the logs together, and a walk to look over them.</summary>
     private void Walk(MeshBuilder b, int lod)
     {
-        const float x = Rampart.PanelLength / 2, deep = 1.15f;
+        const float x = Rampart.PanelLength / 2, deep = WalkDepth;
         if (lod == 2) return;
         float y = height - 1.45f;
         b.Beam(new(-x, 0.8f, -0.24f), new(x, 0.8f, -0.24f), Y, 0.18f, 0.14f, false);
@@ -693,6 +693,34 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         b.Beam(new(0, -0.6f, -deep + 0.12f), new(0, y - 0.08f, -deep + 0.12f), X, 0.17f, 0.17f, false);
         if (lod == 0) b.Beam(new(0, y - 0.8f, -0.2f), new(0, y - 0.12f, -deep + 0.2f), X, 0.12f, 0.12f, false);
     }
+
+    /// <summary>Half a disc of boards behind a bend, where the walks of two straight walls leave a wedge open between them. y = 0 is the walk, -Z points into town.</summary>
+    public void Landing(MeshBuilder b, int lod)
+    {
+        const float r = WalkDepth + 0.04f, thick = 0.16f;
+        float ground = -(height - 1.45f);
+        b.Beam(new(0, ground - 0.6f, -r + 0.14f), new(0, -thick, -r + 0.14f), X, 0.17f, 0.17f, false);
+        if (lod == 2) return;
+        int n = lod == 0 ? 8 : 4;
+        Vector3 At(int i, float y) { float a = MathF.PI * i / n; return new(MathF.Cos(a) * r, y, -MathF.Sin(a) * r); }
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 p = At(i, 0), q = At(i + 1, 0);
+            Vector2 Uv(Vector3 v) => Atlas.Boards.Uv(v.X, -v.Z / Atlas.Boards.Height);
+            b.Triangle(Vector3.Zero, p, q, Uv(Vector3.Zero), Uv(p), Uv(q));
+            float length = Vector3.Distance(p, q);
+            b.Quad(q - Y * thick, p - Y * thick, p, q, Atlas.PlainWood.Uv(0, 0), Atlas.PlainWood.Uv(length, 0), Atlas.PlainWood.Uv(length, 1), Atlas.PlainWood.Uv(0, 1));
+            if (lod == 0) using (b.Shade(0.6f)) b.Triangle(Vector3.UnitY * -thick, q - Y * thick, p - Y * thick, Uv(Vector3.Zero), Uv(q), Uv(p));
+        }
+        if (lod == 0) b.Beam(new(0, -0.8f, -0.2f), new(0, -thick, -r + 0.22f), X, 0.12f, 0.12f, false);
+    }
+
+    /// <summary>A block to be stretched: a metre long from x = 0, and a metre high up to y = 0.</summary>
+    public static void WalkStep(MeshBuilder b, int lod) => b.Box(Atlas.PlainWood, new(0, -1, -WalkDepth), new(1, 0, -0.16f), lod == 0 ? Sides.All : Sides.NoBottom);
+
+    /// <summary>How far the walk reaches into town, and how high it lies.</summary>
+    public const float WalkDepth = 1.15f;
+    public static float WalkHeight(float height) => height - 1.45f;
 
     /// <summary>A platform on four posts under a small roof, with a ladder up.</summary>
     private void Watchtower(MeshBuilder b, int lod)

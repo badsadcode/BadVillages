@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
 
 /// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
@@ -106,7 +106,7 @@ public sealed record BuildingPlan
     /// <summary>The trade whose sign hangs beside the door.</summary>
     public Trades Sign { get; init; }
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
-    public bool HasRamp => Kind is BuildingKind.Barn or BuildingKind.Smithy;
+    public bool HasRamp => Kind is BuildingKind.Barn or BuildingKind.Smithy or BuildingKind.Warehouse;
 
     /// <param name="design">What somebody drew, if they did.</param>
     public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed, HouseShapes.Design? design = null)
@@ -301,6 +301,36 @@ public sealed record BuildingPlan
             ],
         };
         return new BuildingPlan { Name = name, Kind = BuildingKind.FishingHut, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1.2f, Clearance = look.Overhang };
+    }
+
+    /// <summary>Tall, with its gable to the quay, and loading doors one above the other under a hoist. Where nobody builds upper floors it is a low, wide shed.</summary>
+    public static BuildingPlan Warehouse(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var walls = style.House.Walls;
+        bool tall = !style.House.OpenFire && style.House.Round <= 0 && walls is not (WallKind.Turf or WallKind.Clay);
+        var look = style.House with
+        {
+            Length = tall ? [7.6f, 8.8f] : [7.8f, 9], Depth = tall ? [8.6f, 9.2f] : [6.2f, 6.8f], WallHeight = tall ? [2.9f, 3.05f] : [2.9f, 3], Overhang = MathF.Min(style.House.Overhang, 0.35f), GableOverhang = MathF.Min(style.House.GableOverhang, 0.2f),
+            Hip = [0, 0], Sag = [0, 0.08f], Props = false, Prow = 0, Round = 0, OpenFire = false,
+        };
+        var hall = RollHall(look, recipe, rng, 1) with { Storeys = tall ? 2 : 1 };
+        const float sill = 0.12f;
+        var openings = new List<Opening> { new(Face.Front, 0, 0, 0, 2.2f, 2.4f, OpeningKind.BarnDoor) };
+        if (tall)
+        {
+            hall = hall with { FrontGable = MathF.Min(hall.RoofWidth, hall.RoofDepth - 0.2f) };
+            openings.Add(new(Face.Front, 1, 0, sill, 1.5f, 1.95f, OpeningKind.BarnDoor));
+            float high = hall.FrontGable / 2 * hall.Pitch;
+            if (high > 2.2f) openings.Add(new(Face.Front, 2, 0, 0.12f, 0.95f, MathF.Min(1.25f, high * 0.42f), OpeningKind.Loft));
+            // Small windows, because nobody lives here.
+            foreach (int s in (int[])[1, -1]) for (int storey = 0; storey < 2; storey++) if (storey == 1 || rng.Chance(0.6f)) openings.Add(new(Face.Front, storey, s * hall.Width * 0.36f, 1.15f, 0.7f, 0.75f, OpeningKind.ShutteredWindow));
+        }
+        else foreach (int s in (int[])[1, -1]) openings.Add(new(Face.Front, 0, s * hall.Width * 0.34f, 1.2f, 0.7f, 0.7f, OpeningKind.ShutteredWindow));
+        if (rng.Chance(0.7f)) openings.Add(new(Face.Back, 0, hall.Width * 0.3f, 1.15f, 0.7f, 0.75f, OpeningKind.ShutteredWindow));
+        hall = hall with { BaysX = 4, BaysZ = 3, Openings = openings };
+        hall = Facade.Dress(hall, style.Facade is { } facade ? facade with { Dormers = 0, StoneGround = MathF.Max(facade.StoneGround, 0.6f) } : null, recipe.Facades, seed, recipe.Look == Look.Rich);
+        return new BuildingPlan { Name = name, Kind = BuildingKind.Warehouse, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 2.2f, Clearance = MathF.Max(look.Overhang, look.GableOverhang) + 0.1f };
     }
 
     /// <summary>A workshop with a wide door, open up to the roof, and a forge under its chimney. No thatch over the sparks.</summary>

@@ -37,10 +37,37 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
         bool steps = m.Name.StartsWith("Steps", StringComparison.Ordinal) || m.Name.StartsWith("Ramp", StringComparison.Ordinal);
         float ground = m.Plan is not null ? -0.35f : steps ? min.Y + 0.55f : model == sails || m.Name == "WaterWheel" ? min.Y - 0.3f : m.Name.StartsWith("Bridge", StringComparison.Ordinal) ? -1.4f : 0;
         float size = Vector3.Distance(min with { Y = MathF.Max(min.Y, ground) }, max);
+        return OnLawn(village, village.Models, instances, ground, size, (ground + max.Y) / 2, TurningModels(village));
+    }
+
+    /// <summary>A building with its doors open and everything above <paramref name="level"/> taken off.</summary>
+    public static ViewScene Inside(Village village, int model, int level)
+    {
+        var interior = village.InteriorOf(model) ?? throw new ArgumentException($"{village.Models[model].Name} has no rooms.");
+        var models = new List<Model>();
+        var instances = new List<Instance>();
+        int Add(string name, MeshData mesh) { models.Add(new Model(name, ModelKind.Part, [new ModelLod(mesh, float.PositiveInfinity)])); return models.Count - 1; }
+        foreach (var part in interior.Parts.Where(p => p.Level <= level)) instances.Add(new(Add(part.Name, part.Mesh), Vector3.Zero, Quaternion.Identity, Vector3.One));
+        foreach (var door in interior.Doors) instances.Add(new(Add(door.Name, door.Mesh), door.Hinge, Quaternion.CreateFromAxisAngle(Vector3.UnitY, door.Yaw + door.OpenBy), Vector3.One));
+        foreach (var kind in interior.Plan.Furnishings.Where(f => f.Storey <= level).GroupBy(f => f.Model))
+        {
+            int index = Add(kind.Key, Furniture.Mesh(kind.Key));
+            foreach (var f in kind) instances.Add(interior.Place(f) is var (at, turn) ? new(index, at, turn, Vector3.One) : default);
+        }
+        var plan = interior.Plan;
+        var (min, max) = village.Models[model].Lods[0].Mesh.Bounds;
+        bool cut = level < interior.RoofLevel;
+        float ground = -0.35f, floor = Math.Min(level, plan.Hall.Storeys - 1) * plan.Hall.WallHeight, top = cut ? floor + plan.Hall.WallHeight : max.Y;
+        float size = cut ? new Vector3(max.X - min.X, 1.5f, max.Z - min.Z).Length() : Vector3.Distance(min with { Y = ground }, max);
+        return OnLawn(village, models, instances, ground, size, cut ? floor + 0.8f : (ground + top) / 2, new Dictionary<int, float>());
+    }
+
+    private static ViewScene OnLawn(Village village, IReadOnlyList<Model> models, IReadOnlyList<Instance> instances, float ground, float size, float middle, IReadOnlyDictionary<int, float> turning)
+    {
         var b = new MeshBuilder();
         b.Lathe([new(size * 1.1f, ground - size * 0.05f), new(size * 1.12f, ground)], 48, Core.Atlas.Stone);
         Disc(b, size * 1.12f, ground);
-        return new ViewScene(village.Models, instances, [], village.GroundTexture, village.Atlas, null, b.Build(), new Vector3(0, (ground + max.Y) / 2, 0), size * 0.62f, TurningModels(village), _ => ground);
+        return new ViewScene(models, instances, [], village.GroundTexture, village.Atlas, null, b.Build(), new Vector3(0, middle, 0), size * 0.62f, turning, _ => ground);
     }
 
     private static void Disc(MeshBuilder b, float r, float y)

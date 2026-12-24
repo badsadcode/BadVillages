@@ -177,7 +177,7 @@ public class VillageTests
         }
     }
 
-    private static void CheckMesh(string name, MeshData mesh, bool atlas = true)
+    internal static void CheckMesh(string name, MeshData mesh, bool atlas = true)
     {
         Assert.All(mesh.Indices, i => Assert.InRange(i, 0, mesh.Vertices.Length - 1));
         for (int i = 0; i < mesh.Indices.Length; i += 3)
@@ -319,7 +319,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream"];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors"];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Equal(keys.Count, keys.Distinct().Count());

@@ -10,6 +10,7 @@ Makes small, game-ready villages from a recipe and a seed. The same recipe alway
 | ![Slavic street](docs/images/slavic-street.jpg) | ![Medieval yard](docs/images/medieval-yard.jpg) |
 | ![Medieval ring](docs/images/ring.jpg) | ![A pond on a long green](docs/images/pond.jpg) |
 | ![A watermill](docs/images/watermill.jpg) | ![A stone bridge](docs/images/bridge.jpg) |
+| ![Rooms in a medieval house](docs/images/rooms.jpg) | ![A stove in a Slavic cottage](docs/images/indoors.jpg) |
 
 ## Run it
 
@@ -36,6 +37,10 @@ Houses line up along roads, starting near the largest green or the junction. Tra
 
 A stream flows from its higher end to its lower one and digs its own valley, so it can cross a hill. It can run into a pond or another stream, and one that ends where it starts is a moat. Roads get a bridge wherever they cross: timber in the Slavic style and for tracks, a stone arch for medieval streets. Where a bridge cannot work, for example where a road runs along the water, the road crosses on solid ground and the app says so. With a stream the mill is a watermill; if no bank suits it, you get the windmill.
 
+### Going inside
+
+Pick a house, barn, chapel or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews or millstones. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+
 The command line does the same without a window:
 
 ```powershell
@@ -59,11 +64,21 @@ An export writes, in metres and with +Y up:
 - `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share one `<style>_atlas.png`; **keep it beside them**.
+- Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
 
 There are two layouts. *Instanced* gives one node per object, with copies sharing a mesh. It is easy to edit and cheap where the engine batches copies (Godot's Forward+ does). *Merged* bakes everything into 50 m chunks: few draw calls anywhere, but nothing can move, not even the mill sails.
 
 GLB has no standard way to say "swap this for that at 60 m", so setting up LOD switching is up to the engine.
 In Godot, turn on mipmaps for the shared atlas if single models shimmer in the distance.
+
+### Using the interiors
+
+`HouseA_inside.glb` stands exactly where `HouseA` stands and looks the same from outside, but has real doors, windows and rooms. Keep the closed model in the distance and swap this one in when a player comes near: all copies of a house share one interior.
+
+- `Storey0`, `Storey1` and `Roof` are separate nodes. Hide the upper ones to look in from above.
+- Each door is a node with its origin on the hinge. Turn it around Y; `openBy` in its extras is how far it is open now.
+- Furniture is separate too, so it can be moved, replaced or picked up. `rooms` in the root's extras says what each room is and where.
+- One interior has about 1,400 to 5,000 triangles and 8 to 17 draw calls, all with one material.
 
 ## In your own world
 
@@ -103,11 +118,12 @@ Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0.
 - Water only moves in the app. The exported water is a plain material. To make streams flow in a game, give it a moving texture or shader: V runs downstream, one unit every 4 m, and streams have U above 50 while ponds stay below. Turn `WaterWheel` and `WindmillSails` around their Z axis.
 - A stream keeps one width all the way, and has no rapids or waterfalls.
 - On steep or crowded land not every home fits; the app says how many did.
-- Buildings are closed shells, with no interiors yet. No collision shapes are exported.
+- Windmills have no interior, lofts are closed off, and interiors have one level of detail. Fires and candles are models without light.
+- No collision shapes are exported.
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
-- [docs/growing.md](docs/growing.md): how interiors, decay and new styles would fit.
+- [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

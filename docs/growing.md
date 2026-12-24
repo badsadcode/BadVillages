@@ -1,17 +1,16 @@
 # How this can grow
 
-None of this is built yet. It says where each thing would attach, so the first slice does not have to be undone.
+Where new things attach, so that nothing has to be undone. Unless it says otherwise, none of this is built yet.
 
 The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds, streams) → `VillagePlan` (land, plots, where things stand) and one `BuildingPlan` per model → meshes at three levels → export. New features should change or read the *plans*, not the triangles.
 
-## Interiors
+## Interiors (built)
 
-`BuildingPlan` already knows each hall's size, storeys, door and windows in metres. An interior would be:
+`InteriorPlanner` turns a `BuildingPlan` into an `InteriorPlan` with its own random stream: rooms, partitions, hearth, stair and furniture. `InteriorMesher` cuts the openings and builds the parts, and `Interior.Build` does both. The closed models are not involved, so nothing here can change an exported village.
 
-1. A `RoomPlan` made from the `BuildingPlan` and its own forked random stream: split each storey into rooms along the wall bays, keep windows clear, put the stove under the chimney (`ChimneyX`) and stairs where there are two storeys. A forked stream means existing exteriors stay the same.
-2. An interior mesh: inner wall faces, floors, ceilings. Today's walls are single sheets with doors and windows painted or set on them. **The real work is cutting openings through walls**, in `BuildingMesher`.
-3. A separate mesh or file per building, so a game loads it only when someone is near. The outside keeps its cost.
-4. Furniture as models in `Catalog`, placed like yard props, with the same reachability test the doors have.
+- A new piece of furniture is an entry in `Furniture.All` with its footprint and a method that builds it. Name it in the planner's list for a room to see it used.
+- A new room is a `RoomUse` and a furniture list. `Put` keeps a piece only if every door, stair, room and other piece can still be reached.
+- The next step towards designing interiors by hand would be to save an `InteriorPlan` in the recipe, the way a `Sketch` is, and to edit that.
 
 ## Decay
 

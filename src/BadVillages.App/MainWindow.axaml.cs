@@ -38,7 +38,7 @@ public sealed partial class MainWindow : Window
         Parameters.Bind(_session);
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
         StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name.Split(' ')[0]).ToList();
-        ModeList.SelectedIndex = LevelList.SelectedIndex = 0;
+        ModeList.SelectedIndex = LevelList.SelectedIndex = InsideList.SelectedIndex = 0;
         foreach (var name in Cameras.Names)
         {
             var button = new Button { Content = char.ToUpperInvariant(name[0]) + name[1..] };
@@ -95,6 +95,7 @@ public sealed partial class MainWindow : Window
             if (_shown != "") DrawButton.IsChecked = false;
             ShowScene(true);
         };
+        InsideList.SelectionChanged += (_, _) => { if (!_updating && InsideList.SelectedIndex >= 0) ShowScene(true); };
         AnimateBox.IsCheckedChanged += (_, _) => Viewport.Animate = AnimateBox.IsChecked == true;
         SeedBox.ValueChanged += (_, e) => { if (!_updating && e.NewValue is { } v) _session.Edit("seed", r => r with { Seed = (ulong)v }); };
         NameBox.TextChanged += (_, _) => { if (!_updating) _session.Edit("name", r => r with { Name = NameBox.Text ?? "" }); };
@@ -158,7 +159,7 @@ public sealed partial class MainWindow : Window
     {
         FinishButton.IsEnabled = Sketcher.Drafting;
         DeleteButton.IsEnabled = Sketcher.HasSelection;
-        HintText.Text = !Sketcher.IsVisible ? "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
+        HintText.Text = !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: 4 } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
             : Sketcher.Tool == SketchTool.Move ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes. Right-drag moves the view, scroll zooms"
             : Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line"
             : "Click point by point, or hold the button and draw in one stroke. Right-drag moves the view, scroll zooms";
@@ -214,9 +215,27 @@ public sealed partial class MainWindow : Window
     {
         if (_session.Village is not { } village) return;
         int model = _shown == "" ? -1 : village.Models.ToList().FindIndex(m => m.Name == _shown);
-        Viewport.Show(model < 0 ? ViewScene.Of(village) : ViewScene.Of(village, model), frame);
+        var interior = model < 0 ? null : village.InteriorOf(model);
+        InsideList.IsVisible = interior is not null;
+        ((ListBoxItem)InsideList.Items[3]!).IsVisible = interior?.RoofLevel > 1;
+        if (InsideList.SelectedIndex == 3 && interior?.RoofLevel == 1) { _updating = true; InsideList.SelectedIndex = 2; _updating = false; }
+        int inside = interior is null ? 0 : InsideList.SelectedIndex;
+        Viewport.Show(model < 0 ? ViewScene.Of(village) : inside == 0 ? ViewScene.Of(village, model) : ViewScene.Inside(village, model, inside switch { 2 => 0, 3 => 1, _ => interior!.RoofLevel }), frame);
+        if (inside == 4)
+        {
+            // Another house has its walls elsewhere, so step into it anew.
+            var (eye, target) = Cameras.Indoors(interior!);
+            Viewport.Stand(eye, target);
+        }
+        else if (inside > 1 && frame)
+        {
+            var (eye, target) = Cameras.Around(Viewport.Scene!, 0.35f, 0.95f, 1.3f);
+            Viewport.Look(eye, target);
+        }
         _framedSize = model < 0 ? village.Recipe.Size : 0;
         ViewButtons.IsVisible = model < 0;
+        AnimateBox.IsVisible = model < 0 || village.Models[model].Name.Contains("mill", StringComparison.OrdinalIgnoreCase);
+        ShowDrawing();
         ShowCost();
     }
 
@@ -226,6 +245,12 @@ public sealed partial class MainWindow : Window
         int level = Math.Max(LevelList.SelectedIndex - 1, 0);
         if (_shown != "" && village.Models.FirstOrDefault(m => m.Name == _shown) is { } model)
         {
+            if (InsideList is { IsVisible: true, SelectedIndex: > 0 } && village.InteriorOf(village.Models.ToList().IndexOf(model)) is { } interior)
+            {
+                var plan = interior.Plan;
+                CostText.Text = $"{model.Name}, to walk into: {interior.Triangles:N0} triangles  ·  {interior.Parts.Count + interior.Doors.Count + plan.Furnishings.Select(f => f.Model).Distinct().Count()} draw calls if the engine batches copies  ·  1 material  ·  {string.Join(", ", plan.Rooms.GroupBy(r => r.Use).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}s" : g.Key.ToString().ToLowerInvariant()))}";
+                return;
+            }
             var used = village.Instances.Count(i => village.Models[i.Model] == model);
             CostText.Text = $"{model.Name}: {string.Join(" / ", model.Lods.Select(l => $"{l.Mesh.TriangleCount:N0}"))} triangles by level  ·  1 material  ·  {(used == 0 ? "not used in this village" : $"used {used:N0} time{(used == 1 ? "" : "s")}")}";
             return;
@@ -309,7 +334,8 @@ public sealed partial class MainWindow : Window
     {
         bool modelsOnly = ModelsOnlyOption.IsChecked == true, ground = GroundBox.IsChecked == true;
         int which = ModelsBox.SelectedIndex;
-        if (modelsOnly && which == 0) which = 1;
+        bool inside = InteriorsBox.IsChecked == true;
+        if (modelsOnly && which == 0 && !inside) which = 1;
         if (which == 3 && _shown == "") { Status("Pick a model above the 3D view first, then export \"The one shown\"."); return; }
         var layout = MergedOption.IsChecked == true ? VillageLayout.Merged : VillageLayout.Instanced;
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder for the GLB files", SuggestedStartLocation = await StartFolder() });
@@ -324,8 +350,10 @@ public sealed partial class MainWindow : Window
             var village = Village.Generate(recipe);
             var files = modelsOnly ? [] : Exporter.WriteVillage(village, folder, recipe.Name, layout, ground);
             var models = Enumerable.Range(0, village.Models.Count).Where(i => which == 2 || (which == 1 && village.Models[i].Kind == ModelKind.Building) || (which == 3 && village.Models[i].Name == shown)).ToList();
-            if (models.Count > 0) files.AddRange(Exporter.WriteModels(village, modelsOnly ? folder : Path.Combine(folder, "models"), models));
-            return files;
+            string folderForModels = modelsOnly ? folder : Path.Combine(folder, "models");
+            if (models.Count > 0) files.AddRange(Exporter.WriteModels(village, folderForModels, models));
+            if (inside) files.AddRange(Exporter.WriteInteriors(village, folderForModels, which == 3 ? models : Enumerable.Range(0, village.Models.Count)));
+            return files.Distinct().ToList();
         });
         Status($"Exported {written.Count} files to {folder}");
     }

@@ -1,0 +1,309 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+/// <summary>
+/// Divides a building into rooms and furnishes them. Whatever it adds is only kept if every room, the stair and everything
+/// already there can still be reached from the door.
+/// </summary>
+public sealed class InteriorPlanner
+{
+    private const float T = InteriorPlan.PartitionThickness, DoorHalf = InteriorPlan.DoorwayWidth / 2;
+
+    private readonly InteriorPlan _plan;
+    private readonly HallPlan _hall;
+    private readonly Rng _rng;
+    private readonly List<(int Storey, Rect Area)> _keepClear = [];
+    private readonly List<(int Storey, Vector2 At)> _places = [];
+
+    public static InteriorPlan Plan(BuildingPlan building, ulong seed) => new InteriorPlanner(building, seed).Run();
+
+    private InteriorPlanner(BuildingPlan building, ulong seed)
+    {
+        _hall = building.Hall;
+        _rng = new Rng(Rng.Key(seed, 7000));
+        float t = InteriorPlan.WallThickness;
+        var door = building.Kind == BuildingKind.Chapel ? new Vector2(_hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX, _hall.Depth / 2 - t - 0.4f);
+        _plan = new InteriorPlan { Building = building, Door = door };
+        // The door swings in here, and nobody wants to climb over a chest behind it.
+        float half = building.DoorWidth / 2 + 0.1f, deep = building.DoorWidth > 2 ? 1.6f : building.DoorWidth + 0.25f;
+        _keepClear.Add((0, building.Kind == BuildingKind.Chapel ? new Rect(door.X + 0.4f - deep, -half, door.X + 0.4f, half) : new Rect(door.X - half, door.Y + 0.4f - deep, door.X + half, door.Y + 0.4f)));
+    }
+
+    private InteriorPlan Run()
+    {
+        switch (_plan.Building.Kind)
+        {
+            case BuildingKind.Barn: Barn(); break;
+            case BuildingKind.Chapel: Chapel(); break;
+            case BuildingKind.WaterMill: Mill(); break;
+            default: House(); break;
+        }
+        return _plan;
+    }
+
+    // ---------------------------------------------------------------- rooms
+
+    private void House()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        bool tall = _hall.Storeys > 1;
+        // The wall between living room and chamber stands behind the hearth, which stands under the chimney.
+        float chimney = _hall.ChimneyX ?? 0;
+        var walls = new List<(float X, int Mouth)>();
+        foreach (int mouth in (int[])[1, -1])
+            for (float back = 0.42f; back < 1.25f; back += 0.08f)
+            {
+                float x = chimney - mouth * back;
+                float small = mouth > 0 ? x - inside.MinX : inside.MaxX - x, large = inside.Width - small;
+                bool door = mouth > 0 ? _plan.Building.DoorX - 0.6f > x + T : _plan.Building.DoorX + 0.6f < x - T;
+                if (small >= 1.75f && large >= (tall ? 3.7f : 2.7f) && door && ClearOfWindows(0, x)) walls.Add((x, mouth));
+            }
+        // In a cramped house a wall can cut something off. Then the next one is tried, and last a single room.
+        foreach (var wall in walls.OrderBy(_ => _rng.Value()).Select(w => ((float, int)?)w).Append(null).ToList())
+        {
+            _plan.Rooms.Clear(); _plan.Partitions.Clear(); _plan.Stair = null;
+            _keepClear.RemoveRange(1, _keepClear.Count - 1); // all but the door
+            _places.Clear(); _plan.Furnishings.Clear();
+            Divide(inside, chimney, wall);
+            if (tall) UpperFloor();
+            foreach (var room in _plan.Rooms) _places.Add((room.Storey, Middle(room)));
+            if (_plan.Stair is not null != tall || _places.Any(p => !Walk(p.Storey).Near(p.At))) continue;
+            // A house without a bed is no home. It goes in a chamber, or in the living room if there is none.
+            if (_plan.Rooms.OrderBy(r => r.Use != RoomUse.Chamber).ThenBy(r => r.Use != RoomUse.Living).ToList().Any(r => Against(r.Storey, r.Area, "Bed", corner: true))) break;
+        }
+        foreach (var room in _plan.Rooms.ToList()) Furnish(room);
+    }
+
+    private void Divide(Rect inside, float chimney, (float X, int Mouth)? wall)
+    {
+        bool tall = _hall.Storeys > 1;
+        if (wall is var (x, mouth))
+        {
+            const float half = 0.62f;
+            float front = chimney + mouth * 0.62f;
+            _plan.Hearth = new Hearth(mouth > 0 ? new Rect(x + T / 2, -half, front, half) : new Rect(front, -half, x - T / 2, half), mouth, chimney);
+            var small = mouth > 0 ? inside with { MaxX = x - T / 2 } : inside with { MinX = x + T / 2 };
+            var large = mouth > 0 ? inside with { MinX = x + T / 2 } : inside with { MaxX = x - T / 2 };
+            _plan.Rooms.Add(new Room(RoomUse.Living, 0, large));
+            float side = half + 0.12f + DoorHalf;
+            // Two small rooms where the house is deep enough, with a door each.
+            float? middle = !tall && small.Depth >= 4 ? Enumerable.Range(-4, 9).Select(i => i * 0.1f).Where(z => ClearOfWindows(0, z, mouth > 0 ? Face.Left : Face.Right)).OrderBy(MathF.Abs).Select(z => (float?)z).FirstOrDefault() : null;
+            if (middle is { } m && _rng.Chance(0.6f))
+            {
+                bool swap = _rng.Chance(0.5f);
+                _plan.Rooms.Add(new Room(swap ? RoomUse.Pantry : RoomUse.Chamber, 0, small with { MaxZ = m - T / 2 }));
+                _plan.Rooms.Add(new Room(swap ? RoomUse.Chamber : RoomUse.Pantry, 0, small with { MinZ = m + T / 2 }));
+                _plan.Partitions.Add(new Partition(0, true, x, inside.MinZ, inside.MaxZ, [-side, side]));
+                _plan.Partitions.Add(new Partition(0, false, m, small.MinX, small.MaxX, []));
+            }
+            else
+            {
+                _plan.Rooms.Add(new Room(tall && _rng.Chance(0.5f) ? RoomUse.Pantry : RoomUse.Chamber, 0, small));
+                // The stair takes the back wall.
+                _plan.Partitions.Add(new Partition(0, true, x, inside.MinZ, inside.MaxZ, [tall || _rng.Chance(0.5f) ? side : -side]));
+            }
+        }
+        else
+        {
+            _plan.Rooms.Add(new Room(RoomUse.Living, 0, inside));
+            int side = chimney < 0 ? 1 : -1;
+            _plan.Hearth = new Hearth(Rect.Around(new Vector2(chimney + side * 0.05f, 0), new Vector2(0.52f, 0.55f)), side, chimney);
+        }
+        var fire = _plan.Hearth!;
+        Keep(0, fire.Mouth > 0 ? new Rect(fire.Area.MaxX, -0.55f, fire.Area.MaxX + 0.75f, 0.55f) : new Rect(fire.Area.MinX - 0.75f, -0.55f, fire.Area.MinX, 0.55f));
+        foreach (var (storey, area) in _plan.Doorways()) Keep(storey, area.Grow(0.6f));
+    }
+
+    private void UpperFloor()
+    {
+        var below = _plan.Rooms[0].Area;
+        var above = InteriorPlan.Inside(_hall, 1);
+        const float width = 0.85f;
+        float run = Math.Clamp(below.Width - 1.5f, 2, 2.5f);
+        var options = new List<Stair>();
+        foreach (int up in (int[])[1, -1])
+            for (float x = below.MinX; x + run <= below.MaxX + 1e-3f; x += 0.1f)
+            {
+                var stair = new Stair(new Rect(x, below.MinZ, x + run, below.MinZ + width), up);
+                if (below.Contains(Rect.Around(stair.Foot, new Vector2(0.3f))) && above.Contains(Rect.Around(stair.Head, new Vector2(0.35f)))) options.Add(stair);
+            }
+        // Prefer a stair that leaves the windows behind it alone.
+        var rest = options.OrderBy(_ => _rng.Value()).OrderBy(s => _hall.Openings.Count(o => o is { Face: Face.Back, Storey: 0 } && MathF.Abs(-o.Along - s.Area.Center.X) < run / 2 + 0.3f)).ToList();
+        _plan.Rooms.Add(new Room(RoomUse.Chamber, 1, above));
+        foreach (var stair in rest)
+        {
+            _plan.Stair = stair;
+            // Upstairs somebody must get past the chimney to both ends.
+            var up = Walk(1);
+            if (Reaches(0, stair.Foot) && up.Near(new Vector2(above.MinX + 0.4f, above.MaxZ - 0.4f)) && up.Near(new Vector2(above.MaxX - 0.4f, above.MaxZ - 0.4f))) break;
+            _plan.Stair = null;
+        }
+        // Never happens with the sizes a recipe allows; a test watches over it.
+        if (_plan.Stair is not { } s) { _plan.Rooms.RemoveAt(_plan.Rooms.Count - 1); return; }
+        Keep(0, Rect.Around(s.Foot, new Vector2(0.4f, 0.42f)));
+        Keep(1, Rect.Around(s.Head, new Vector2(0.4f, 0.42f)));
+        _places.Add((0, s.Foot));
+
+        // A landing with the stair, and a chamber beside it if both are big enough.
+        var walls = new List<(float X, bool ChamberRight)>();
+        float left = MathF.Min(s.Hole.MinX, MathF.Min(s.Head.X - 0.45f, _plan.Hearth!.ChimneyX - 0.36f)), right = MathF.Max(s.Hole.MaxX, MathF.Max(s.Head.X + 0.45f, _plan.Hearth.ChimneyX + 0.36f));
+        for (float x = above.MinX + 1.9f; x <= above.MaxX - 1.9f; x += 0.1f)
+            if (ClearOfWindows(1, x) && (x > right + T || x < left - T)) walls.Add((x, x > right));
+        if (walls.Count == 0) return;
+        var (at, chamberRight) = walls[_rng.Index(walls.Count)];
+        _plan.Rooms.RemoveAt(_plan.Rooms.Count - 1);
+        Rect a = above with { MaxX = at - T / 2 }, b = above with { MinX = at + T / 2 };
+        _plan.Rooms.Add(new Room(RoomUse.Landing, 1, chamberRight ? a : b));
+        _plan.Rooms.Add(new Room(RoomUse.Chamber, 1, chamberRight ? b : a));
+        // Not right behind the chimney.
+        float nearest = MathF.Abs(at - _plan.Hearth.ChimneyX) < 1.2f ? 0.36f + RoomWalk.Radius + DoorHalf + 0.05f : 0.2f;
+        _plan.Partitions.Add(new Partition(1, true, at, above.MinZ, above.MaxZ, [_rng.Range(nearest, above.MaxZ - DoorHalf - 0.12f)]));
+        foreach (var (storey, area) in _plan.Doorways()) if (storey == 1) Keep(1, area.Grow(0.6f));
+    }
+
+    private void Barn()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Barn, 0, inside));
+        // The way in stays open right through; hay on one side, animals on the other.
+        Keep(0, new Rect(-1.2f, inside.MinZ + 1.4f, 1.2f, inside.MaxZ));
+        _places.Add((0, new Vector2(0, 0)));
+        int side = _rng.Chance(0.5f) ? 1 : -1;
+        Rect Half(int s) => s > 0 ? inside with { MinX = 1.25f } : inside with { MaxX = -1.25f };
+        Against(0, Half(side), "HayPile", corner: true);
+        Against(0, Half(side), "HayPile", corner: true);
+        Against(0, Half(side), "Ladder");
+        int stalls = (int)((inside.Depth - 0.9f) / 1.9f);
+        for (int i = 0; i < stalls; i++)
+        {
+            var at = new Vector2(side > 0 ? inside.MinX + Furniture.Get("Manger").Half.Y : inside.MaxX - Furniture.Get("Manger").Half.Y, inside.MinZ + 0.85f + i * 1.9f);
+            Put(0, inside, "Manger", at, side * MathF.PI / 2);
+        }
+        foreach (var name in (string[])["ToolRack", "Sacks", "Barrel", "Crate", "Bucket", "Sacks"]) if (_rng.Chance(0.75f)) Against(0, inside, name);
+    }
+
+    private void Chapel()
+    {
+        var nave = InteriorPlan.Inside(_hall, 0);
+        float half = _plan.Building.TowerWidth / 2 - InteriorPlan.WallThickness, start = _hall.Width / 2;
+        var entrance = new Rect(start, -half, start + _plan.Building.TowerWidth - InteriorPlan.WallThickness, half);
+        _plan.Rooms.Add(new Room(RoomUse.Entrance, 0, entrance));
+        _plan.Rooms.Add(new Room(RoomUse.Nave, 0, nave));
+        Keep(0, new Rect(nave.MinX + 1.9f, -0.45f, entrance.MaxX, 0.45f)); // the aisle
+        _places.Add((0, new Vector2(nave.MinX + 2.2f, 0)));
+        Put(0, nave, "Altar", new Vector2(nave.MinX + 0.75f, 0), MathF.PI / 2);
+        foreach (int side in (int[])[1, -1]) Put(0, nave, "CandleStand", new Vector2(nave.MinX + 0.6f, side * 1.45f), MathF.PI / 2);
+        var pew = Furniture.Get("Pew").Half;
+        float z = 0.55f + pew.X;
+        for (float x = nave.MinX + 3.1f; x + pew.Y < nave.MaxX - 0.8f; x += 1.05f)
+            foreach (int side in (int[])[1, -1]) Put(0, nave, "Pew", new Vector2(x, side * z), -MathF.PI / 2, false);
+        Put(0, nave, "Font", new Vector2(nave.MinX + 1.7f, nave.MaxZ - 0.5f), MathF.PI);
+        Against(0, entrance, "Bench");
+        Against(0, nave, "Chest");
+    }
+
+    private void Mill()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Mill, 0, inside));
+        _places.Add((0, inside.Center));
+        // The shaft of the wheel comes through the middle of the back wall.
+        Put(0, inside, "Millworks", new Vector2(0, inside.MinZ + Furniture.Get("Millworks").Half.Y), 0);
+        foreach (var name in (string[])["GrainBin", "Sacks", "Sacks", "Workbench", "Barrel", "Sacks", "Stool", "Bucket"]) Against(0, inside, name);
+    }
+
+    // ---------------------------------------------------------------- furniture
+
+    private void Furnish(Room room)
+    {
+        string[] things = room.Use switch
+        {
+            RoomUse.Living => ["TableSet", "Cupboard", "Shelf", "Chest", "SpinningWheel", "Bucket", "Stool", "Barrel", "Bench"],
+            RoomUse.Chamber => [_plan.Furnishings.Any(f => f.Model == "Bed" && f.Storey == room.Storey && room.Area.Contains(f.Area)) ? "Chest" : "Bed", _rng.Chance(0.5f) ? "Bed" : "Cradle", "Stool", "Shelf", "Chest"],
+            RoomUse.Pantry => ["Shelf", "Barrel", "Sacks", "Crate", "Barrel", "Sacks", "Shelf"],
+            _ => ["Chest", "SpinningWheel", "Shelf", "Bed", "Bench", "Crate", "Stool"],
+        };
+        for (int i = 0; i < things.Length; i++)
+        {
+            // Enough is enough: people still have to turn around in here.
+            if (_plan.Solids(room.Storey).Where(s => s.Overlaps(room.Area)).Sum(s => s.Width * s.Depth) > room.Area.Width * room.Area.Depth * 0.42f) return;
+            // The first things make the room what it is; of the rest some are missing.
+            if (i < 3 || _rng.Chance(0.7f))
+                if (!Against(room.Storey, room.Area, things[i], corner: things[i] is "Bed" or "TableSet" or "Barrel") && things[i] == "TableSet") Against(room.Storey, room.Area, "Table");
+        }
+    }
+
+    /// <summary>Tries places along the walls of an area.</summary>
+    private bool Against(int storey, Rect area, string model, bool corner = false)
+    {
+        var kind = Furniture.Get(model);
+        for (int attempt = 0; attempt < 40; attempt++)
+        {
+            var face = (Face)_rng.Index(4);
+            bool wide = face is Face.Front or Face.Back;
+            float room = (wide ? area.Width : area.Depth) / 2 - kind.Half.X - 0.03f;
+            if (room < 0) continue;
+            float along = _rng.Chance(corner ? 0.85f : 0.25f) ? (_rng.Chance(0.5f) ? room : -room) : _rng.Signed() * room, deep = kind.Half.Y + 0.03f;
+            var c = area.Center;
+            var (at, yaw) = face switch
+            {
+                Face.Front => (new Vector2(c.X + along, area.MaxZ - deep), MathF.PI),
+                Face.Back => (new Vector2(c.X + along, area.MinZ + deep), 0f),
+                Face.Right => (new Vector2(area.MaxX - deep, c.Y + along), -MathF.PI / 2),
+                _ => (new Vector2(area.MinX + deep, c.Y + along), MathF.PI / 2),
+            };
+            if (kind.Height > 0.95f && Shades(storey, face, at, kind)) continue;
+            if (Put(storey, area, model, at, yaw)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether something tall would stand in front of a window.</summary>
+    private bool Shades(int storey, Face face, Vector2 at, FurnitureKind kind)
+    {
+        var inside = InteriorPlan.Inside(_hall, storey);
+        float gap = face switch { Face.Front => inside.MaxZ - at.Y, Face.Back => at.Y - inside.MinZ, Face.Right => inside.MaxX - at.X, _ => at.X - inside.MinX };
+        if (gap > kind.Half.Y + 0.1f) return false; // on an inner wall
+        return Windows(storey, face).Any(o => MathF.Abs((face is Face.Front or Face.Back ? at.X : at.Y) - o.At) < kind.Half.X + o.Half);
+    }
+
+    private bool Put(int storey, Rect room, string model, Vector2 at, float yaw, bool use = true)
+    {
+        var kind = Furniture.Get(model);
+        bool turned = MathF.Abs(MathF.Sin(yaw)) > 0.5f;
+        var area = Rect.Around(at, turned ? new Vector2(kind.Half.Y, kind.Half.X) : kind.Half);
+        if (!room.Contains(area) || _keepClear.Any(k => k.Storey == storey && k.Area.Overlaps(area)) || _plan.Solids(storey).Any(s => s.Grow(0.02f).Overlaps(area))) return false;
+        var front = at + new Vector2(MathF.Sin(yaw), MathF.Cos(yaw)) * (kind.Half.Y + RoomWalk.Radius + 0.05f);
+        var walk = Walk(storey, area);
+        // Reaching the end of a bench or a bed is enough when its front is blocked.
+        if (!use) front = at + new Vector2(0, -MathF.Sign(at.Y)) * (kind.Half.X + RoomWalk.Radius + 0.05f);
+        if (!walk.Near(front) || _places.Any(p => p.Storey == storey && !walk.Near(p.At))) return false;
+        foreach (var (level, doorway) in _plan.Doorways()) if (level == storey && !walk.Near(doorway.Center)) return false;
+        _plan.Furnishings.Add(new Furnishing(model, storey, at, yaw, area, front));
+        _places.Add((storey, front));
+        return true;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private RoomWalk Walk(int storey, Rect? extra = null) => new(_plan, storey, storey == 0 ? _plan.Door : _plan.Stair!.Head, extra);
+    private bool Reaches(int storey, Vector2 p) => Walk(storey).Near(p) && _plan.Doorways().All(d => d.Storey != storey || Walk(storey).Near(d.Area.Center));
+    private void Keep(int storey, Rect area) => _keepClear.Add((storey, area));
+
+    /// <summary>A place in the room that has to stay reachable.</summary>
+    private Vector2 Middle(Room room)
+    {
+        var walk = Walk(room.Storey);
+        var spots = from x in Enumerable.Range(1, 9) from z in Enumerable.Range(1, 9) select new Vector2(room.Area.MinX + room.Area.Width * x / 10, room.Area.MinZ + room.Area.Depth * z / 10);
+        return spots.OrderBy(p => Vector2.DistanceSquared(p, room.Area.Center)).Where(p => walk.Near(p, 0.05f)).DefaultIfEmpty(room.Area.Center).First();
+    }
+
+    /// <summary>Middles and half widths of the windows in a wall, along X or Z.</summary>
+    private IEnumerable<(float At, float Half)> Windows(int storey, Face face) =>
+        _hall.Openings.Where(o => o.Face == face && o.Storey == storey).Select(o => (face is Face.Front or Face.Left ? o.Along : -o.Along, o.Width / 2 + 0.06f));
+
+    /// <summary>Whether a wall along Z at this x would miss the windows and doors at both its ends.</summary>
+    private bool ClearOfWindows(int storey, float x) => ClearOfWindows(storey, x, Face.Front) && ClearOfWindows(storey, x, Face.Back);
+    private bool ClearOfWindows(int storey, float at, Face face) => Windows(storey, face).All(o => MathF.Abs(at - o.At) > o.Half + T / 2);
+}

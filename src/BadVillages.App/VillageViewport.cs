@@ -21,6 +21,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     private bool _upload;
     private float _yaw = 0.56f, _pitch = 0.55f, _distance = 200;
     private Vector3 _target;
+    private (Vector3 Eye, Vector3 Target)? _stand;
     private Point _lastPointer;
     private TimeSpan _lastFrame, _lastReport;
     private ViewMode _mode;
@@ -31,6 +32,8 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     /// <summary>-1 picks levels by distance, like a game would.</summary>
     public int Level { get => _level; set { _level = value; RequestNextFrameRendering(); } }
     public bool Animate { get => _animate; set { _animate = value; RequestNextFrameRendering(); } }
+
+    public ViewScene? Scene => _scene;
 
     /// <summary>Gets every mouse and key event first.</summary>
     public SketchEditor? Editor { get; set; }
@@ -48,19 +51,34 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     {
         _scene = scene;
         _upload = true;
-        if (frame) Frame();
-        else LiftTarget();
+        if (frame) { _stand = null; Frame(); }
+        else if (_stand is null) LiftTarget();
         Redraw();
     }
 
     public void Frame()
     {
         if (_scene is not { } scene) return;
+        if (_stand is { } start) { Stand(start.Eye, start.Target); return; }
         var (eye, target) = Cameras.Around(scene, 0.56f, scene.Ground.Count > 0 ? 0.55f : 0.32f, scene.Ground.Count > 0 ? 1.55f : 1.15f);
         Look(eye, target);
     }
 
     public void Look(Vector3 eye, Vector3 target)
+    {
+        _stand = null;
+        Aim(eye, target);
+    }
+
+    /// <summary>Like a person in a room: dragging turns the head instead of circling around a point.</summary>
+    public void Stand(Vector3 eye, Vector3 target)
+    {
+        _stand = (eye, target);
+        // So close a target makes turning around it the same as turning on the spot.
+        Aim(eye, eye + Vector3.Normalize(target - eye) * 0.1f);
+    }
+
+    private void Aim(Vector3 eye, Vector3 target)
     {
         var back = eye - target;
         _distance = back.Length();
@@ -82,7 +100,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         {
             var eye = _target + new Vector3(MathF.Sin(_yaw) * MathF.Cos(_pitch), MathF.Sin(_pitch), MathF.Cos(_yaw) * MathF.Cos(_pitch)) * _distance;
             // Never under the hill.
-            if (_scene is not null) eye.Y = MathF.Max(eye.Y, _scene.HeightAt(new Vector2(eye.X, eye.Z)) + 0.5f);
+            if (_scene is not null && _stand is null) eye.Y = MathF.Max(eye.Y, _scene.HeightAt(new Vector2(eye.X, eye.Z)) + 0.5f);
             return eye;
         }
     }
@@ -164,7 +182,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         if (_keys.Contains(Key.D) || _keys.Contains(Key.Right)) move += Right;
         if (_keys.Contains(Key.A) || _keys.Contains(Key.Left)) move -= Right;
         if (move == Vector3.Zero) return;
-        MoveTarget(Vector3.Normalize(move) * seconds * MathF.Max(5, _distance * 0.7f));
+        MoveTarget(Vector3.Normalize(move) * seconds * (_stand is null ? MathF.Max(5, _distance * 0.7f) : 2));
         Dispatcher.UIThread.Post(() => Moved?.Invoke());
     }
 
@@ -197,14 +215,22 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         var delta = p.Position - _lastPointer;
         _lastPointer = p.Position;
         if (Editor?.Move(p.Position, p.Properties.IsLeftButtonPressed) == true) return;
-        if (p.Properties.IsLeftButtonPressed)
+        if (p.Properties.IsLeftButtonPressed && _stand is not null)
+        {
+            // The room follows the pointer. The eye stays where it is.
+            var eye = Eye;
+            _yaw += (float)delta.X * 0.004f;
+            _pitch = Math.Clamp(_pitch - (float)delta.Y * 0.004f, -1.5f, 1.5f);
+            _target += eye - Eye;
+        }
+        else if (p.Properties.IsLeftButtonPressed)
         {
             _yaw -= (float)delta.X * 0.007f;
             _pitch = Math.Clamp(_pitch + (float)delta.Y * 0.007f, -0.3f, 1.55f);
         }
         else if (p.Properties.IsRightButtonPressed || p.Properties.IsMiddleButtonPressed)
         {
-            float scale = _distance * 0.75f / MathF.Max((float)Bounds.Height, 1);
+            float scale = MathF.Max(_distance, 3) * 0.75f / MathF.Max((float)Bounds.Height, 1);
             // Across the ground when looking down, so a village can be dragged like a map.
             MoveTarget((Right * (float)-delta.X + Ahead * (float)delta.Y * (1 + 0.6f * (1 - MathF.Sin(MathF.Max(_pitch, 0))))) * scale);
         }
@@ -220,7 +246,8 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
-        _distance = Math.Clamp(_distance * MathF.Pow(0.88f, (float)e.Delta.Y), 1.5f, 900);
+        if (_stand is not null) MoveTarget(Ahead * (float)e.Delta.Y * 0.25f);
+        else _distance = Math.Clamp(_distance * MathF.Pow(0.88f, (float)e.Delta.Y), 1.5f, 900);
         e.Handled = true;
         Redraw();
     }

@@ -70,6 +70,23 @@ public static class Cameras
         }
     }
 
+    /// <summary>Standing in the main room, looking at the hearth or down the length of the room.</summary>
+    public static (Vector3 Eye, Vector3 Target) Indoors(Interior interior)
+    {
+        var plan = interior.Plan;
+        Vector3 At(Vector2 p, float y) => Vector3.Transform(new Vector3(p.X, y, p.Y), interior.ToBuilding);
+        if (plan.Building.Kind == BuildingKind.Chapel) return (At(plan.Door - Vector2.UnitX * 0.8f, 1.65f), At(new Vector2(-plan.Hall.Width / 2, 0), 1.2f));
+        var room = plan.Rooms.First(r => r.Storey == 0 && r.Area.Grow(0.1f).Contains(plan.Door)).Area;
+        // Not from behind the open door, nor past it.
+        var target = plan.Hearth is { } fire ? new Vector2(fire.Mouth > 0 ? fire.Area.MaxX : fire.Area.MinX, 0) : new Vector2(plan.Door.X, room.Center.Y);
+        var walk = new RoomWalk(plan, 0, plan.Door);
+        var leaf = Rect.Around(plan.Door - new Vector2(0, 0.4f), new Vector2(0.75f, 0.9f));
+        bool Clear(Vector2 p) => walk.Near(p, 0.05f) && Enumerable.Range(0, 9).All(i => !leaf.Contains(Vector2.Lerp(p, target, i / 8f)));
+        float Rate(Vector2 p) => Vector2.Distance(p, target) - (plan.Hearth is { } f && (p.X - target.X) * f.Mouth < 0.8f ? 5 : 0);
+        var eye = (from x in Enumerable.Range(1, 19) from z in Enumerable.Range(1, 19) select new Vector2(room.MinX + room.Width * x / 20, room.MinZ + room.Depth * z / 20)).Where(Clear).DefaultIfEmpty(plan.Door).MaxBy(Rate);
+        return (At(eye, 1.65f), At(target, 0.95f));
+    }
+
     public static (Vector3 Eye, Vector3 Target) Around(ViewScene scene, float yaw, float pitch, float zoom = 1)
     {
         var back = new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch));

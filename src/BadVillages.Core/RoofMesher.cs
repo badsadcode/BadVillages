@@ -21,23 +21,45 @@ public readonly record struct RoofShape(float Width, float Depth, float WallTop,
         return MathF.Min(y, start + (HalfLength - MathF.Abs(x)) / Inset * (RidgeY - start));
     }
 
-    public void Build(MeshBuilder b, Strip strip, int lod, bool ridgeCap)
+    /// <summary>Where the slopes are cut, so the ridge can sag between.</summary>
+    private float[] Columns(int cuts)
     {
-        var self = this;
-        float l = HalfLength, hipAt = 1 - Hip;
+        float l = HalfLength, inner = l - Inset;
         var columns = new SortedSet<float> { -l, l };
         if (Hip > 0) { columns.Add(-l + Inset); columns.Add(l - Inset); }
-        float inner = l - Inset;
-        int cuts = lod == 0 && Sag > 0.03f ? 4 : lod == 1 && Sag > 0.12f ? 2 : 1;
         for (int i = 1; i < cuts; i++) columns.Add(-inner + 2 * inner * i / cuts);
-        var xs = columns.ToArray();
+        return [.. columns];
+    }
 
-        float Top(float x) => self.Hip > 0 ? MathF.Min(1, hipAt + (1 - hipAt) * (l - MathF.Abs(x)) / self.Inset) : 1;
-        Vector3 At(float x, float t, int side, float lift)
-        {
-            float bend = 1 - x * x / (l * l);
-            return new Vector3(x, self.EaveY + t * (self.RidgeY - self.EaveY) - self.Sag * bend * t * MathF.Min(1, lift * 100) + lift, side * self.HalfSpan * (1 - t));
-        }
+    /// <summary>How far up the slope reaches at x, 1 being the ridge.</summary>
+    private float Top(float x) => Hip > 0 ? MathF.Min(1, 1 - Hip + (1 - (1 - Hip)) * (HalfLength - MathF.Abs(x)) / Inset) : 1;
+
+    private Vector3 At(float x, float t, int side, float lift)
+    {
+        float l = HalfLength, bend = 1 - x * x / (l * l);
+        return new Vector3(x, EaveY + t * (RidgeY - EaveY) - Sag * bend * t * MathF.Min(1, lift * 100) + lift, side * HalfSpan * (1 - t));
+    }
+
+    /// <summary>The boards somebody inside sees when there is no ceiling. <see cref="Build"/> leaves them out.</summary>
+    public void Underside(MeshBuilder b)
+    {
+        var xs = Columns(Sag > 0.03f ? 4 : 1);
+        float low = Overhang / HalfSpan * 0.9f;
+        var s = Atlas.Boards;
+        using var _ = b.Shade(0.6f);
+        foreach (int side in (int[])[1, -1])
+            for (int i = 0; i < xs.Length - 1; i++)
+            {
+                float x0 = side > 0 ? xs[i] : xs[^(i + 1)], x1 = side > 0 ? xs[i + 1] : xs[^(i + 2)];
+                b.Quad(At(x1, low, side, 0.012f), At(x0, low, side, 0.012f), At(x0, Top(x0), side, 0.012f), At(x1, Top(x1), side, 0.012f),
+                    s.Uv(x1 * side, 0), s.Uv(x0 * side, 0), s.Uv(x0 * side, Top(x0)), s.Uv(x1 * side, Top(x1)));
+            }
+    }
+
+    public void Build(MeshBuilder b, Strip strip, int lod, bool ridgeCap)
+    {
+        float l = HalfLength, hipAt = 1 - Hip, inner = l - Inset;
+        var xs = Columns(lod == 0 && Sag > 0.03f ? 4 : lod == 1 && Sag > 0.12f ? 2 : 1);
 
         foreach (int side in (int[])[1, -1])
         {

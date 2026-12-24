@@ -75,6 +75,47 @@ public static class Exporter
         return files;
     }
 
+    /// <summary>
+    /// Buildings to walk into, one GLB each, for a game to show in place of the closed model when a player comes near.
+    /// Storeys and roof are nodes of their own, with doors and furniture under the storey they stand on. Windmills have no inside.
+    /// </summary>
+    public static List<string> WriteInteriors(Village village, string folder, IEnumerable<int> models)
+    {
+        Directory.CreateDirectory(folder);
+        string atlas = $"{village.Recipe.Style}_atlas.png";
+        var files = new List<string> { Path.Combine(folder, atlas) };
+        File.WriteAllBytes(files[0], village.Atlas.ToPng());
+        foreach (int index in models.Distinct())
+        {
+            if (village.InteriorOf(index) is not { } interior) continue;
+            var plan = interior.Plan;
+            string name = village.Models[index].Name;
+            var glb = new GlbBuilder();
+            int material = glb.Material(village.Recipe.Style, village.Atlas, true, atlas);
+            var extras = Describe(village.Models[index]);
+            extras["replaces"] = name;
+            extras["rooms"] = new JsonArray([.. plan.Rooms.Select(r =>
+            {
+                var middle = Vector3.Transform(new Vector3(r.Area.Center.X, plan.FloorOf(r.Storey), r.Area.Center.Y), interior.ToBuilding);
+                var half = Vector3.Abs(Vector3.TransformNormal(new Vector3(r.Area.Width / 2, 0, r.Area.Depth / 2), interior.ToBuilding));
+                return (JsonNode)new JsonObject { ["use"] = r.Use.ToString(), ["storey"] = r.Storey, ["middle"] = Numbers(middle.X, middle.Y, middle.Z), ["half"] = Numbers(half.X, half.Z) };
+            })]);
+            int root = glb.Node(name + "_inside", null, null, null, extras);
+            var storeys = new Dictionary<int, int>();
+            foreach (var part in interior.Parts) storeys[part.Level] = glb.Node(part.Name, root, glb.Mesh(part.Name, part.Mesh, material));
+            foreach (var door in interior.Doors)
+                glb.Node(door.Name, storeys[0], glb.Mesh(door.Name, door.Mesh, material), new Instance(0, door.Hinge, Quaternion.CreateFromAxisAngle(Vector3.UnitY, door.Yaw), Vector3.One), new JsonObject { ["openBy"] = MathF.Round(door.OpenBy, 4) });
+            foreach (var kind in plan.Furnishings.GroupBy(f => f.Model))
+            {
+                int mesh = glb.Mesh(kind.Key, Furniture.Mesh(kind.Key), material), number = 0;
+                foreach (var f in kind) { var (at, turn) = interior.Place(f); glb.Node($"{kind.Key}_{++number}", storeys[f.Storey], mesh, new Instance(0, at, turn, Vector3.One)); }
+            }
+            files.Add(Path.Combine(folder, name + "_inside.glb"));
+            File.WriteAllBytes(files[^1], glb.Build());
+        }
+        return files;
+    }
+
     private static byte[] Instanced(Village village, string name, int level, bool ground)
     {
         var glb = new GlbBuilder();

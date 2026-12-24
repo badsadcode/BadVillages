@@ -21,6 +21,8 @@ public sealed class Village
     public required Image GroundTexture { get; init; }
     public required Image Atlas { get; init; }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Interior> _interiors = new();
+
     public VillageRecipe Recipe => Plan.Recipe;
     public IReadOnlyList<Model> Models => Plan.Catalog.Models;
     public IReadOnlyList<Instance> Instances => Plan.Instances;
@@ -35,6 +37,15 @@ public sealed class Village
             () => painted = GroundPainter.Paint(plan, textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
         return new Village { Plan = plan, Ground = ground, Water = WaterMesher.Build(plan), GroundTexture = painted!, Atlas = atlas! };
+    }
+
+    /// <summary>The enterable version of a building, made when first asked for, or null if the model has no rooms. All copies of a model share it.</summary>
+    public Interior? InteriorOf(int model)
+    {
+        if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
+        // By name, so adding models to the catalog does not move anybody's furniture.
+        ulong seed = plan.Name.Aggregate(Recipe.Seed, (s, c) => Rng.Key(s, c));
+        return _interiors.GetOrAdd(model, _ => Interior.Build(plan, Plan.Style, seed));
     }
 
     /// <summary>The mesh of a model at a level, or null when it is left out that far away.</summary>

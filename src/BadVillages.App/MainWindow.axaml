@@ -36,6 +36,7 @@
                       <ComboBoxItem Content="None" /><ComboBoxItem Content="Buildings" /><ComboBoxItem Content="Everything" /><ComboBoxItem Content="The one shown" />
                     </ComboBox>
                   </StackPanel>
+                  <CheckBox x:Name="InteriorsBox" Content="Buildings to walk into" ToolTip.Tip="One GLB per building with rooms, doors and furniture. With &quot;The one shown&quot;, only that building" />
                   <Button x:Name="ExportNowButton" Classes="primary" Content="Choose folder and export" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Ctrl+E" />
                 </StackPanel>
               </Flyout>
@@ -83,6 +84,11 @@
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
       <WrapPanel Margin="10,8" ItemSpacing="10" LineSpacing="6">
         <ComboBox x:Name="ShownBox" MinWidth="130" ToolTip.Tip="The whole village or one of its models" />
+        <ListBox x:Name="InsideList" Classes="segments" IsVisible="False">
+          <ListBoxItem Content="Outside" /><ListBoxItem Content="Open" ToolTip.Tip="With real doors and windows, the way a player can enter it" />
+          <ListBoxItem Content="Ground floor" ToolTip.Tip="Without anything above" /><ListBoxItem Content="Upper floor" ToolTip.Tip="Without the roof" />
+          <ListBoxItem Content="Indoors" ToolTip.Tip="Stand in the main room" />
+        </ListBox>
         <ListBox x:Name="ModeList" Classes="segments">
           <ListBoxItem Content="Shaded" /><ListBoxItem Content="Wireframe" />
           <ListBoxItem Content="Detail levels" ToolTip.Tip="Orange is full detail, yellow is LOD1, blue is LOD2" />

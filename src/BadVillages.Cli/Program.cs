@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Numerics;
 using BadVillages.Cli;
 using BadVillages.Core;
 using BadVillages.Rendering;
@@ -32,9 +33,11 @@ static int Run(string[] args)
     recipe = recipe.Checked();
 
     string folder = Take("out", "out"), views = Take("views", string.Join(',', Cameras.Names)), size = Take("size-px", "1600x900"), level = Take("lod", "-1"), mode = Take("mode", "shaded"),
-        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes"), landFile = Take("land", "");
+        layout = Take("layout", "instanced"), models = Take("models", "none"), textures = Take("textures", "1024"), ground = Take("ground", "yes"), landFile = Take("land", ""), interiors = Take("interiors", "no");
     if (options.Count > 0) throw new ArgumentException($"Unknown option --{options.Keys.First()}. Run 'badvillages help'.");
     if (!int.TryParse(textures, out int textureSize) || textureSize is not (512 or 1024 or 2048 or 4096)) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
+
+    if (interiors is not ("yes" or "no")) throw new ArgumentException("--interiors is yes or no.");
 
     var clock = Stopwatch.StartNew();
     var village = Village.Generate(recipe, textureSize, landFile == "" ? null : Land.Load(landFile));
@@ -56,6 +59,8 @@ static int Run(string[] args)
             };
             if (landFile != "") files.AddRange(Exporter.WriteLand(village, folder, recipe.Name));
             if (models != "none") files.AddRange(Exporter.WriteModels(village, Path.Combine(folder, "models"), chosen));
+            if (interiors == "yes") files.AddRange(Exporter.WriteInteriors(village, Path.Combine(folder, "models"), models == "none" ? Enumerable.Range(0, village.Models.Count) : chosen));
+            files = [.. files.Distinct()];
             Stats(village);
             Console.WriteLine($"Wrote {files.Count} files, {files.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
             return 0;
@@ -92,13 +97,26 @@ static void Render(Village village, string folder, string views, string size, in
     using var camera = new Snapshot();
     foreach (var name in views.Split(','))
     {
-        // A model's name works as a view too.
-        int model = village.Models.ToList().FindIndex(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        var scene = model >= 0 ? ViewScene.Of(village, model) : ViewScene.Of(village);
-        var (eye, target) = model >= 0 ? Cameras.Around(scene, 0.65f, 0.3f) : Cameras.Get(village, name);
+        // A model's name works as a view too, and a building's inside with a word behind it.
+        var words = name.Split(':');
+        int model = village.Models.ToList().FindIndex(m => m.Name.Equals(words[0], StringComparison.OrdinalIgnoreCase));
+        ViewScene scene;
+        Vector3 eye, target;
+        if (words.Length > 1)
+        {
+            var interior = (model >= 0 ? village.InteriorOf(model) : null) ?? throw new ArgumentException($"'{words[0]}' has no inside to show.");
+            int upTo = words[1] switch { "open" or "indoors" => interior.RoofLevel, "ground" => 0, "upper" => interior.RoofLevel - 1, _ => throw new ArgumentException($"'{words[1]}' is not one of: open, ground, upper, indoors.") };
+            scene = ViewScene.Inside(village, model, upTo);
+            (eye, target) = words[1] == "indoors" ? Cameras.Indoors(interior) : words[1] == "open" ? Cameras.Around(scene, 0.4f, 0.25f) : Cameras.Around(scene, 0.35f, 0.95f, 1.25f);
+        }
+        else
+        {
+            scene = model >= 0 ? ViewScene.Of(village, model) : ViewScene.Of(village);
+            (eye, target) = model >= 0 ? Cameras.Around(scene, 0.65f, 0.3f) : Cameras.Get(village, name);
+        }
         camera.Show(scene);
         var (picture, stats) = camera.Take(eye, target, width, height, mode, level);
-        string path = Path.Combine(folder, $"{Exporter.FileName(village.Recipe.Name)}_{name}.png");
+        string path = Path.Combine(folder, $"{Exporter.FileName(village.Recipe.Name)}_{name.Replace(':', '-')}.png");
         File.WriteAllBytes(path, picture.ToPng());
         Console.WriteLine($"  {path}: {stats.Triangles:N0} triangles, {stats.DrawCalls} draw calls, {stats.Objects} objects");
     }
@@ -149,9 +167,12 @@ static void Help()
 
           stats    Triangles, draw calls and models
           export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no  --textures 1024
+                   --interiors yes adds a <Model>_inside.glb to walk into for every building (or only the ones named with --models)
                    --land heights.r32 builds on existing ground (a square of 32-bit floats); the graded heights, a ground picture and a clearing map come back with the village
-          render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
+          render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA,HouseA:ground  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
           sheet    Every model at every level of detail, and the texture atlas
+
+                   A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --landmark none|chapel|windmill|both,
         --shape street|crossroads|ring|longgreen|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:

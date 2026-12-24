@@ -6,7 +6,7 @@ namespace BadVillages.Core;
 /// <summary>Turns a <see cref="BuildingPlan"/> into triangles. Level 0 has all details, 2 is only the silhouette with doors and windows.</summary>
 public static class BuildingMesher
 {
-    private readonly record struct Wall(Vector3 Origin, Vector3 Right, Vector3 Out, float Width)
+    public readonly record struct Wall(Vector3 Origin, Vector3 Right, Vector3 Out, float Width)
     {
         /// <summary>Metres rightwards from the middle, upwards from the floor and outwards from the wall.</summary>
         public Vector3 At(float x, float y, float out_ = 0) => Origin + Right * x + Vector3.UnitY * y + Out * out_;
@@ -79,7 +79,7 @@ public static class BuildingMesher
 
     // ---------------------------------------------------------------- halls
 
-    private static Wall WallOf(Face face, float width, float depth, float floor) => face switch
+    public static Wall WallOf(Face face, float width, float depth, float floor) => face switch
     {
         Face.Front => new(new(0, floor, depth / 2), Vector3.UnitX, Vector3.UnitZ, width),
         Face.Back => new(new(0, floor, -depth / 2), -Vector3.UnitX, -Vector3.UnitZ, width),
@@ -90,7 +90,7 @@ public static class BuildingMesher
     private static void Hall(MeshBuilder b, HallPlan h, int lod)
     {
         var s = h.Style;
-        var roof = new RoofShape(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, s.Overhang, s.GableOverhang, s.RoofThickness, h.Sag, h.Hip);
+        var roof = RoofOf(h);
         for (int storey = 0; storey < h.Storeys; storey++)
         {
             float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2;
@@ -114,17 +114,24 @@ public static class BuildingMesher
             Opening(b, o, wall, lod);
         }
         roof.Build(b, Atlas.Roof(s.Roof), lod, true);
-        if (h.ChimneyX is { } x && lod < 2)
+        if (lod < 2) Chimney(b, h, lod);
+        if (h.Porch) Porch(b, h, lod);
+    }
+
+    internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip);
+
+    internal static void Chimney(MeshBuilder b, HallPlan h, int lod)
+    {
+        if (h.ChimneyX is { } x)
         {
-            float top = h.RidgeHeight + s.RoofThickness + 0.75f;
+            float top = h.RidgeHeight + h.Style.RoofThickness + 0.75f;
             b.Box(Atlas.Stone, new(x - 0.36f, h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, -0.36f), new(x + 0.36f, top, 0.36f), Sides.Around);
             if (lod == 0) b.Box(Atlas.Stone, new(x - 0.44f, top, -0.44f), new(x + 0.44f, top + 0.16f, 0.44f), Sides.Around);
             b.Picture(Atlas.Dark, new(x - 0.44f, top + (lod == 0 ? 0.16f : 0), 0.44f), Vector3.UnitX * 0.88f, -Vector3.UnitZ * 0.88f);
         }
-        if (h.Porch) Porch(b, h, lod);
     }
 
-    private static void Gable(MeshBuilder b, HallPlan h, RoofShape roof, Face face, int lod)
+    internal static void Gable(MeshBuilder b, HallPlan h, RoofShape roof, Face face, int lod)
     {
         var wall = WallOf(face, h.RoofWidth, h.RoofDepth, h.TopHeight);
         float half = wall.Width / 2, peak = roof.UnderAt(h.RoofWidth / 2, 0) - h.TopHeight;
@@ -150,13 +157,21 @@ public static class BuildingMesher
     }
 
     /// <summary>Posts between the bays, rails above and below, and braces where the corner bays have no opening.</summary>
-    private static void Frame(MeshBuilder b, HallPlan h, Wall wall, Face face, int storey, int bays, int lod)
+    /// <param name="open">Whether doors can be walked through, so nothing may run across them.</param>
+    internal static void Frame(MeshBuilder b, HallPlan h, Wall wall, Face face, int storey, int bays, int lod, bool open = false)
     {
         float half = wall.Width / 2, top = h.WallHeight;
         bool timber = h.Style.Walls == WallKind.Timber;
         FlatBeam(b, wall, new(-half, top - 0.1f), new(half, top - 0.1f), 0.2f, lod);
-        FlatBeam(b, wall, new(-half, 0.1f), new(half, 0.1f), 0.2f, lod);
         var here = h.Openings.Where(o => o.Face == face && o.Storey == storey).ToList();
+        float from = -half;
+        if (open)
+            foreach (var door in here.Where(o => o.Sill == 0).OrderBy(o => o.Along))
+            {
+                FlatBeam(b, wall, new(from, 0.1f), new(door.Along - door.Width / 2, 0.1f), 0.2f, lod);
+                from = door.Along + door.Width / 2;
+            }
+        FlatBeam(b, wall, new(from, 0.1f), new(half, 0.1f), 0.2f, lod);
         for (int i = 0; i <= bays; i++)
         {
             float x = Math.Clamp(((float)i / bays - 0.5f) * wall.Width, -half + 0.1f, half - 0.1f);
@@ -174,7 +189,7 @@ public static class BuildingMesher
     }
 
     /// <summary>A timber set into a wall: three faces close by, one further away.</summary>
-    private static void FlatBeam(MeshBuilder b, Wall wall, Vector2 from, Vector2 to, float width, int lod)
+    internal static void FlatBeam(MeshBuilder b, Wall wall, Vector2 from, Vector2 to, float width, int lod)
     {
         const float outward = 0.05f;
         var d = Vector2.Normalize(to - from);
@@ -189,7 +204,7 @@ public static class BuildingMesher
     }
 
     /// <summary>Log ends crossing at the corners.</summary>
-    private static void LogCorners(MeshBuilder b, Wall wall, float height)
+    internal static void LogCorners(MeshBuilder b, Wall wall, float height)
     {
         const float reach = 0.24f, thick = 0.2f;
         foreach (int side in (int[])[1, -1])
@@ -203,7 +218,7 @@ public static class BuildingMesher
         }
     }
 
-    private static void Opening(MeshBuilder b, Opening o, Wall wall, int lod)
+    internal static void Opening(MeshBuilder b, Opening o, Wall wall, int lod)
     {
         var tile = o.Kind switch
         {
@@ -224,16 +239,21 @@ public static class BuildingMesher
         b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill, 0.17f), wall.Right * (o.Width + 0.1f), -wall.Out * 0.17f);
     }
 
-    private static void Porch(MeshBuilder b, HallPlan h, int lod)
+    internal static void PorchFloor(MeshBuilder b, HallPlan h) =>
+        b.Box(Atlas.Stone, new(h.Openings[0].Along - 1, -BuildingPlan.FoundationDepth, h.Depth / 2), new(h.Openings[0].Along + 1, 0, h.Depth / 2 + PorchReach));
+
+    private const float PorchReach = 1.25f;
+
+    internal static void Porch(MeshBuilder b, HallPlan h, int lod, bool enterable = false)
     {
-        const float width = 2f, reach = 1.25f, height = 2.15f;
+        const float width = 2f, reach = PorchReach, height = 2.15f;
         float x = h.Openings[0].Along, z = h.Depth / 2;
         if (lod < 2)
             foreach (int side in (int[])[1, -1])
                 b.Beam(new(x + side * (width / 2 - 0.1f), -0.02f, z + reach - 0.1f), new(x + side * (width / 2 - 0.1f), height, z + reach - 0.1f), Vector3.UnitX, 0.16f, 0.16f, false);
-        if (lod == 0) b.Box(Atlas.Stone, new(x - width / 2, -BuildingPlan.FoundationDepth, z), new(x + width / 2, 0, z + reach));
-        // Its little gable roof runs back into the main one.
-        float back = 1.6f, length = reach + back;
+        if (lod == 0 && !enterable) PorchFloor(b, h);
+        // Its little gable roof runs back into the main one, but not into a room.
+        float back = enterable ? 0.12f : 1.6f, length = reach + back;
         using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(x, 0, z + reach - length / 2)))
         {
             var roof = new RoofShape(length, width, height, 0.8f, 0.2f, 0.15f, 0.12f, 0, 0);
@@ -243,7 +263,7 @@ public static class BuildingMesher
         }
     }
 
-    private static void Plinth(MeshBuilder b, Vector2 half, int lod, float depth = BuildingPlan.FoundationDepth) =>
+    internal static void Plinth(MeshBuilder b, Vector2 half, int lod, float depth = BuildingPlan.FoundationDepth) =>
         b.Box(Atlas.Stone, new(-half.X, -depth, -half.Y), new(half.X, 0, half.Y), lod == 2 ? Sides.Around : Sides.NoBottom);
 
     // ---------------------------------------------------------------- landmarks
@@ -251,34 +271,52 @@ public static class BuildingMesher
     private static void Chapel(MeshBuilder b, BuildingPlan plan, BuildingStyle style, int lod)
     {
         var h = plan.Hall;
-        float t = plan.TowerWidth, height = plan.TowerHeight, half = t / 2, front = plan.Half.Y - BuildingPlan.PlinthMargin, middle = front - half;
-        // Two foundations, so the corners beside the tower stay lawn.
-        using (b.Push(Matrix4x4.CreateTranslation(0, 0, -half))) Plinth(b, new Vector2(plan.Half.X, h.Width / 2 + BuildingPlan.PlinthMargin), lod);
-        using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle))) Plinth(b, new Vector2(half + BuildingPlan.PlinthMargin), lod);
+        float half = plan.TowerWidth / 2;
+        ChapelPlinths(b, plan, lod);
         // Turned a quarter, the hall's right end points to the front, where the tower covers it.
-        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, -half))) Hall(b, h, lod);
+        using (b.Push(ChapelHall(plan))) Hall(b, h, lod);
+        Tower(b, plan, style, lod, 0);
+    }
 
+    /// <summary>Where the chapel's hall stands: turned a quarter, behind the tower.</summary>
+    internal static Matrix4x4 ChapelHall(BuildingPlan plan) => Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(0, 0, -plan.TowerWidth / 2);
+
+    internal static void ChapelPlinths(MeshBuilder b, BuildingPlan plan, int lod)
+    {
+        float half = plan.TowerWidth / 2;
+        // Two foundations, so the corners beside the tower stay lawn.
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0, -half))) Plinth(b, new Vector2(plan.Half.X, plan.Hall.Width / 2 + BuildingPlan.PlinthMargin), lod);
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0, TowerZ(plan)))) Plinth(b, new Vector2(half + BuildingPlan.PlinthMargin), lod);
+    }
+
+    internal static float TowerZ(BuildingPlan plan) => plan.Half.Y - BuildingPlan.PlinthMargin - plan.TowerWidth / 2;
+
+    /// <param name="from">Height where it starts. Above 0 it is only the part over the entrance room.</param>
+    internal static void Tower(MeshBuilder b, BuildingPlan plan, BuildingStyle style, int lod, float from)
+    {
+        var h = plan.Hall;
+        float t = plan.TowerWidth, height = plan.TowerHeight, half = t / 2, middle = TowerZ(plan);
         bool stone = h.Style.Walls == WallKind.Stone;
         var strip = stone ? Atlas.Stone : Atlas.Boards;
         using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle)))
         {
-            b.Box(strip, new(-half, 0, -half), new(half, height, half), Sides.Around);
+            b.Box(strip, new(-half, from, -half), new(half, height, half), Sides.Around);
             foreach (var face in Enum.GetValues<Face>())
             {
                 var wall = WallOf(face, t, t, 0);
                 if (face == Face.Front)
                 {
-                    Opening(b, new Opening(face, 0, 0, 0, 1.3f, 2.4f, OpeningKind.ChapelDoor), wall, lod);
+                    if (from == 0) Opening(b, new Opening(face, 0, 0, 0, 1.3f, 2.4f, OpeningKind.ChapelDoor), wall, lod);
                     if (lod < 2) Opening(b, new Opening(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.ChapelWindow), wall, lod);
                 }
                 Opening(b, new Opening(face, 0, 0, height - 1.75f, 1.2f, 1.2f, OpeningKind.Loft), wall, lod);
                 if (stone && lod == 0)
                     foreach (int side in (int[])[1, -1])
-                        using (b.Shade(1.12f)) b.Panel(Atlas.Stone, wall.At(side * (half - 0.2f) - 0.25f, 0, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height);
+                        using (b.Shade(1.12f)) b.Panel(Atlas.Stone, wall.At(side * (half - 0.2f) - 0.25f, from, 0.07f), wall.Right, Vector3.UnitY, 0.5f, height - from);
                 if (!stone && lod < 2)
                 {
-                    FlatBeam(b, wall, new(-half + 0.1f, 0), new(-half + 0.1f, height), 0.22f, lod);
-                    FlatBeam(b, wall, new(half - 0.1f, 0), new(half - 0.1f, height), 0.22f, lod);
+                    FlatBeam(b, wall, new(-half + 0.1f, from), new(-half + 0.1f, height), 0.22f, lod);
+                    FlatBeam(b, wall, new(half - 0.1f, from), new(half - 0.1f, height), 0.22f, lod);
                     FlatBeam(b, wall, new(-half, height - 2.3f), new(half, height - 2.3f), 0.2f, lod);
                 }
             }

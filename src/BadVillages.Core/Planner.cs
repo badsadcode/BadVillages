@@ -24,7 +24,7 @@ public sealed partial class Planner
     /// <summary>Close to the end of the land a wall can run out of room. Then the plots move in a little.</summary>
     private static VillagePlan Walled(VillageRecipe recipe, Land? land)
     {
-        if (recipe.CityWall == CityWall.None) return Plan(recipe, land, true, 3);
+        if (recipe.CityWall == CityWall.None || recipe.Shape == VillageShape.Drawn && recipe.Sketch?.Wall is not null) return Plan(recipe, land, true, 3);
         VillagePlan? first = null;
         foreach (float room in (float[])[15, 24, 34])
         {
@@ -73,6 +73,8 @@ public sealed partial class Planner
         BridgeStreams();
         DigPonds();
         CutChannels();
+        // A wall somebody drew stands where they drew it, and everything else makes room.
+        BuildDrawnWall();
         // Where there is a stream to turn it, the mill is a watermill, and it picks its spot before the homes do.
         bool mill = _recipe.Landmark is Landmark.Windmill or Landmark.Both, watermill = mill && PlaceWatermill();
         DividePlots();
@@ -240,6 +242,7 @@ public sealed partial class Planner
             if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
             if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;
             if (_plan.Commons.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) return false;
+            if (WallTouches(area, 1.2f)) return false;
             // The way from the gate must not cross somebody else's yard.
             if (setback + MathF.Abs(turn) > 0 && _plan.Nearest(area.ToWorld(0, depth / 2)) is var way && _plan.Plots.Any(p => new Polyline([area.ToWorld(0, depth / 2), way.Street.At(way.Along).Position]) is var walk && Enumerable.Range(0, 9).Any(i => p.Area.Distance(walk.At(walk.Length * i / 8).Position) < 2.5f))) return false;
             float front = _terrain.HeightAt(area.ToWorld(0, depth / 2)), back = _terrain.HeightAt(area.ToWorld(0, -depth / 2));
@@ -267,7 +270,7 @@ public sealed partial class Planner
                 var p = new Vector2(x, z);
                 float street = _plan.Nearest(p).Distance;
                 if (street < 20 || _plan.Plots.Any(q => q.Area.Distance(p) < half * 1.5f)) continue;
-                if (_plan.ToWater(p) < half * 1.6f || _plan.Commons.Any(g => g.Distance(p, 20) < half * 1.5f) || _plan.Tracks.Any(t => t.Closest(p).Distance < half * 1.6f)) continue;
+                if (_plan.ToWater(p) < half * 1.6f || _plan.Rampart is { } wall && MathF.Abs(wall.Ring.Distance(p, 40)) < half * 1.6f + 3 || _plan.Commons.Any(g => g.Distance(p, 20) < half * 1.5f) || _plan.Tracks.Any(t => t.Closest(p).Distance < half * 1.6f)) continue;
                 float score = _terrain.HeightAt(p) - street * 0.035f - _terrain.SlopeAt(p) * 8;
                 if (score > bestScore) (best, bestScore) = (p, score);
             }
@@ -295,11 +298,11 @@ public sealed partial class Planner
         {
             var start = nearest.At(along + shift).Position;
             var route = PathFinder.Route(_terrain, start, end(start), 2, 60, p =>
-                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || blocked(p) || _plan.ToWater(p) < 2.5f ? float.PositiveInfinity : 0);
+                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || blocked(p) || _plan.ToWater(p) < 2.5f || AtWall(p, 2.6f) ? float.PositiveInfinity : 0);
             if (route is null) continue;
             var lane = PathFinder.Soften(route, 9, 1.5f);
             // Smoothing may cut a corner across a plot; then keep the exact route.
-            return lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f) || _plan.ToWater(p) < 1.8f) ? new Polyline(route) : lane;
+            return lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f) || _plan.ToWater(p) < 1.8f || AtWall(p, 2)) ? new Polyline(route) : lane;
         }
         return null;
     }

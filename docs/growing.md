@@ -52,5 +52,5 @@ Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what
 
 - A new kind of wall is a value in `CityWall`, its measures in `Rampart`, its cases in `RampartMesher` and a material in `Atlas.MasonryOf`. The planner needs no change.
 - Stone and brick have a tile of their own in the atlas, only painted when a recipe has such a wall, so other atlases stay as they were.
-- A wall drawn by hand would be a new `SketchKind` whose line goes to `Fit` instead of the one from `Outline`.
+- A drawn wall is `SketchKind.Wall`. `BuildDrawnWall` sends it through the same `Fit` before the plots are divided, and `Fit` then leaves gaps instead of giving up.
 - A castle would need rooms of its own; its curtain wall could be a second, smaller `Rampart`. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.

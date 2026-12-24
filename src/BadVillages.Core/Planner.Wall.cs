@@ -4,7 +4,8 @@ namespace BadVillages.Core;
 
 /// <summary>
 /// The city wall. It is drawn around whatever has been built, then tried: where it would run into a road, a pond or a
-/// house, or cross something at a bad angle, that spot is taken inside and the line is drawn again.
+/// house, or cross something at a bad angle, that spot is taken inside and the line is drawn again. A wall somebody drew by
+/// hand stays where it is instead, comes before the houses, and has a gap wherever it cannot stand.
 /// </summary>
 public sealed partial class Planner
 {
@@ -13,6 +14,8 @@ public sealed partial class Planner
     private void RaiseWall()
     {
         if (_recipe.CityWall == CityWall.None) return;
+        if (_plan.Rampart is { } drawn) { LevelWall(drawn); return; }
+        if (_plan.Sketch.Wall is not null) return;
         var core = new Outline(_recipe.Size);
         var plots = _plan.Plots.Where(p => p.Kind is not (PlotKind.Windmill or PlotKind.Watermill)).ToList();
         foreach (var plot in plots) core.Add(plot.Area);
@@ -38,8 +41,7 @@ public sealed partial class Planner
                 if (Fit(ring, trouble) is { } wall)
                 {
                     _plan.Rampart = wall;
-                    Vector2[] loop = [.. wall.Ring.Points, wall.Ring.Points[0]];
-                    GradeRoad(new Polyline(loop), Rampart.Thickness(wall.Kind) + 1, [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth)), .. _plan.Tracks.Select(t => (t, _plan.LaneWidth))]);
+                    LevelWall(wall);
                     return;
                 }
                 // At the edge of the land there is nothing left to take in.
@@ -50,8 +52,36 @@ public sealed partial class Planner
         _plan.Notes.Add("No room for a city wall. More land or fewer homes would help.");
     }
 
+    private void LevelWall(Rampart wall) => GradeRoad(new Polyline([.. wall.Ring.Points, wall.Ring.Points[0]]), Rampart.Thickness(wall.Kind) + 1,
+        [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth)), .. _plan.Tracks.Select(t => (t, _plan.LaneWidth))]);
+
+    private void BuildDrawnWall()
+    {
+        if (_plan.Sketch.Wall is not { } drawn) return;
+        if (_recipe.CityWall == CityWall.None) { _plan.Notes.Add("The drawn wall is not built. Pick what the city wall is made of."); return; }
+        var corners = drawn.Points.ToList();
+        for (int i = 0; i < corners.Count; i++)
+            for (int j = i + 2; j < corners.Count; j++)
+                if (Cut(corners[i], corners[i + 1], corners[j], corners[(j + 1) % corners.Count])) { _plan.Notes.Add("The drawn wall crosses itself. Pull its corners apart."); return; }
+        var gaps = new List<Vector2>();
+        if (new Polygon(corners).Area < 250 || Fit(corners, gaps, true) is not { Runs.Count: > 0 } wall) { _plan.Notes.Add("The drawn wall is too small to build."); return; }
+        _plan.Rampart = wall;
+        if (gaps.Count > 0) _plan.Notes.Add($"The drawn wall has {(gaps.Count == 1 ? "a gap" : $"{gaps.Count} gaps")} where it meets water, or a road at a slant.");
+    }
+
+    /// <summary>Whether a wall that already stands comes too close to a rectangle.</summary>
+    private bool WallTouches(in Obb area, float margin)
+    {
+        if (_plan.Rampart is not { } wall) return false;
+        foreach (var solid in wall.Solids()) if (solid.Grow(margin).Overlaps(area)) return true;
+        return false;
+    }
+
+    private bool AtWall(Vector2 p, float margin) => _plan.Rampart is { } wall && wall.Ring.Distance(p, 20) is < 20 and > -20 && wall.Solids().Any(s => s.Distance(p) < margin);
+
     /// <summary>Puts gates where the line meets roads and streams, and towers on its corners. Null if something is in the way, and where.</summary>
-    private Rampart? Fit(List<Vector2> corners, List<Vector2> trouble)
+    /// <param name="gaps">Leave a gap where something is in the way, instead of giving up. <paramref name="trouble"/> then says where the gaps are.</param>
+    private Rampart? Fit(List<Vector2> corners, List<Vector2> trouble, bool gaps = false)
     {
         var kind = _recipe.CityWall;
         // The outside has to be on the side of local +Z.
@@ -65,6 +95,13 @@ public sealed partial class Planner
         foreach (var track in _plan.Tracks) Cross(track, GateKind.Track, 2.8f);
         foreach (var stream in _plan.Watercourses) Cross(stream.Line, GateKind.Water, stream.Width + 1);
         crossings.Sort((a, b) => a.Along.CompareTo(b.Along));
+        if (gaps)
+        {
+            crossings.RemoveAll(c => GateAt(c) is not { } gate || Obstructed(gate));
+            // Of two that are too close together, the busier one gets the gate.
+            foreach (var c in crossings.OrderBy(c => c.Kind).ToList())
+                if (crossings.Contains(c)) crossings.RemoveAll(o => o != c && MathF.Min(MathF.Abs(o.Along - c.Along), ring.Length - MathF.Abs(o.Along - c.Along)) is var apart && (apart < o.Half + c.Half + 4 || Vector2.Distance(o.At, c.At) < o.Half + c.Half + 3));
+        }
         for (int i = 0; i < crossings.Count; i++)
         {
             Crossing a = crossings[i], b = crossings[(i + 1) % crossings.Count];
@@ -83,10 +120,7 @@ public sealed partial class Planner
         }
         foreach (var c in crossings)
         {
-            Vector2 wall = ring.At(c.Along).Tangent, across = new(-c.Tangent.Y, c.Tangent.X);
-            if (Vector2.Dot(wall, across) < 0) across = -across;
-            if (Vector2.Dot(wall, across) < 0.5f) { trouble.Add(c.At); continue; }
-            var gate = new WallGate(c.Kind, new Obb(c.At, new Vector2(c.Half, Rampart.GateDepth(kind, c.Kind)), MathF.Atan2(-across.Y, across.X)), c.Passage);
+            if (GateAt(c) is not { } gate) { trouble.Add(c.At); continue; }
             nodes.Add((c.Along, gate.Left, gate.Right, gate));
         }
         if (trouble.Count > 0) return null;
@@ -95,25 +129,50 @@ public sealed partial class Planner
         var spans = nodes.Select((n, i) => (From: n.Out, To: nodes[(i + 1) % nodes.Count].In)).ToList();
 
         float thick = Rampart.Thickness(kind) / 2;
-        for (int i = 0; i < spans.Count; i++)
+        bool InTheWay(Vector2 p) => !_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1);
+        var ends = new List<Vector2>();
+        if (gaps)
+        {
+            var whole = spans.ToList();
+            spans.Clear();
+            foreach (var (from, to) in whole)
+            {
+                int steps = Math.Max(1, (int)(Vector2.Distance(from, to) * 2));
+                Vector2 At(int k) => Vector2.Lerp(from, to, k / (float)steps);
+                for (int k = 0; k <= steps; k++)
+                {
+                    int begin = k;
+                    while (k <= steps && !InTheWay(At(k))) k++;
+                    // A stump shorter than this is not worth building.
+                    if (k - 1 - begin >= Math.Min(steps, 4))
+                    {
+                        spans.Add((At(begin), At(k - 1)));
+                        if (begin > 0) ends.Add(At(begin));
+                        if (k <= steps) ends.Add(At(k - 1));
+                    }
+                    if (k > steps) break;
+                    begin = k;
+                    while (k < steps && InTheWay(At(k + 1))) k++;
+                    var middle = (At(begin) + At(k)) / 2;
+                    if (!trouble.Any(p => Vector2.Distance(p, middle) < 8)) trouble.Add(middle);
+                }
+            }
+        }
+        else for (int i = 0; i < spans.Count; i++)
         {
             var (from, to) = spans[i];
             int steps = Math.Max(1, (int)Vector2.Distance(from, to));
             for (int k = 0; k <= steps; k++)
             {
                 var p = Vector2.Lerp(from, to, k / (float)steps);
-                if (!_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1)) { trouble.Add(p); break; }
+                if (InTheWay(p)) { trouble.Add(p); break; }
             }
             for (int j = i + 2; j < spans.Count; j++)
                 if ((i != 0 || j != spans.Count - 1) && Cut(from, to, spans[j].From, spans[j].To)) trouble.Add(from);
         }
         foreach (var gate in nodes.Select(n => n.Gate).OfType<WallGate>())
-        {
-            var box = gate.Area.Grow(0.8f);
-            if (box.Corners().Any(p => !_terrain.Inside(p, 0.5f)) || _plan.Plots.Any(p => p.Area.Overlaps(box)) || _plan.Bridges.Any(b => b.Area.Overlaps(box)) || _plan.Ponds.Any(w => w.Shore.Touches(box, 0.5f))
-                || gate.Kind != GateKind.Water && _plan.Watercourses.Any(w => w.Touches(box, 0.3f)) || gate.Kind == GateKind.Water && (ToRoad(gate.Left) < 1 || ToRoad(gate.Right) < 1)) trouble.Add(gate.Area.Center);
-        }
-        if (trouble.Count > 0) return null;
+            if (!gaps && Obstructed(gate)) trouble.Add(gate.Area.Center);
+        if (trouble.Count > 0 && !gaps) return null;
 
         // Towers spread evenly between gates and move to a corner if there is one nearby. Whatever corners are left get a joint.
         var towers = new List<Obb>();
@@ -140,11 +199,28 @@ public sealed partial class Planner
                 towers.Add(tower);
                 used.Add(spot);
             }
-            joints.AddRange(bends.Select(b => b.At).Where(p => !used.Contains(p)));
+            joints.AddRange(bends.Select(b => b.At).Where(p => !used.Contains(p) && (!gaps || spans.Any(s => s.From == p || s.To == p))));
             done += count;
         }
+        joints.AddRange(ends);
         var gates = nodes.Select(n => n.Gate).OfType<WallGate>().ToList();
         return new Rampart(kind, Rampart.UsualHeight(kind) * _recipe.WallHeight, new Polygon([.. nodes.SelectMany(n => n.Gate is null ? new[] { n.In } : [n.In, n.Out])]), [.. spans.Where(s => Vector2.Distance(s.From, s.To) > 0.05f)], gates, towers, joints);
+
+        // Null if the line passes at too sharp an angle.
+        WallGate? GateAt(Crossing c)
+        {
+            Vector2 wall = ring.At(c.Along).Tangent, across = new(-c.Tangent.Y, c.Tangent.X);
+            if (Vector2.Dot(wall, across) < 0) across = -across;
+            if (Vector2.Dot(wall, across) < 0.5f) return null;
+            return new WallGate(c.Kind, new Obb(c.At, new Vector2(c.Half, Rampart.GateDepth(kind, c.Kind)), MathF.Atan2(-across.Y, across.X)), c.Passage);
+        }
+
+        bool Obstructed(WallGate gate)
+        {
+            var box = gate.Area.Grow(0.8f);
+            return box.Corners().Any(p => !_terrain.Inside(p, 0.5f)) || _plan.Plots.Any(p => p.Area.Overlaps(box)) || _plan.Bridges.Any(b => b.Area.Overlaps(box)) || _plan.Ponds.Any(w => w.Shore.Touches(box, 0.5f))
+                || gate.Kind != GateKind.Water && _plan.Watercourses.Any(w => w.Touches(box, 0.3f)) || gate.Kind == GateKind.Water && (ToRoad(gate.Left) < 1 || ToRoad(gate.Right) < 1);
+        }
 
         void Cross(Polyline road, GateKind gate, float passage)
         {
@@ -175,11 +251,12 @@ public sealed partial class Planner
             return free ? spot : null;
         }
 
-        static bool Cut(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
-        {
-            static float Side(Vector2 p, Vector2 q, Vector2 r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-            return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
-        }
+    }
+
+    private static bool Cut(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+    {
+        static float Side(Vector2 p, Vector2 q, Vector2 r) => (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+        return Side(a, b, c) * Side(a, b, d) < 0 && Side(c, d, a) * Side(c, d, b) < 0;
     }
 
     /// <summary>Walls step up and down hills panel by panel, and stay upright.</summary>

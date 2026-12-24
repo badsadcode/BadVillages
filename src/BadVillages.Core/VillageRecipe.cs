@@ -64,6 +64,13 @@ public sealed record VillageRecipe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
 
+    /// <summary>The recipe with a changed drawing. Somebody who draws a wall wants one, and somebody who deletes it does not.</summary>
+    public VillageRecipe Drawn(Sketch sketch)
+    {
+        bool had = Shape == VillageShape.Drawn && Sketch?.Wall is not null, has = sketch.Wall is not null;
+        return this with { Shape = VillageShape.Drawn, Sketch = sketch, CityWall = has && !had && CityWall == CityWall.None ? Settlement == Settlement.Town ? CityWall.Ashlar : CityWall.Palisade : had && !has ? CityWall.None : CityWall };
+    }
+
     /// <summary>Pictures and patterns to use instead of the style's own surfaces.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Materials? Materials { get; init; }

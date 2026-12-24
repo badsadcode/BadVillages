@@ -34,7 +34,8 @@ public static class GroundPainter
             {
                 var p = t.PointAt(x, z);
                 walls[z * Terrain.Side + x] = plan.Buildings.Count == 0 ? 99 : plan.Buildings.Min(b => b.Footprint.Distance(p));
-                if (plan.Rampart is { } wall) walls[z * Terrain.Side + x] = MathF.Min(walls[z * Terrain.Side + x], MathF.Abs(wall.Ring.Distance(p, 6)) - Rampart.Thickness(wall.Kind) / 2);
+                // A drawn wall can have gaps, and nobody wears the grass down where there is none.
+                if (plan.Rampart is { } wall && (plan.Sketch.Wall is null || wall.Solids().Any(s => s.Distance(p) < 3))) walls[z * Terrain.Side + x] = MathF.Min(walls[z * Terrain.Side + x], MathF.Abs(wall.Ring.Distance(p, 6)) - Rampart.Thickness(wall.Kind) / 2);
                 yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind is PlotKind.Farm or PlotKind.Smithy or PlotKind.Tavern && q.Area.Contains(p)) ? 1 : 0;
             }
         });

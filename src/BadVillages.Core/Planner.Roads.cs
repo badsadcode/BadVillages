@@ -86,7 +86,7 @@ public sealed partial class Planner
             float target = even[i] + (even[i + 1] - even[i]) * (at - i);
             float weight = Curve.Smooth(core + fade, core, distance);
             if (others.Count > 0) weight *= Curve.Smooth(0.6f, 3, Outside(p));
-            if (_channelsCut && _plan.Watercourses.Count > 0) weight *= Curve.Smooth(1, 3.5f, _plan.ToWater(p));
+            if (_channelsCut && (_plan.Watercourses.Count > 0 || _plan.Sketch.Wall is not null)) weight *= Curve.Smooth(1, 3.5f, _plan.ToWater(p));
             return h + (target - h) * weight;
         });
 
@@ -232,7 +232,7 @@ public sealed partial class Planner
                     var (street, _, along) = _plan.Nearest(p);
                     var towards = Vector2.Normalize(street.At(along).Position - p);
                     var area = new Obb(p, new Vector2(width, depth) / 2, MathF.Atan2(towards.X, towards.Y));
-                    if (!green.Holds(area, 0.6f) || !_terrain.Inside(p, depth) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 2.5f)) || _plan.Streets.Concat(_plan.Tracks).Any(t => t.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.4f))) continue;
+                    if (!green.Holds(area, 0.6f) || WallTouches(area, 1.2f) || !_terrain.Inside(p, depth) || _plan.Ponds.Any(w => w.Shore.Touches(area, 2.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 2.5f)) || _plan.Streets.Concat(_plan.Tracks).Any(t => t.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.4f))) continue;
                     var gate = area.ToWorld(0, depth / 2);
                     var road = _plan.Nearest(gate);
                     var end = road.Street.At(road.Along).Position;

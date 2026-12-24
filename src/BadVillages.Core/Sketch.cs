@@ -8,8 +8,9 @@ namespace BadVillages.Core;
 /// <summary>Which sketch a village starts from.</summary>
 public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Drawn }
 
-/// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream, Square }
+/// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.
+/// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -55,7 +56,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
         if (closes) keep.Add(Enumerable.Range(0, n + 1).MaxBy(i => Vector2.DistanceSquared(line[i], line[0])));
         foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList()) Split(from, to);
         // Long bare stretches would let the curve swing out.
-        foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
+        if (kind != SketchKind.Wall) foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
             for (int k = 1, parts = (to - from) / 10; k <= parts; k++) keep.Add(from + (to - from) * k / (parts + 1));
         return new SketchShape(kind, keep.Select(i => line[i]));
 
@@ -74,12 +75,12 @@ public sealed class SketchShape : IEquatable<SketchShape>
     }
 
     public bool IsArea => Encloses(Kind);
-    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square;
+    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Wall;
     /// <summary>A line that ends where it starts: a ring road, or a moat.</summary>
     public bool IsLoop => !IsArea && Points.Count > 3 && Points[0] == Points[^1];
     public string Name => Kind.ToString().ToLowerInvariant();
 
-    public Polyline ToLine() => Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
+    public Polyline ToLine() => Kind == SketchKind.Wall ? new Polyline([.. Points, Points[0]]) : Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
     public Polygon ToArea() => new(ToLine().Points[..^1]);
 
     public bool Equals(SketchShape? other) => other is not null && Kind == other.Kind && Points.SequenceEqual(other.Points);
@@ -103,10 +104,13 @@ public sealed class Sketch : IEquatable<Sketch>
     {
         Shapes = [.. shapes];
         if (Shapes.Count > MostShapes) throw new FormatException($"A sketch can have at most {MostShapes} lines and areas.");
+        if (Of(SketchKind.Wall).Count() > 1) throw new FormatException("A village can have only one city wall.");
     }
 
     public IEnumerable<SketchShape> Of(SketchKind kind) => Shapes.Where(s => s.Kind == kind);
-    public Sketch With(SketchShape added) => new([.. Shapes, added]);
+    public SketchShape? Wall => Of(SketchKind.Wall).FirstOrDefault();
+    /// <summary>With one more line or area. A new wall takes the place of the old one.</summary>
+    public Sketch With(SketchShape added) => new([.. Shapes.Where(s => added.Kind != SketchKind.Wall || s.Kind != SketchKind.Wall), added]);
     public Sketch With(int index, SketchShape changed) => new(Shapes.Select((s, i) => i == index ? changed : s));
     public Sketch Without(int index) => new(Shapes.Where((_, i) => i != index));
 
@@ -116,7 +120,7 @@ public sealed class Sketch : IEquatable<Sketch>
         var result = new List<SketchShape>();
         foreach (var s in Shapes)
         {
-            var half = new Vector2(size / 2 - (s.IsArea ? 3 : 0));
+            var half = new Vector2(size / 2 - (s.Kind == SketchKind.Wall ? 6 : s.IsArea ? 3 : 0));
             if (s.Points.All(p => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) > half.X)) continue;
             try { result.Add(new SketchShape(s.Kind, s.Points.Select(p => Vector2.Clamp(p, -half, half)))); }
             catch (FormatException) { } // squeezed to nothing at the border

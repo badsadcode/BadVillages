@@ -96,16 +96,23 @@ public sealed partial class MainWindow : Window
         Sketcher.Viewport = Viewport;
         // A ready-made shape is only known once its village is built.
         Sketcher.Ready = () => _session.Recipe.Shape == VillageShape.Drawn || !_session.Busy;
-        Sketcher.Changed += sketch => _session.Replace(_session.Recipe with { Shape = VillageShape.Drawn, Sketch = sketch });
+        Sketcher.Changed += sketch => _session.Replace(_session.Recipe.Drawn(sketch));
         Sketcher.Refused += Status;
         Sketcher.StateChanged += ShowDrawing;
         DrawButton.IsCheckedChanged += (_, _) => Draw(DrawButton.IsChecked == true);
         DoneButton.Click += (_, _) => DrawButton.IsChecked = false;
         ToolList.SelectedIndex = 0;
         ToolList.SelectionChanged += (_, _) => { if (ToolList.SelectedIndex >= 0) Sketcher.Tool = (SketchTool)ToolList.SelectedIndex; Viewport.Focus(); };
+        TraceWallButton.Click += (_, _) =>
+        {
+            if (_session.Busy || _session.Village?.Plan is not { Rampart: { } wall } plan) return;
+            ToolList.SelectedIndex = (int)SketchTool.Move;
+            _session.Replace(_session.Recipe.Drawn(plan.Sketch.With(wall.ToShape())));
+            Viewport.Focus();
+        };
         FinishButton.Click += (_, _) => { Sketcher.Finish(); Viewport.Focus(); };
         DeleteButton.Click += (_, _) => { Sketcher.DeleteSelected(); Viewport.Focus(); };
-        ClearButton.Click += (_, _) => { Sketcher.Reset(); _session.Replace(_session.Recipe with { Shape = VillageShape.Drawn, Sketch = Sketch.Empty }); ToolList.SelectedIndex = (int)SketchTool.Road; };
+        ClearButton.Click += (_, _) => { Sketcher.Reset(); _session.Replace(_session.Recipe.Drawn(Sketch.Empty)); ToolList.SelectedIndex = (int)SketchTool.Road; };
         ModeList.SelectionChanged += (_, _) => Viewport.Mode = (ViewMode)Math.Max(ModeList.SelectedIndex, 0);
         LevelList.SelectionChanged += (_, _) => { Viewport.Level = Math.Max(LevelList.SelectedIndex, 0) - 1; ShowCost(); };
         ShownBox.SelectionChanged += (_, _) =>
@@ -179,6 +186,8 @@ public sealed partial class MainWindow : Window
     {
         FinishButton.IsEnabled = Sketcher.Drafting;
         DeleteButton.IsEnabled = Sketcher.HasSelection;
+        // Only a wall that nobody has drawn yet needs tracing.
+        TraceWallButton.IsVisible = _session.Village?.Plan is { Rampart: not null, Sketch.Wall: null };
         HintText.Text = !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: 4 } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
             : Sketcher.Tool == SketchTool.Move ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes. Right-drag moves the view, scroll zooms"
             : Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line"

@@ -77,6 +77,18 @@ public sealed record Rampart(CityWall Kind, float Height, Polygon Ring, IReadOnl
         }
     }
 
+    /// <summary>As a line to draw on. Its corners, without the ones that only gates need.</summary>
+    public SketchShape ToShape()
+    {
+        var corners = Ring.Points.ToList();
+        for (int i = corners.Count - 1; i >= 0 && corners.Count > 4; i--)
+        {
+            Vector2 before = corners[(i + corners.Count - 1) % corners.Count], after = corners[(i + 1) % corners.Count];
+            if (new Polyline([before, after]).Closest(corners[i]).Distance < 0.5f) corners.RemoveAt(i);
+        }
+        return new SketchShape(SketchKind.Wall, corners);
+    }
+
     public static Obb Box(Vector2 from, Vector2 to, float half)
     {
         var d = to - from;

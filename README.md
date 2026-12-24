@@ -58,6 +58,8 @@ Pick one on the left, for any settlement and style:
 
 The wall goes around all homes and farms; mills may stay outside. Streets get a gatehouse, tracks a small gate and streams a grated arch. Two sliders set its height and how far apart the towers are. The stone matches the style's foundations, and *City walls* on the Materials page changes it. Where the land is too tight, plots move in a little to make room, which can cost a few homes. If that does not help either, the app says so and leaves the wall out.
 
+You can also draw it: *Draw on the land* has a **City wall** tool. The wall runs straight from corner to corner and closes by itself, gates appear where roads and streams cross it, and houses keep clear of it, inside or outside. Where it meets a pond, or a road at a slant, it leaves a gap and says so. **Edit the wall** turns the automatic wall into a line you can pull about.
+
 ### Fences
 
 ![Tall boards, stakes, crossed rails, a hedge, zigzag rails, leaning poles, iron railings and a plastered wall](docs/images/fences.jpg)

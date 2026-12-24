@@ -128,7 +128,9 @@
             <ListBoxItem Content="Green" ToolTip.Tip="Open grass. The chapel moves here if there is room" /><ListBoxItem Content="Pond" />
             <ListBoxItem Content="Stream" ToolTip.Tip="Flows from its higher end to the lower one. Roads get bridges, and the mill moves to the water" />
             <ListBoxItem Content="Square" ToolTip.Tip="A paved market place with stalls and a well. The ground under it is levelled" />
+            <ListBoxItem Content="City wall" ToolTip.Tip="Straight from corner to corner, and closed. Gates appear where roads and streams cross it, houses keep clear" />
           </ListBox>
+          <Button x:Name="TraceWallButton" Content="Edit the wall" ToolTip.Tip="Turns the wall that was built around the village into a line you can change" />
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />
           <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected point, or the whole line" />
           <Button x:Name="ClearButton" Content="Clear all" ToolTip.Tip="Start from empty land. Undo brings it back" />

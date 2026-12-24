@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -49,7 +49,7 @@ public sealed class SketchEditor : Control
 
     public bool Drafting => _draft.Count > 0;
     public bool HasSelection => _shape >= 0;
-    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square;
+    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square or SketchTool.Wall;
 
     public SketchTool Tool
     {
@@ -304,8 +304,8 @@ public sealed class SketchEditor : Control
         }
         if (best.Item1 >= 0) return (best.Item1, -1, false);
         var place = Viewport!.Pick(at);
-        // Ponds lie on greens, so the smallest area is the one on top.
-        var inside = Enumerable.Range(0, _sketch.Shapes.Count).Where(i => _sketch.Shapes[i].IsArea && _sketch.Shapes[i].ToArea().Contains(place)).ToList();
+        // Ponds lie on greens, so the smallest area is the one on top. A wall is only its line, or everything would be on it.
+        var inside = Enumerable.Range(0, _sketch.Shapes.Count).Where(i => _sketch.Shapes[i].Kind != SketchKind.Wall && _sketch.Shapes[i].IsArea && _sketch.Shapes[i].ToArea().Contains(place)).ToList();
         return inside.Count == 0 ? (-1, -1, false) : (inside.MinBy(i => _sketch.Shapes[i].ToArea().Area), -1, true);
     }
 
@@ -378,7 +378,7 @@ public sealed class SketchEditor : Control
             }
             if (open) g.EndFigure(false);
         }
-        double width = kind is SketchKind.Road or SketchKind.Stream ? 3.5 : 2.2;
+        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall ? 3.5 : 2.2;
         context.DrawGeometry(area ? new SolidColorBrush(color, strong ? 0.28 : 0.14) : null, new Pen(Dark, width + 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
         context.DrawGeometry(null, new Pen(new SolidColorBrush(strong ? Color.FromRgb(255, 250, 235) : color), width, kind == SketchKind.Track ? new DashStyle([3, 2], 0) : null, PenLineCap.Round, PenLineJoin.Round), geometry);
     }

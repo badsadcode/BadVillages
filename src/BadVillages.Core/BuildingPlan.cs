@@ -42,6 +42,9 @@ public sealed record HallPlan
     /// <summary>What a storey's outer walls are made of.</summary>
     public WallKind WallsOf(int storey) => storey == 0 && Facade.StoneGround ? WallKind.Stone : Style.Walls;
 
+    /// <summary>How far its walls lean out at the top: never so far that they show through the roof.</summary>
+    public float Lean => Style.Lean <= 0 || Round ? 0 : MathF.Max(0, MathF.Min(Style.Lean, MathF.Min((Style.RoofThickness - 0.03f) / Pitch, Style.GableOverhang - 0.05f)));
+
     public float TopHeight => WallHeight * Storeys;
     public float RoofWidth => Width + Jetty * 2 * (Storeys - 1);
     public float RoofDepth => Depth + Jetty * 2 * (Storeys - 1);
@@ -94,6 +97,8 @@ public sealed record BuildingPlan
     /// <summary>Side of the square tower; chapels only.</summary>
     public float TowerWidth { get; init; }
     public float TowerHeight { get; init; }
+    /// <summary>Null for buildings that are modelled with few triangles.</summary>
+    public Detailing? Detail { get; init; }
     /// <summary>The trade whose sign hangs beside the door.</summary>
     public Trades Sign { get; init; }
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
@@ -166,7 +171,7 @@ public sealed record BuildingPlan
     public static BuildingPlan Townhouse(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
     {
         var rng = new Rng(seed);
-        var look = style.House with { Length = [5.8f, 8.6f], Depth = [6.4f, 7.4f], Overhang = 0.28f, GableOverhang = 0.06f, Hip = [0, 0], Sag = [0, 0.08f], Props = false };
+        var look = style.House with { Length = [5.8f, 8.6f], Depth = [6.4f, 7.4f], Overhang = 0.28f, GableOverhang = 0.06f, Hip = [0, 0], Sag = [0, 0.08f], Props = false, Prow = 0 };
         var hall = RollHall(look, recipe, rng, recipe.BuildingScale) with { Storeys = rng.Chance(0.86f) && !look.OpenFire ? 2 : 1 };
         if (hall.Storeys == 2 && style.House.Walls == WallKind.Timber) hall = hall with { Jetty = 0.12f };
         int nx = Math.Max(3, (int)MathF.Round(hall.Width / 1.75f)), nz = 3, door = rng.Index(nx);

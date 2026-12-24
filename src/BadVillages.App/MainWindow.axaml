@@ -57,6 +57,12 @@
           <TextBlock Classes="group" Text="Style" />
           <ComboBox x:Name="StyleList" HorizontalAlignment="Stretch" />
           <CheckBox x:Name="RichBox" Content="Rich textures" Margin="2,4,0,0" ToolTip.Tip="Carved-looking materials with a normal map, and grass and pebbles up close. Without it, flat colours in a smaller texture" />
+          <TextBlock Classes="group" Text="Modelling" />
+          <ComboBox x:Name="DetailList" HorizontalAlignment="Stretch" ToolTip.Tip="Of all buildings, seen from up close. Further away they are simple either way">
+            <ComboBoxItem Content="Flat" ToolTip.Tip="A few hundred triangles each" />
+            <ComboBoxItem Content="Detailed" ToolTip.Tip="Real beams, logs and stones, and roofs in layers. Several thousand triangles each" />
+            <ComboBoxItem Content="Storybook" ToolTip.Tip="Detailed, with curled eaves, saddle roofs, leaning walls and crooked chimneys" />
+          </ComboBox>
           <TextBlock Classes="group" Text="Landmark" />
           <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">
             <ListBoxItem Content="None" /><ListBoxItem Content="Chapel" /><ListBoxItem Content="Mill" /><ListBoxItem Content="Both" />

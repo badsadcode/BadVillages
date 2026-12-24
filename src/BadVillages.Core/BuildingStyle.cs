@@ -65,6 +65,13 @@ public sealed record HallStyle
     public bool OpenFire { get; init; }
     /// <summary>Posts that lean against the long walls.</summary>
     public bool Props { get; init; }
+    /// <summary>Only for the storybook: see <see cref="Storybook"/>.</summary>
+    [JsonIgnore]
+    public float Flare { get; init; }
+    [JsonIgnore]
+    public float Prow { get; init; }
+    [JsonIgnore]
+    public float Lean { get; init; }
     /// <summary>Chance of standing with the narrow end to the street.</summary>
     public float GableToStreet { get; init; }
 }
@@ -94,6 +101,12 @@ public sealed record BuildingStyle
     public bool Stove { get; init; }
     /// <summary>How much its houses can differ from each other.</summary>
     public FacadeStyle? Facade { get; init; }
+    /// <summary>What becomes of its proportions in a picture book.</summary>
+    public Storybook Storybook { get; init; } = new();
+
+    /// <summary>The style with those proportions. Its chapel stays a little more serious.</summary>
+    public BuildingStyle AsStorybook() => this with { House = Storybook.Bend(House), Barn = Storybook.Bend(Barn), Chapel = Storybook.Bend(Chapel, 0.6f) };
+
     /// <summary>Hex colours by surface; see <see cref="Atlas"/> for the names.</summary>
     public required Dictionary<string, string> Colors { get; init; }
 

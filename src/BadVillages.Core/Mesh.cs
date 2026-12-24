@@ -24,8 +24,20 @@ public sealed class MeshBuilder
     private bool _round;
 
     public Matrix4x4 Transform { get; set; } = Matrix4x4.Identity;
+    /// <summary>Set for buildings that are modelled in more detail than usual.</summary>
+    public Detailing? Detail { get; init; }
     /// <summary>Brightness and hue of the next faces, on top of the texture.</summary>
     public Vector3 Tint { get; set; } = Vector3.One;
+
+    /// <summary>Where the next corner goes; see <see cref="Reshape"/>.</summary>
+    public int Mark => _vertices.Count;
+
+    /// <summary>Moves every corner added since <paramref name="mark"/>, in the coordinates that are current now. Light falls as if nothing had moved, so only small changes look right.</summary>
+    public void Reshape(int mark, Func<Vector3, Vector3> move)
+    {
+        if (!Matrix4x4.Invert(Transform, out var back)) return;
+        for (int i = mark; i < _vertices.Count; i++) _vertices[i] = _vertices[i] with { Position = Vector3.Transform(move(Vector3.Transform(_vertices[i].Position, back)), Transform) };
+    }
 
     public MeshData Build() => new([.. _vertices], [.. _indices]);
 
@@ -57,7 +69,15 @@ public sealed class MeshBuilder
     {
         if (Vector3.DistanceSquared(a, d) < 1e-6f || Vector3.DistanceSquared(a, b) < 1e-6f) Triangle(b, c, Vector3.DistanceSquared(a, d) < 1e-6f ? a : d, ub, uc, Vector3.DistanceSquared(a, d) < 1e-6f ? ua : ud);
         else if (Vector3.DistanceSquared(b, c) < 1e-6f || Vector3.DistanceSquared(c, d) < 1e-6f) Triangle(a, b, d, ua, ub, ud);
+        else if (Detail is not null && Twisted(a, b, c, d)) { Triangle(a, b, c, ua, ub, uc); Triangle(a, c, d, ua, uc, ud); }
         else Polygon([a, b, c, d], [ua, ub, uc, ud]);
+    }
+
+    /// <summary>Whether the two halves of a quad look in such different directions that they cannot share a normal.</summary>
+    private static bool Twisted(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    {
+        Vector3 one = Vector3.Cross(b - a, c - a), two = Vector3.Cross(c - a, d - a), both = one + two;
+        return Vector3.Dot(one, both) <= 0.3f * one.Length() * both.Length() || Vector3.Dot(two, both) <= 0.3f * two.Length() * both.Length();
     }
 
     public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc) => Polygon([a, b, c], [ua, ub, uc]);

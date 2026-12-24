@@ -31,6 +31,7 @@
     "framings": ["braces", "crosses", "studs", "chevrons"],
     "stoneGround": 0.4, "dormers": 0.5, "flowerBoxes": 0.45, "noShutters": 0.25
   },
+  "storybook": { "pitch": 1.1, "flare": 0.26, "prow": 0.32, "lean": 0.14, "overhang": 0.2, "thickness": 1.5, "sag": 0.42 },
   "colors": {
     "wall": "#e0d2b2", "wallGap": "#b7a584", "boards": "#6e5641", "stone": "#a09a8a", "roof0": "#96573f", "roof1": "#a38c5c",
     "wood": "#4f3a2a", "door": "#6a4326", "frame": "#57402d", "shutter": "#5d7050", "accent": "#8f3a2a",

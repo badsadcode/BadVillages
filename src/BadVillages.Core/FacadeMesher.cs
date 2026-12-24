@@ -15,38 +15,43 @@ internal static class FacadeMesher
         float left = o.Along - o.Width / 2, right = left + o.Width;
         if (o.Kind == OpeningKind.ShutteredWindow)
         {
-            Shutter(left - 0.42f); Shutter(right + 0.02f);
+            if (b.Detail is null) { Shutter(left - 0.42f, 0.06f); Shutter(right + 0.02f, 0.06f); }
+            else foreach (float x in (float[])[left - 0.44f, right + 0.04f])
+            {
+                Shutter(x, WallDetail.Proud + 0.05f);
+                WallDetail.Edges(b, wall, x, x + 0.4f, o.Sill, o.Sill + o.Height, 0, WallDetail.Proud + 0.05f, facade.Paint);
+            }
             b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill - 0.07f, 0.17f), wall.Right * (o.Width + 0.1f), Vector3.UnitY * 0.07f);
             b.Picture(Atlas.PlainWood, wall.At(left - 0.05f, o.Sill, 0.17f), wall.Right * (o.Width + 0.1f), -wall.Out * 0.17f);
         }
         if (facade.Crowns) Crown();
         if (facade.FlowerBoxes && o is { Face: Face.Front, Kind: OpeningKind.ShutteredWindow }) Flowers();
 
-        void Shutter(float x)
+        void Shutter(float x, float away)
         {
             var up = Vector3.UnitY * o.Height;
-            if (facade.Paint is not { } paint) { b.Picture(Atlas.Shutter, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up); return; }
-            if (facade.BoardedShutters) { using (b.Shade(paint)) b.Picture(Atlas.PaintedShutter, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up); return; }
-            using (b.Shade(paint)) b.Picture(Atlas.Lime, wall.At(x, o.Sill, 0.06f), wall.Right * 0.4f, up);
+            if (facade.Paint is not { } paint) { b.Picture(Atlas.Shutter, wall.At(x, o.Sill, away), wall.Right * 0.4f, up); return; }
+            if (facade.BoardedShutters) { using (b.Shade(paint)) b.Picture(Atlas.PaintedShutter, wall.At(x, o.Sill, away), wall.Right * 0.4f, up); return; }
+            using (b.Shade(paint)) b.Picture(Atlas.Lime, wall.At(x, o.Sill, away), wall.Right * 0.4f, up);
             using (b.Shade(paint * 0.6f))
-                foreach (float y in (float[])[0.14f, 0.74f]) b.Picture(Atlas.Lime, wall.At(x + 0.03f, o.Sill + o.Height * y, 0.072f), wall.Right * 0.34f, up * 0.12f);
+                foreach (float y in (float[])[0.14f, 0.74f]) b.Picture(Atlas.Lime, wall.At(x + 0.03f, o.Sill + o.Height * y, away + 0.012f), wall.Right * 0.34f, up * 0.12f);
         }
 
         // A little pediment over the window, and a scalloped board under it.
         void Crown()
         {
-            float top = o.Sill + o.Height, middle = o.Along;
+            float top = o.Sill + o.Height, middle = o.Along, away = b.Detail is null ? 0.1f : WallDetail.Proud + 0.07f;
             // Starts in the middle of its foot, the one corner that sees all the others.
             Vector2[] over = [new(middle, top), new(right + 0.1f, top), new(right + 0.1f, top + 0.08f), new(middle + 0.2f, top + 0.14f), new(middle, top + 0.28f), new(middle - 0.2f, top + 0.14f), new(left - 0.1f, top + 0.08f), new(left - 0.1f, top)];
             using var _ = b.Shade(facade.Paint is { } paint && paint.X + paint.Y + paint.Z > 1.5f ? paint : White);
-            b.Polygon([.. over.Select(p => wall.At(p.X, p.Y, 0.1f))], [.. over.Select(p => Atlas.Lime.Uv((p.X - left + 0.1f) / (o.Width + 0.2f), (p.Y - top) / 0.28f))]);
+            b.Polygon([.. over.Select(p => wall.At(p.X, p.Y, away))], [.. over.Select(p => Atlas.Lime.Uv((p.X - left + 0.1f) / (o.Width + 0.2f), (p.Y - top) / 0.28f))]);
         }
 
         void Flowers()
         {
             const float deep = 0.2f, high = 0.17f;
             float y = o.Sill - 0.05f;
-            using var _ = b.Push(new Matrix4x4(wall.Right.X, wall.Right.Y, wall.Right.Z, 0, 0, 1, 0, 0, wall.Out.X, wall.Out.Y, wall.Out.Z, 0, 0, 0, 0, 1) * Matrix4x4.CreateTranslation(wall.At(o.Along, y, 0.1f)));
+            using var _ = b.Push(new Matrix4x4(wall.Right.X, wall.Right.Y, wall.Right.Z, 0, 0, 1, 0, 0, wall.Out.X, wall.Out.Y, wall.Out.Z, 0, 0, 0, 0, 1) * Matrix4x4.CreateTranslation(wall.At(o.Along, y, b.Detail is null ? 0.1f : 0.16f)));
             float half = o.Width / 2;
             b.Box(Atlas.PlainWood, new(-half, -high, 0), new(half, 0.02f, deep), Sides.Front | Sides.Left | Sides.Right | Sides.Bottom);
             using (b.Shade(Leaves)) b.Box(Atlas.Lime, new(-half + 0.03f, -0.02f, 0.01f), new(half - 0.03f, 0.1f, deep + 0.03f), Sides.Front | Sides.Left | Sides.Right | Sides.Top);
@@ -75,7 +80,7 @@ internal static class FacadeMesher
         foreach (int end in (int[])[1, -1])
             foreach (int side in (int[])[1, -1])
             {
-                float x = end * (roof.HalfLength + 0.03f + side * 0.02f);
+                float x = end * (roof.HalfLength + 0.03f + side * 0.02f + (h.Hip > 0 ? 0 : roof.Prow));
                 b.Beam(new(x, top - 0.6f * h.Pitch, side * 0.6f), new(x, top + 0.42f * h.Pitch, side * -0.42f), Vector3.UnitX, 0.05f, 0.13f, lod == 0);
             }
     }
@@ -83,7 +88,7 @@ internal static class FacadeMesher
     /// <summary>The front wall carried up into a gable, with a roof of its own that runs back into the main one.</summary>
     private static void FrontGable(MeshBuilder b, HallPlan h, int lod)
     {
-        float half = h.FrontGable / 2, peak = half * h.Pitch, front = h.RoofDepth / 2 + 0.01f, length = half + 0.25f;
+        float half = h.FrontGable / 2, peak = half * h.Pitch, front = h.RoofDepth / 2 + 0.01f + h.Lean, length = half + 0.25f;
         var wall = new BuildingMesher.Wall(new(0, h.TopHeight, front), Vector3.UnitX, Vector3.UnitZ, h.FrontGable);
         var strip = Atlas.For(h.Style.Gable);
         using (b.Shade(BuildingMesher.GableTint(h)))

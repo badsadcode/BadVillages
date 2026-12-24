@@ -14,7 +14,7 @@ public static class BuildingMesher
 
     public static MeshData Build(BuildingPlan plan, BuildingStyle style, int lod)
     {
-        var b = new MeshBuilder();
+        var b = new MeshBuilder { Detail = lod == 0 ? plan.Detail : null };
         switch (plan.Kind)
         {
             case BuildingKind.Chapel: Chapel(b, plan, style, lod); break;
@@ -97,6 +97,7 @@ public static class BuildingMesher
     {
         var s = h.Style;
         var roof = RoofOf(h);
+        int mark = b.Mark;
         for (int storey = 0; storey < h.Storeys; storey++)
         {
             float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2;
@@ -108,6 +109,7 @@ public static class BuildingMesher
                 int bays = face is Face.Front or Face.Back ? h.BaysX : h.BaysZ;
                 if (walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, storey, bays, lod);
                 if (s.Walls == WallKind.Logs && lod == 0) LogCorners(b, wall, h.WallHeight);
+                WallDetail.Dress(b, h, wall, face, storey);
             }
             if (storey > 0 && lod < 2)
                 using (b.Shade(0.45f)) b.Panel(Atlas.Boards, new(-width / 2, storey * h.WallHeight, -depth / 2), Vector3.UnitX, Vector3.UnitZ, width, depth);
@@ -122,6 +124,7 @@ public static class BuildingMesher
             var wall = WallOf(o.Face, h.Width + storey * h.Jetty * 2, h.Depth + storey * h.Jetty * 2, o.Storey * h.WallHeight);
             Opening(b, o, wall, lod, h.Facade);
         }
+        LeanOut(b, mark, h);
         using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
         FacadeMesher.Roof(b, h, roof, lod);
         if (lod < 2) Chimney(b, h, lod);
@@ -150,14 +153,17 @@ public static class BuildingMesher
     private static void WingHall(MeshBuilder b, Wing wing, HallPlan main, int lod)
     {
         var h = wing.Hall;
+        int mark = b.Mark;
         foreach (var face in WingFaces)
         {
             var wall = WallOf(face, h.Width, h.Depth, 0);
             using (b.Shade(OuterTint(h, 0))) b.Panel(Atlas.For(h.Style.Walls), wall.At(-wall.Width / 2, 0), wall.Right, Vector3.UnitY, wall.Width, h.WallHeight, (int)face * 1.3f + 0.6f);
             if (h.Style.Walls is WallKind.Timber or WallKind.Boards) Frame(b, h, wall, face, 0, face == Face.Right ? h.BaysZ : h.BaysX, lod);
             if (h.Style.Walls == WallKind.Logs && lod == 0) LogCorners(b, wall, h.WallHeight, FreeEnds(face));
+            WallDetail.Dress(b, h, wall, face, 0, only: FreeEnds(face));
         }
         foreach (var o in h.Openings) Opening(b, o, WallOf(o.Face, h.Width, h.Depth, 0), lod, h.Facade);
+        LeanOut(b, mark, h, true);
         WingRoof(b, wing, main, lod);
     }
 
@@ -168,8 +174,25 @@ public static class BuildingMesher
     {
         var h = wing.Hall;
         var roof = wing.Roof(main, lod);
+        int mark = b.Mark;
         Gable(b, h, roof, Face.Right, lod);
+        LeanOut(b, mark, h, true);
         using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(h.Style.Roof), lod, true);
+    }
+
+    /// <summary>Lets the outer walls added since <paramref name="mark"/> lean out. Their inner faces stay upright, so rooms do not change.</summary>
+    /// <param name="wing">Its left end stands against the hall and stays there.</param>
+    internal static void LeanOut(MeshBuilder b, int mark, HallPlan h, bool wing = false)
+    {
+        float lean = h.Lean;
+        if (lean <= 0) return;
+        b.Reshape(mark, p =>
+        {
+            if (p.Y <= 0) return p;
+            float out_ = h.Jetty * Math.Clamp((int)(p.Y / h.WallHeight), 0, h.Storeys - 1), far = lean * MathF.Min(1, p.Y / h.TopHeight);
+            float Push(float at, float half) => MathF.Sign(at) * far * Math.Clamp((MathF.Abs(at) - half) / InteriorPlan.WallThickness + 1, 0, 1);
+            return p + new Vector3(wing && p.X < 0 ? 0 : Push(p.X, h.Width / 2 + out_), 0, Push(p.Z, h.Depth / 2 + out_));
+        });
     }
 
     /// <summary>Paint is for plaster and logs, not for stone.</summary>
@@ -178,12 +201,13 @@ public static class BuildingMesher
     /// <summary>Boards take the colour of the walls only where the walls are boards too.</summary>
     internal static Vector3 GableTint(HallPlan h) => h.Style.Gable is WallKind.Timber or WallKind.Plaster or WallKind.Clay || (h.Style.Gable, h.Style.Walls) == (WallKind.Boards, WallKind.Boards) ? h.Facade.Walls : Vector3.One;
 
-    internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip);
+    internal static RoofShape RoofOf(HallPlan h) => new(h.RoofWidth, h.RoofDepth, h.TopHeight, h.Pitch, h.Style.Overhang, h.Style.GableOverhang, h.Style.RoofThickness, h.Sag, h.Hip) { Flare = h.Style.Flare, Prow = h.Style.Prow };
 
     internal static void Chimney(MeshBuilder b, HallPlan h, int lod)
     {
         if (h.ChimneyX is { } x)
         {
+            if (b.Detail is not null) { WallDetail.Chimney(b, h, x); return; }
             float top = h.RidgeHeight + h.Style.RoofThickness + 0.75f;
             b.Box(Atlas.Stone, new(x - 0.36f, h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, -0.36f), new(x + 0.36f, top, 0.36f), Sides.Around);
             if (lod == 0) b.Box(Atlas.Stone, new(x - 0.44f, top, -0.44f), new(x + 0.44f, top + 0.16f, 0.44f), Sides.Around);
@@ -281,6 +305,7 @@ public static class BuildingMesher
     /// <summary>A timber set into a wall: three faces close by, one further away.</summary>
     internal static void FlatBeam(MeshBuilder b, Wall wall, Vector2 from, Vector2 to, float width, int lod)
     {
+        if (b.Detail is not null) { WallDetail.Timber(b, wall, from, to, width); return; }
         const float outward = 0.05f;
         var d = Vector2.Normalize(to - from);
         var n = new Vector2(-d.Y, d.X) * width / 2;
@@ -296,6 +321,7 @@ public static class BuildingMesher
     /// <summary>Log ends crossing at the corners.</summary>
     internal static void LogCorners(MeshBuilder b, Wall wall, float height, int only = 0)
     {
+        if (b.Detail is not null) return; // its logs are round and have ends of their own
         const float reach = 0.24f, thick = 0.2f;
         foreach (int side in (int[])[1, -1])
         {
@@ -323,6 +349,7 @@ public static class BuildingMesher
         b.Picture(Atlas.PlainWood, wall.At(left + o.Width, o.Sill, depth), back, up);
         b.Picture(Atlas.PlainWood, wall.At(left, o.Sill), -back, up);
         b.Picture(Atlas.PlainWood, wall.At(left, o.Sill + o.Height, depth), across, back);
+        WallDetail.Surround(b, o, wall);
         if (o.Kind is OpeningKind.Window or OpeningKind.ShutteredWindow) FacadeMesher.Trim(b, o, wall, facade ?? Facade.Plain);
     }
 
@@ -340,7 +367,7 @@ public static class BuildingMesher
                 b.Beam(new(x + side * (width / 2 - 0.1f), -0.02f, z + reach - 0.1f), new(x + side * (width / 2 - 0.1f), height, z + reach - 0.1f), Vector3.UnitX, 0.16f, 0.16f, false);
         if (lod == 0 && !enterable) PorchFloor(b, h);
         // Its little gable roof runs back into the main one, but not into a room.
-        float back = enterable ? 0.12f : 1.6f, length = reach + back;
+        float back = !enterable ? 1.6f : b.Detail is not null && h.Storeys > 1 ? 0.12f - h.Jetty : 0.12f, length = reach + back;
         using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2) * Matrix4x4.CreateTranslation(x, 0, z + reach - length / 2)))
         {
             var roof = new RoofShape(length, width, height, 0.8f, 0.2f, 0.15f, 0.12f, 0, 0);
@@ -411,6 +438,7 @@ public static class BuildingMesher
                 }
             }
             float tip;
+            int steeple = b.Mark;
             if (lod < 2) using (b.Shade(0.4f)) b.Picture(Atlas.PlainWood, new(-half * 1.2f, height - 0.14f, -half * 1.2f), new(half * 2.4f, 0, 0), new(0, 0, half * 2.4f));
             var cover = Atlas.Roof(h.Style.Roof);
             float r = half * MathF.Sqrt(2);
@@ -449,6 +477,8 @@ public static class BuildingMesher
                 b.Beam(new(0, tip - 0.3f, 0), new(0, tip + 1.1f, 0), Vector3.UnitX, 0.1f, 0.1f);
                 b.Beam(new(-0.35f, tip + 0.72f, 0), new(0.35f, tip + 0.72f, 0), Vector3.UnitY, 0.1f, 0.1f);
             }
+            // In a picture book it has been standing in the wind.
+            if (h.Style.Lean > 0) b.Reshape(steeple, p => p with { X = p.X + h.Style.Lean * 5 * MathF.Pow(MathF.Max(0, p.Y - height) / (tip - height), 2) });
         }
     }
 

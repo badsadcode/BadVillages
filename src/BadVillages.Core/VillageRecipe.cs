@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 10;
+    public const int CurrentVersion = 11;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -74,6 +74,9 @@ public sealed record VillageRecipe
     /// <summary>Pictures and patterns to use instead of the style's own surfaces.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Materials? Materials { get; init; }
+
+    /// <summary>How buildings are modelled. Only the storybook changes their proportions.</summary>
+    public HouseDetail Detail { get; init; }
 
     public HomeShape HomeShape { get; init; } = HomeShape.Mixed;
     /// <summary>Houses drawn by hand. Only used while <see cref="HomeShape"/> is Drawn, but kept when trying another one.</summary>
@@ -175,6 +178,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
+        if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
         var sound = this with { Designs = Designs.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));

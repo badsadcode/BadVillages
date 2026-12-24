@@ -66,7 +66,7 @@ internal static class LonghouseMesher
     public static void Dragon(MeshBuilder b, RoofShape roof, int end, int lod)
     {
         if (lod == 2) return;
-        float x = end * roof.HalfLength, y = roof.RidgeY + roof.Thickness;
+        float x = end * (roof.HalfLength + (roof.Hip > 0 ? 0 : roof.Prow)), y = roof.RidgeY + roof.Thickness;
         Vector3 P(float u, float v) => new(x + end * u, y + v, 0);
         void Limb(Vector3 from, Vector3 to, float width, float thick) => b.Beam(from, to, Vector3.UnitZ, width, thick, lod == 0);
         Limb(P(-0.7f, 0.02f), P(0.14f, 0.1f), 0.2f, 0.2f);

@@ -30,6 +30,7 @@
     "paints": ["#54432f", "#3f5a5c", "#6d3a2a"],
     "flowerBoxes": 0, "dormers": 0, "noShutters": 0.85
   },
+  "storybook": { "pitch": 1.2, "flare": 0.2, "prow": 0.15, "lean": 0.14, "overhang": 0.12, "thickness": 1.4, "sag": 0.35 },
   "colors": {
     "wall": "#c9c0a8", "wallGap": "#a39a84", "boards": "#6c5a46", "stone": "#8e8a80", "roof0": "#97814f", "roof1": "#64743d",
     "wood": "#54432f", "door": "#5d4630", "frame": "#7b6750", "shutter": "#3f5a5c", "accent": "#7a3b2a",

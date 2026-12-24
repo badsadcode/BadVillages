@@ -154,7 +154,7 @@ public class InteriorTests
     }
 
     /// <summary>Whether any triangle, from either side, lies between two points.</summary>
-    private static bool Blocked(List<MeshData> meshes, Vector3 from, Vector3 to)
+    internal static bool Blocked(List<MeshData> meshes, Vector3 from, Vector3 to)
     {
         var d = to - from;
         foreach (var mesh in meshes)

@@ -18,9 +18,10 @@ static int Run(string[] args)
     if (args.Length == 0 || args[0] is "help" or "--help" or "-h") { Help(); return 0; }
     string command = args[0];
     var options = Options(args[1..]);
+    if (command == "texture") { SaveTexture(options); return 0; }
     string Take(string key, string fallback) => options.Remove(key, out var value) ? value : fallback;
 
-    var recipe = options.Remove("recipe", out var file) ? VillageRecipe.FromJson(File.ReadAllText(file)) : new VillageRecipe();
+    var recipe = options.Remove("recipe", out var file) ? VillageRecipe.Load(file) : new VillageRecipe();
     // First, because it moves the settings that are given one by one below.
     if (options.Remove("settlement", out var place)) recipe = recipe.As(Enum.TryParse<Settlement>(place, true, out var size_) && Enum.IsDefined(size_) ? size_ : throw new FormatException($"--settlement is one of: {string.Join(", ", Enum.GetNames<Settlement>()).ToLowerInvariant()}."));
     if (options.Remove("name", out var name)) recipe = recipe with { Name = name };
@@ -34,6 +35,9 @@ static int Run(string[] args)
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
             recipe = p.With(recipe, float.TryParse(value, out float v) ? v : throw new FormatException($"--{p.Key} needs a number like 2.5, not '{value}'."));
+    foreach (var surface in Materials.Surfaces)
+        if (options.Remove(surface.ToString().ToLowerInvariant(), out var material))
+            recipe = recipe with { Materials = Materials.With(recipe.Materials, surface, material == "style" ? null : Material.Parse(material)) };
     recipe = recipe.Checked();
 
     string folder = Take("out", "out"), views = Take("views", string.Join(',', Cameras.Names)), size = Take("size-px", "1600x900"), level = Take("lod", "-1"), mode = Take("mode", "shaded"),
@@ -77,6 +81,19 @@ static int Run(string[] args)
             return 0;
         default: throw new ArgumentException($"Unknown command '{command}'. Run 'badvillages help'.");
     }
+}
+
+// A surface on its own, for use anywhere.
+static void SaveTexture(Dictionary<string, string> options)
+{
+    if (!options.Remove("material", out var text)) throw new ArgumentException("texture needs --material, for example bricks or \"planks,color=#805030,wear=0.8\".");
+    var material = Material.Parse(text);
+    if (material.File is { } file && Picture.Get(file).Problem is { } problem) throw new ArgumentException($"{Path.GetFileName(file)}: {problem}");
+    int size = options.Remove("textures", out var pixels) ? int.TryParse(pixels, out int n) && n is 512 or 1024 or 2048 or 4096 ? n : throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.") : 1024;
+    string folder = options.Remove("out", out var given) ? given : "out", name = Exporter.FileName(options.Remove("name", out var called) ? called : material.Pattern.ToString().ToLowerInvariant());
+    if (options.Count > 0) throw new ArgumentException($"Unknown option --{options.Keys.First()}. Run 'badvillages help'.");
+    foreach (string path in Exporter.WriteTexture(material, folder, name, size)) Console.WriteLine("  " + path);
+    Console.WriteLine($"  It repeats every {Patterns.TileMetres(material):0.##} m.");
 }
 
 static void Stats(Village village)
@@ -179,10 +196,18 @@ static void Help()
           render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA,HouseA:ground  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
           sheet    Every model at every level of detail, and the texture atlas
 
+          texture  A generated surface as a colour picture and a normal map that repeat.  --material bricks,color=#a05040  --textures 1024
+
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper without what is above, HouseA:indoors from within
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all,
         --shape street|crossroads|ring|longgreen|market|drawn (drawn takes the lines from the recipe file), --stream yes|no, and:
+
+        """);
+    Console.WriteLine($"""
+          --{string.Join(", --", Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant()))}
+                       A surface of your own: a picture ("wall.jpg,metres=3") or one of {string.Join(", ", Patterns.All.Select(p => p.Kind.ToString().ToLowerInvariant()))}.
+                       Behind a comma: color=#rrggbb, joint=#rrggbb, size=1.5, relief=1, wear=0.5, turned=yes, seed=7. "style" goes back to the style's own.
 
         """);
     foreach (var p in VillageParameters.All) Console.WriteLine($"  --{p.Key,-11} {p.Min,5} to {p.Max,-5} {p.Label}. {p.Help}");

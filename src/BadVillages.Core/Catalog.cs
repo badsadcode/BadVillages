@@ -94,8 +94,11 @@ public sealed class Catalog
         }
         Trades = trades;
 
-        int Building(BuildingPlan plan) => Register(new Model(plan.Name, ModelKind.Building,
-            [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
+        int Building(BuildingPlan plan)
+        {
+            plan = recipe.Materials?.Cover(plan, style) ?? plan;
+            return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
+        }
         int Three(string name, ModelKind kind, float a, float b, Action<MeshBuilder, int> make) =>
             Register(new Model(name, kind, [.. new[] { a, b, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(m => make(m, lod)), d))]));
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>

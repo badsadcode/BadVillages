@@ -10,6 +10,8 @@ The ground of a village is one picture, about 10 cm per pixel on 200 m of land. 
 | `<name>_ground_paving.png` | Only if something is paved: white is cobbles |
 | `ground_paving_detail.png` | Comes with it, and works like the other two tiles |
 
+A village with its own grass, earth or paving has its own tile for it, `<name>_ground_grass_detail.png` and so on.
+
 Load all but the first as plain numbers, not as sRGB colours.
 
 For each pixel: pick the grass or the earth tile by the map, lay the cobbles over it where the paving map says so, multiply the picture by twice the tile's red, and tilt the normal by its green and blue. Without any of this the GLB still looks right, only soft up close.
@@ -27,10 +29,15 @@ func dress_ground(village: Node, folder: String, name: String) -> void:
 	look.set_shader_parameter("earth_map", load(folder + "/" + name + "_ground_earth.png"))
 	look.set_shader_parameter("grass_detail", load(folder + "/ground_grass_detail.png"))
 	look.set_shader_parameter("earth_detail", load(folder + "/ground_earth_detail.png"))
+	for surface in ["grass", "earth", "paving"]:
+		var own := folder + "/" + name + "_ground_" + surface + "_detail.png"
+		if ResourceLoader.exists(own):
+			look.set_shader_parameter(surface + "_detail", load(own))
 	var paving := folder + "/" + name + "_ground_paving.png"
 	if ResourceLoader.exists(paving):
 		look.set_shader_parameter("paving_map", load(paving))
-		look.set_shader_parameter("paving_detail", load(folder + "/ground_paving_detail.png"))
+		if look.get_shader_parameter("paving_detail") == null:
+			look.set_shader_parameter("paving_detail", load(folder + "/ground_paving_detail.png"))
 	ground.material_override = look
 ```
 

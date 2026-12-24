@@ -25,7 +25,7 @@ public static class GroundPainter
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
         var paved = plan.Paved ? Paving(plan, street) : null;
-        var cobble = Vector3.Lerp(C("stone"), dirt, 0.22f);
+        var cobble = plan.Style.Colors.ContainsKey("paving") ? C("paving") : Vector3.Lerp(C("stone"), dirt, 0.22f);
         var walls = new float[Terrain.Side * Terrain.Side];
         var yards = new float[walls.Length];
         Parallel.For(0, Terrain.Side, z =>

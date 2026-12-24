@@ -16,6 +16,7 @@
   </Application.Resources>
   <Application.Styles>
     <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml" />
     <Style Selector="Window"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{StaticResource Ink}" /></Style>
     <Style Selector="TextBlock.group"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,16,0,6" /></Style>
     <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="FontSize" Value="12" /></Style>
@@ -30,6 +31,7 @@
       <Setter Property="BorderThickness" Value="2" /><Setter Property="BorderBrush" Value="Transparent" />
       <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.tile.chosen"><Setter Property="BorderBrush" Value="{StaticResource Straw}" /></Style>
     <Style Selector="ListBox.segments">
       <Setter Property="Background" Value="{StaticResource Raised}" /><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="2" />
       <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter>

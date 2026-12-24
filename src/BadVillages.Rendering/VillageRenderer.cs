@@ -35,6 +35,7 @@ public sealed unsafe class VillageRenderer : IDisposable
     private GpuMesh[] _ground = [];
     private GpuMesh? _skirt, _water;
     private uint _atlas, _groundTexture, _atlasNormal, _grassDetail, _earthDetail, _pavingDetail;
+    private readonly Image?[] _details = new Image?[3];
     private uint _msaa, _msaaColor, _msaaDepth;
     private (int Width, int Height) _size;
 
@@ -81,9 +82,20 @@ public sealed unsafe class VillageRenderer : IDisposable
         _groundTexture = Texture(scene.GroundTexture, false);
         if (scene.AtlasNormal is not { } normal) return;
         _atlasNormal = Texture(normal, true, false);
-        // The same for every village, so they stay.
-        if (_grassDetail == 0) { _grassDetail = Texture(GroundDetail.Grass, true, false); _earthDetail = Texture(GroundDetail.Earth, true, false); }
-        if (scene.Paved && _pavingDetail == 0) _pavingDetail = Texture(GroundDetail.Paving, true, false);
+        if (scene.Ground.Count == 0) return;
+        // The same for most villages, so they stay until one brings its own.
+        Detail(ref _grassDetail, 0, Surface.Grass);
+        Detail(ref _earthDetail, 1, Surface.Earth);
+        if (scene.Paved) Detail(ref _pavingDetail, 2, Surface.Paving);
+
+        void Detail(ref uint texture, int slot, Surface surface)
+        {
+            var image = GroundDetail.For(surface, scene.Own);
+            if (_details[slot] == image) return;
+            if (texture != 0) _gl.DeleteTexture(texture);
+            texture = Texture(image, true, false);
+            _details[slot] = image;
+        }
     }
 
     public FrameStats Render(in View v)

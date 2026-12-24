@@ -32,7 +32,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 6;
+    public const int CurrentVersion = 7;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -53,6 +53,10 @@ public sealed record VillageRecipe
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
+
+    /// <summary>Pictures and patterns to use instead of the style's own surfaces.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Materials? Materials { get; init; }
 
     public float Size { get; init; } = 200;
     public float Relief { get; init; } = 14;
@@ -105,6 +109,17 @@ public sealed record VillageRecipe
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
+    /// <summary>For a file in <paramref name="folder"/>: pictures are named relative to it, so both can move together.</summary>
+    public string ToJson(string folder) => (this with { Materials = Materials.Map(Materials, (_, m) => m.File is null ? m : m with { File = Path.GetRelativePath(folder, m.File).Replace('\\', '/') }) }).ToJson();
+
+    /// <summary>Reads a recipe file, and finds its pictures next to it.</summary>
+    public static VillageRecipe Load(string path)
+    {
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var recipe = FromJson(File.ReadAllText(path));
+        return recipe with { Materials = Materials.Map(recipe.Materials, (_, m) => m.File is null ? m : m with { File = Path.GetFullPath(m.File, folder) }) };
+    }
+
     /// <summary>Reads a recipe, puts out-of-range numbers back in range and rejects what it does not understand.</summary>
     public static VillageRecipe FromJson(string json)
     {
@@ -130,7 +145,8 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
-        return VillageParameters.All.Aggregate(this, (r, p) => p.With(r, p.Get(r)));
+        var sound = this with { Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
+        return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
     }
 }
 

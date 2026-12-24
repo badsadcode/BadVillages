@@ -28,6 +28,7 @@ public sealed partial class MainWindow : Window
     private float _framedSize;
     /// <summary>Where the last file was opened, saved or exported. File dialogs start here.</summary>
     private string? _folder;
+    private string? _pictures;
 
     /// <summary>For the XAML previewer.</summary>
     public MainWindow() : this(null) { }
@@ -36,6 +37,11 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Parameters.Bind(_session);
+        MaterialEditor.Bind(_session);
+        MaterialEditor.PickPicture = PickPicture;
+        MaterialEditor.SaveTexture = m => Guard(() => SaveTexture(m));
+        PageList.SelectionChanged += (_, _) => { MaterialsPage.IsVisible = PageList.SelectedIndex == 1; SettingsPage.IsVisible = !MaterialsPage.IsVisible; };
+        PageList.SelectedIndex = 0;
         SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
         StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name).ToList();
         ModeList.SelectedIndex = LevelList.SelectedIndex = InsideList.SelectedIndex = 0;
@@ -107,7 +113,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sketch = _session.Recipe.Sketch });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -116,7 +122,7 @@ public sealed partial class MainWindow : Window
 
         if (file is not null)
         {
-            try { _session.Open(VillageRecipe.FromJson(File.ReadAllText(file))); Remember(file); }
+            try { _session.Open(VillageRecipe.Load(file)); Remember(file); }
             catch (Exception e) when (IsUserError(e)) { Status($"Could not open {Path.GetFileName(file)}: {e.Message}"); }
         }
         for (int i = 0; i < _mapSeeds.Length; i++) _mapSeeds[i] = (ulong)Random.Shared.Next(1, 1_000_000);
@@ -283,7 +289,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private static WriteableBitmap ToBitmap(Core.Image image)
+    internal static WriteableBitmap ToBitmap(Core.Image image)
     {
         var bitmap = new WriteableBitmap(new PixelSize(image.Width, image.Height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
         using var target = bitmap.Lock();
@@ -316,10 +322,10 @@ public sealed partial class MainWindow : Window
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open recipe", SuggestedStartLocation = await StartFolder(), FileTypeFilter = [RecipeType] });
         if (files.Count == 0) return;
+        if (files[0].TryGetLocalPath() is { } path) { _session.Open(VillageRecipe.Load(path)); Remember(path); return; }
         await using var stream = await files[0].OpenReadAsync();
         using var reader = new StreamReader(stream);
         _session.Open(VillageRecipe.FromJson(await reader.ReadToEndAsync()));
-        Remember(files[0].TryGetLocalPath());
     }
 
     private async Task Save()
@@ -331,11 +337,38 @@ public sealed partial class MainWindow : Window
         {
             stream.SetLength(0);
             await using var writer = new StreamWriter(stream);
-            await writer.WriteAsync(recipe.ToJson());
+            await writer.WriteAsync(file.TryGetLocalPath() is { } path ? recipe.ToJson(Path.GetDirectoryName(path)!) : recipe.ToJson());
         }
         Remember(file.TryGetLocalPath());
         _session.MarkSaved(recipe);
         Status($"Saved {file.Name}");
+    }
+
+    private async Task<string?> PickPicture()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a picture", SuggestedStartLocation = _pictures is null ? await StartFolder() : await StorageProvider.TryGetFolderFromPathAsync(_pictures),
+            FileTypeFilter = [new("Pictures") { Patterns = [.. Picture.Extensions.Select(e => "*" + e)] }],
+        });
+        if (files.Count == 0 || files[0].TryGetLocalPath() is not { } path) return null;
+        _pictures = Path.GetDirectoryName(path);
+        if (await Task.Run(() => Picture.Get(path).Problem) is not { } problem) return path;
+        Status($"{files[0].Name} cannot be used: {problem}");
+        return null;
+    }
+
+    private async Task SaveTexture(Material material)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save texture", SuggestedStartLocation = await StartFolder(), SuggestedFileName = material.Pattern.ToString().ToLowerInvariant() + ".png", DefaultExtension = "png",
+            FileTypeChoices = [new("PNG picture") { Patterns = ["*.png"] }],
+        });
+        if (file?.TryGetLocalPath() is not { } path) return;
+        var written = await Task.Run(() => Exporter.WriteTexture(material, Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path)));
+        Remember(path);
+        Status($"Saved {string.Join(" and ", written.Select(Path.GetFileName))}. It repeats every {Patterns.TileMetres(material).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} m");
     }
 
     private async Task Export()

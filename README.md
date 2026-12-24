@@ -22,7 +22,7 @@ You need the .NET 10 SDK and a graphics card with OpenGL 3.3.
 dotnet run -c Release --project src/BadVillages.App
 ```
 
-Every setting is a slider on the right; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
+Every setting is a slider on the right, and **Materials** beside it changes what things are made of; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe, Ctrl+E exports.
 
 ### Hamlets, villages and towns
@@ -54,6 +54,28 @@ Recipes saved by earlier versions keep their village exactly as it was: no trade
 On unless you untick it (`--look simple`). Every material is painted by code as a colour and a height, which gives a normal map, darker joints and lighter edges, so stones, tiles, logs and thatch look carved. It adds no draw calls and no triangles. The atlas is 2048 px instead of 1024 and comes with a normal map of the same size; `--textures 1024` halves both.
 
 The ground gets worn edges, clover and flowers, and up close blades of grass and pebbles. An engine needs a small shader for that last part: [docs/ground.md](docs/ground.md) has one for Godot.
+
+### Your own materials
+
+![The same village in its own logs, in brick and slate, and a town in ochre plaster on flagstones](docs/images/materials.jpg)
+
+The **Materials** page on the right changes what covers walls, boards, stonework, both kinds of roof, timber, grass, earth and paving. Each keeps the style's look until you give it one of these:
+
+- **A picture from your disk**: PNG, JPG, BMP or TGA, up to 8192 px. Set how many metres it covers, and tint it if you like. If it does not repeat, its edges are blended so that no seam shows. Its normal map comes from its brightness, which suits stone and wood better than printed patterns.
+- **A generated pattern**: 18 of them, from bricks and flagstones to clapboards, slates and turf, each with its colours, size, depth, wear and a seed.
+
+![The patterns](docs/images/patterns.jpg)
+
+Nothing moves when materials change, and they add no draw calls. Log houses lose their crossed log ends once their walls are something else. A house of the style's bare stone or boards takes the wall material too; barns and chapels keep theirs, so change *Boards* and *Stone* for those.
+
+The recipe names pictures relative to itself, so keep them together. An export copies them to `<name>_textures`. If a picture is missing, the style's look returns and the app says so.
+
+From the command line, `texture` makes a pattern for use anywhere, as a colour picture and a normal map (green up):
+
+```powershell
+dotnet run -c Release --project src/BadVillages.Cli -- export --wall "bricks,color=#a05040,wear=0.7" --roof "D:\pictures\roof.jpg,metres=3" --out out
+dotnet run -c Release --project src/BadVillages.Cli -- texture --material "fieldstone,size=1.5" --textures 2048 --out out
+```
 
 ### Shapes, and drawing your own
 
@@ -96,7 +118,7 @@ An export writes, in metres and with +Y up:
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
 - `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
-- Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**.
+- Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
 
 There are two layouts. *Instanced* gives one node per object, with copies sharing a mesh. It is easy to edit and cheap where the engine batches copies (Godot's Forward+ does). *Merged* bakes everything into 50 m chunks: few draw calls anywhere, but nothing can move, not even the mill sails.
@@ -158,7 +180,7 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the materials, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the styles' materials, `Materials.cs`, `Patterns.cs` and `Picture.cs` are the ones people choose, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
 - [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

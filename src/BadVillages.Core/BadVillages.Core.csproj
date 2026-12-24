@@ -1,3 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads PNG and JPG. Plain C#, no dependencies, MIT or public domain. -->
+  <ItemGroup><PackageReference Include="StbImageSharp" Version="2.30.16" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Styles/*.json" LogicalName="style.%(Filename)" /></ItemGroup>
 </Project>

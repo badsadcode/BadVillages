@@ -337,9 +337,10 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement"];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "interiors", "settlement", "material", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
+        Assert.Distinct(taken);
         Assert.Equal(keys.Count, keys.Distinct().Count());
     }
 

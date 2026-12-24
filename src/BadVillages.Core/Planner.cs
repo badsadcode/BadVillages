@@ -35,7 +35,7 @@ public sealed partial class Planner
     {
         _recipe = recipe;
         _seed = recipe.Seed;
-        _style = BuildingStyle.Find(recipe.Style);
+        _style = recipe.Materials?.Tone(BuildingStyle.Find(recipe.Style)) ?? BuildingStyle.Find(recipe.Style);
         _catalog = new Catalog(trades ? recipe : recipe with { Trades = Trades.None }, _style);
         _terrain = Terrain.Create(recipe, land);
         var (sketch, streets) = ReadSketch();

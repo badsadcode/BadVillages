@@ -33,29 +33,40 @@ public sealed class ParameterPanel : StackPanel
 
     private Grid Row(EditorSession session, VillageParameter p)
     {
-        int decimals = p.Step >= 1 ? 0 : p.Step * 10 % 1 == 0 ? 1 : 2;
-        var slider = new Slider { Minimum = p.Min, Maximum = p.Max, SmallChange = p.Step, LargeChange = p.Step * 5 };
-        AutomationProperties.SetName(slider, $"{p.Group} {p.Label}");
+        var (grid, show) = Slide(p.Label, $"{p.Group} {p.Label}", p.Help, p.Min, p.Max, p.Step, v => { if (!_updating) session.Edit(p.Key, r => p.With(r, v)); });
+        _refresh.Add(r => show(p.Get(r)));
+        var button = Lock(session, p.Key, p.Label);
+        button.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(button, 3);
+        grid.Children.Add(button);
+        return grid;
+    }
+
+    /// <summary>A label, a slider and a box for the exact number, with room for a lock behind them.</summary>
+    /// <returns>The row, and what shows a value in it.</returns>
+    public static (Grid Row, Action<float> Show) Slide(string label, string name, string help, float min, float max, float step, Action<float> changed)
+    {
+        int decimals = step >= 1 ? 0 : step * 10 % 1 == 0 ? 1 : 2;
+        var slider = new Slider { Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5 };
+        AutomationProperties.SetName(slider, name);
         var box = new NumericUpDown
         {
-            Minimum = (decimal)p.Min, Maximum = (decimal)p.Max, Increment = (decimal)p.Step, FormatString = "F" + decimals, ShowButtonSpinner = false, NumberFormat = NumberFormatInfo.InvariantInfo,
+            Minimum = (decimal)min, Maximum = (decimal)max, Increment = (decimal)step, FormatString = "F" + decimals, ShowButtonSpinner = false, NumberFormat = NumberFormatInfo.InvariantInfo,
             MinWidth = 0, MinHeight = 24, Height = 24, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(6, 2), Margin = new Thickness(6, 0, 0, 0),
         };
-        AutomationProperties.SetName(box, $"{p.Group} {p.Label} value");
-        slider.ValueChanged += (_, e) => { if (!_updating) session.Edit(p.Key, r => p.With(r, (float)e.NewValue)); };
-        box.ValueChanged += (_, e) => { if (!_updating && e.NewValue is { } v) session.Edit(p.Key, r => p.With(r, (float)v)); };
-        _refresh.Add(r =>
-        {
-            slider.Value = p.Get(r);
-            box.Value = Math.Clamp(Math.Round((decimal)p.Get(r), decimals), (decimal)p.Min, (decimal)p.Max);
-        });
+        AutomationProperties.SetName(box, name + " value");
+        slider.ValueChanged += (_, e) => changed((float)e.NewValue);
+        box.ValueChanged += (_, e) => { if (e.NewValue is { } v) changed((float)v); };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("104,*,62,26"), Margin = new Thickness(0, 1), Background = Brushes.Transparent };
-        ToolTip.SetTip(grid, p.Help);
-        Place(new TextBlock { Text = p.Label, TextTrimming = TextTrimming.CharacterEllipsis }, 0);
+        ToolTip.SetTip(grid, help);
+        Place(new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis }, 0);
         Place(slider, 1);
         Place(box, 2);
-        Place(Lock(session, p.Key, p.Label), 3);
-        return grid;
+        return (grid, v =>
+        {
+            slider.Value = v;
+            box.Value = Math.Clamp(Math.Round((decimal)v, decimals), (decimal)min, (decimal)max);
+        });
 
         void Place(Control c, int column)
         {

@@ -18,6 +18,29 @@ public static class GroundDetail
     public static Image Earth => EarthTile.Value;
     public static Image Paving => PavingTile.Value;
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Image>> Own = new();
+
+    /// <summary>The tile for grass, earth or paving, made from somebody's own material if there is one.</summary>
+    public static Image For(Surface surface, Materials? materials)
+    {
+        if (materials?.Usable(surface) is not { } material) return surface switch { Surface.Grass => Grass, Surface.Earth => Earth, _ => Paving };
+        if (Own.Count >= 8) Own.Clear();
+        return Own.GetOrAdd(materials.Key(surface), _ => new Lazy<Image>(() =>
+        {
+            var paint = Patterns.Painter(material, TileSize, TileSize, TileSize / Side, true);
+            float[] light = new float[Side * Side], height = new float[Side * Side];
+            Parallel.For(0, Side, y =>
+            {
+                for (int x = 0; x < Side; x++)
+                {
+                    var d = paint((x + 0.5f) / Side * TileSize, (Side - y - 0.5f) / Side * TileSize);
+                    (light[y * Side + x], height[y * Side + x]) = (Vector3.Dot(d.Color, new Vector3(0.3f, 0.6f, 0.1f)), d.Height);
+                }
+            });
+            return Finish(light, height, 1);
+        })).Value;
+    }
+
     private static Image PaintGrass()
     {
         var height = new float[Side * Side];

@@ -25,6 +25,7 @@ public static class Exporter
         name = FileName(name);
         Directory.CreateDirectory(folder);
         var files = new List<string>();
+        var own = village.Recipe.Materials;
         for (int level = 0; level < village.Ground.Count; level++)
             Write($"{name}_LOD{level}.glb", layout == VillageLayout.Instanced ? Instanced(village, name, level, ground) : Merged(village, name, level, ground));
         if (ground && village.Recipe.Look == Look.Rich)
@@ -34,22 +35,47 @@ public static class Exporter
                 var (earth, paving) = GroundPainter.Split(village.GroundTexture);
                 Write($"{name}_ground_earth.png", earth.ToPng());
                 Write($"{name}_ground_paving.png", paving.ToPng());
-                Write("ground_paving_detail.png", GroundDetail.Paving.ToPng());
+                Detail(Surface.Paving);
             }
             else Write($"{name}_ground_earth.png", village.GroundTexture.AlphaAsGrey().ToPng());
-            Write("ground_grass_detail.png", GroundDetail.Grass.ToPng());
-            Write("ground_earth_detail.png", GroundDetail.Earth.ToPng());
+            Detail(Surface.Grass);
+            Detail(Surface.Earth);
         }
         Write($"{name}.layout.json", System.Text.Encoding.UTF8.GetBytes(LayoutJson(village)));
-        Write($"{name}.village.json", System.Text.Encoding.UTF8.GetBytes(village.Recipe.ToJson()));
+        Write($"{name}.village.json", System.Text.Encoding.UTF8.GetBytes((village.Recipe with { Materials = TakePictures() }).ToJson()));
         return files;
+
+        // The usual tiles are the same for every village. One of its own carries its name, so that others can share the folder.
+        void Detail(Surface surface) => Write($"{(own?.Usable(surface) is null ? "" : name + "_")}ground_{surface.ToString().ToLowerInvariant()}_detail.png", GroundDetail.For(surface, own).ToPng());
+
+        // Pictures come along, so that the recipe works wherever the folder ends up.
+        Materials? TakePictures() => Materials.Map(own, (surface, m) =>
+        {
+            if (m.File is null) return m;
+            if (Picture.Get(m.File).Problem is not null) return m with { File = Path.GetFileName(m.File) };
+            string copy = $"{name}_textures/{surface.ToString().ToLowerInvariant()}{Path.GetExtension(m.File).ToLowerInvariant()}", target = Path.Combine(folder, copy);
+            if (!Path.GetFullPath(target).Equals(Path.GetFullPath(m.File), StringComparison.OrdinalIgnoreCase)) Write(copy, File.ReadAllBytes(m.File));
+            return m with { File = copy };
+        });
 
         void Write(string file, byte[] bytes)
         {
             string path = Path.Combine(folder, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllBytes(path, bytes);
             files.Add(path);
         }
+    }
+
+    /// <summary>One surface as files: colours, and a normal map with green up.</summary>
+    public static List<string> WriteTexture(Material material, string folder, string name, int size = 1024)
+    {
+        Directory.CreateDirectory(folder);
+        var (color, normal) = Patterns.Tile(material, size);
+        List<string> files = [Path.Combine(folder, name + ".png"), Path.Combine(folder, name + "_normal.png")];
+        File.WriteAllBytes(files[0], color.ToPng());
+        File.WriteAllBytes(files[1], normal.ToPng());
+        return files;
     }
 
     /// <summary>
@@ -181,8 +207,10 @@ public static class Exporter
         return result;
     }
 
-    private static string AtlasFile(Village village) => $"{village.Recipe.Style}_atlas.png";
-    private static string NormalFile(Village village) => $"{village.Recipe.Style}_atlas_normal.png";
+    private static string AtlasFile(Village village) => AtlasName(village) + "_atlas.png";
+    private static string NormalFile(Village village) => AtlasName(village) + "_atlas_normal.png";
+    /// <summary>Villages of one style share an atlas, except those with materials of their own.</summary>
+    private static string AtlasName(Village village) => Atlas.OwnKey(BuildingStyle.Find(village.Recipe.Style), village.Recipe.Materials) is null ? village.Recipe.Style : FileName(village.Recipe.Name);
 
     /// <summary>The texture files that single models refer to.</summary>
     private static List<string> WriteAtlas(Village village, string folder)

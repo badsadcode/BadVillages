@@ -55,14 +55,33 @@ public static class Atlas
 
     private static readonly ConcurrentDictionary<(string, int), Lazy<Image>> Cache = new();
 
-    public static Image Get(BuildingStyle style, int size = 1024) => Cache.GetOrAdd((style.Id, size), _ => new Lazy<Image>(() => Paint(style, size))).Value;
+    private static readonly ConcurrentDictionary<(string, int), Lazy<Image>> OwnCache = new();
+
+    public static Image Get(BuildingStyle style, int size = 1024, Materials? materials = null)
+    {
+        if (OwnKey(style, materials) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Image>(() => Paint(style, size, null))).Value;
+        if (OwnCache.Count >= 4 && !OwnCache.ContainsKey((key, size))) OwnCache.Clear();
+        return OwnCache.GetOrAdd((key, size), _ => new Lazy<Image>(() => Paint(materials!.Tone(style), size, materials))).Value;
+    }
+
+    /// <summary>Null if nothing in the atlas differs from the style's own.</summary>
+    internal static string? OwnKey(BuildingStyle style, Materials? materials) =>
+        materials?.Key(Surface.Wall, Surface.Boards, Surface.Stone, Surface.Roof, Surface.Roof2, Surface.Timber) is { } key && key.Trim('|') != "" ? style.Id + "|" + key : null;
+
+    /// <summary>A painter for one band, in metres.</summary>
+    internal static Func<float, float, Dot> Own(Material material, Surface surface, Strip s, int size)
+    {
+        // Beams lie, so what is upright elsewhere runs along them.
+        if (surface == Surface.Timber) material = material with { Turned = !material.Turned };
+        return Patterns.Painter(material, s.Width, s.Height, s.Width / size, surface == Surface.Stone);
+    }
 
     public static Strip Roof(int index) => index == 0 ? Roof0 : Roof1;
     public static Strip For(WallKind kind) => kind switch { WallKind.Boards => Boards, WallKind.Stone => Stone, _ => Wall };
 
     // ---------------------------------------------------------------- painting
 
-    private static Image Paint(BuildingStyle style, int size)
+    private static Image Paint(BuildingStyle style, int size, Materials? own)
     {
         var image = new Image(size, size);
         Vector3 C(string name) => style.Colors.TryGetValue(name, out var hex) ? Image.Color(hex) : throw new FormatException($"Style '{style.Id}' has no colour '{name}'.");
@@ -70,13 +89,13 @@ public static class Atlas
             shutter = C("shutter"), accent = C("accent"), dirt = C("dirt");
         bool logs = style.House.Walls == WallKind.Logs;
 
-        Fill(Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
-        Fill(Boards, (u, v) => Planks(u, v, boards, 34) * Ends(v));
-        Fill(Stone, (u, v) => Stones(u, v, stone));
-        Fill(Roof0, RoofPainter(style.Roofs[0], C("roof0")));
-        Fill(Roof1, RoofPainter(style.Roofs[1], C("roof1")));
-        Fill(Wood, (u, v) => Grain(u, v, wood));
-        Fill(Leaf, (u, v) =>
+        Fill(Surface.Wall, Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Boards, Boards, (u, v) => Planks(u, v, boards, 34) * Ends(v));
+        Fill(Surface.Stone, Stone, (u, v) => Stones(u, v, stone));
+        Fill(Surface.Roof, Roof0, RoofPainter(style.Roofs[0], C("roof0")));
+        Fill(Surface.Roof2, Roof1, RoofPainter(style.Roofs[1], C("roof1")));
+        Fill(Surface.Timber, Wood, (u, v) => Grain(u, v, wood));
+        Fill(null, Leaf, (u, v) =>
         {
             float n = Noise.Fbm(u * 48, v * 14, 21, 2, 0.6f, 48);
             return new Vector3(0.80f + n * 0.22f);
@@ -127,7 +146,15 @@ public static class Atlas
         Plain(Grass, C("grass"), 0.06f); Plain(Dark, new Vector3(0.10f, 0.09f, 0.08f), 0.02f); Plain(PlainWood, wood * 1.15f, 0.05f); Plain(Gold, new Vector3(0.86f, 0.68f, 0.28f), 0.03f);
         return image;
 
-        void Fill(Strip s, Func<float, float, Vector3> paint) => Rows(s.Top, s.Rows, 0, 1024, (x, y) => paint(x, Math.Clamp(1 - (y * s.Rows - 4) / (s.Rows - 8), 0, 0.9999f)));
+        void Fill(Surface? surface, Strip s, Func<float, float, Vector3> paint)
+        {
+            if (surface is { } which && own?.Usable(which) is { } material)
+            {
+                var pattern = Own(material, which, s, size);
+                paint = (u, v) => pattern(u * s.Width, v * s.Height).Color;
+            }
+            Rows(s.Top, s.Rows, 0, 1024, (x, y) => paint(x, Math.Clamp(1 - (y * s.Rows - 4) / (s.Rows - 8), 0, 0.9999f)));
+        }
         void Put(Tile t, Func<float, float, Vector3> paint) => Rows(t.Y, t.H, t.X, t.W, (x, y) => paint(x, 1 - y));
         void Plain(Tile t, Vector3 color, float noise) => Put(t, (x, y) => color * (1 + noise * Noise.Fbm(x * 9, y * 9, 31, 2)));
         void Rows(int top, int rows, int left, int width, Func<float, float, Vector3> paint)

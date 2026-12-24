@@ -13,21 +13,22 @@ public sealed record Surfaces(Image Color, Image Normal);
 /// </summary>
 public static class RichAtlas
 {
-    /// <param name="Height">Metres above the face.</param>
-    private readonly record struct Dot(Vector3 Color, float Height)
-    {
-        public static Dot operator *(Dot d, float light) => d with { Color = d.Color * light };
-    }
-
     private delegate Dot Painter(float x, float y);
 
     private static readonly Vector3 Warm = new(1, 0.35f, -0.55f), Moss = new(0.42f, 0.46f, 0.25f), Metal = new(0.23f, 0.24f, 0.26f), PaleWood = new(0.78f, 0.63f, 0.43f);
 
     private static readonly ConcurrentDictionary<(string, int), Lazy<Surfaces>> Cache = new();
+    /// <summary>Atlases with materials of somebody's own. Only a few, since every turn of a knob makes another one.</summary>
+    private static readonly ConcurrentDictionary<(string, int), Lazy<Surfaces>> Own = new();
 
-    public static Surfaces Get(BuildingStyle style, int size = 2048) => Cache.GetOrAdd((style.Id, size), _ => new Lazy<Surfaces>(() => Paint(style, size))).Value;
+    public static Surfaces Get(BuildingStyle style, int size = 2048, Materials? materials = null)
+    {
+        if (Atlas.OwnKey(style, materials) is not { } key) return Cache.GetOrAdd((style.Id, size), _ => new Lazy<Surfaces>(() => Paint(style, size, null))).Value;
+        if (Own.Count >= 4 && !Own.ContainsKey((key, size))) Own.Clear();
+        return Own.GetOrAdd((key, size), _ => new Lazy<Surfaces>(() => Paint(materials!.Tone(style), size, materials))).Value;
+    }
 
-    private static Surfaces Paint(BuildingStyle style, int size)
+    private static Surfaces Paint(BuildingStyle style, int size, Materials? own)
     {
         Image color = new(size, size), normal = new(size, size);
         Parallel.For(0, size, y => { for (int x = 0; x < size; x++) normal.Set(x, y, new Vector3(0.5f, 0.5f, 1)); });
@@ -35,13 +36,13 @@ public static class RichAtlas
         Vector3 wall = C("wall"), gap = C("wallGap"), boards = C("boards"), stone = C("stone"), wood = C("wood"), frame = C("frame"), door = C("door"), shutter = C("shutter"), dirt = C("dirt");
         bool logs = style.House.Walls == WallKind.Logs;
 
-        Fill(Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
-        Fill(Atlas.Boards, (u, v) => Planks(u, v, boards, 34, true) * Ends(v));
-        Fill(Atlas.Stone, (u, v) => Stones(u, v, stone));
-        Fill(Atlas.Roof0, Roof(style.Roofs[0], C("roof0")));
-        Fill(Atlas.Roof1, Roof(style.Roofs[1], C("roof1")));
-        Fill(Atlas.Wood, (u, v) => Beam(u, v, wood));
-        Fill(Atlas.Leaf, Leaves);
+        Fill(Surface.Wall, Atlas.Wall, logs ? (u, v) => Logs(u, v, wall, gap) : (u, v) => Plaster(u, v, wall, dirt));
+        Fill(Surface.Boards, Atlas.Boards, (u, v) => Planks(u, v, boards, 34, true) * Ends(v));
+        Fill(Surface.Stone, Atlas.Stone, (u, v) => Stones(u, v, stone));
+        Fill(Surface.Roof, Atlas.Roof0, Roof(style.Roofs[0], C("roof0")));
+        Fill(Surface.Roof2, Atlas.Roof1, Roof(style.Roofs[1], C("roof1")));
+        Fill(Surface.Timber, Atlas.Wood, (u, v) => Beam(u, v, wood));
+        Fill(null, Atlas.Leaf, Leaves);
 
         // Doors, windows and the like, with the size they usually have in metres.
         Put(Atlas.Door, 1, 2, (x, y) => PanelDoor(x, y, door, frame));
@@ -73,7 +74,15 @@ public static class RichAtlas
         Plain(Atlas.Grass, C("grass"), 0.14f, 14, 14); Plain(Atlas.Dark, new Vector3(0.10f, 0.09f, 0.08f), 0.02f, 9, 9); Plain(Atlas.PlainWood, wood * 1.15f, 0.13f, 3, 16); Plain(Atlas.Gold, new Vector3(0.86f, 0.68f, 0.28f), 0.05f, 9, 9);
         return new Surfaces(color, normal);
 
-        void Fill(Strip s, Painter paint) => Carve(s.Top, s.Rows, 0, 1024, s.Width, s.Height, true, (x, y) => paint(x, Math.Clamp((y * s.Rows - 4) / (s.Rows - 8), 0, 0.9999f)));
+        void Fill(Surface? surface, Strip s, Painter paint)
+        {
+            if (surface is { } which && own?.Usable(which) is { } material)
+            {
+                var pattern = Atlas.Own(material, which, s, size);
+                paint = (u, v) => pattern(u * s.Width, v * s.Height);
+            }
+            Carve(s.Top, s.Rows, 0, 1024, s.Width, s.Height, true, (x, y) => paint(x, Math.Clamp((y * s.Rows - 4) / (s.Rows - 8), 0, 0.9999f)));
+        }
         void Put(Tile t, float width, float height, Painter paint) => Carve(t.Y, t.H, t.X, t.W, width, height, false, paint);
         void Plain(Tile t, Vector3 tone, float noise, float across, float up) => Carve(t.Y, t.H, t.X, t.W, 1, 1, false, (x, y) => new Dot(tone * (1 + noise * Noise.Fbm(x * across, y * up, 31, 3)), 0));
 
@@ -89,43 +98,8 @@ public static class RichAtlas
             {
                 for (int x = 0; x < w; x++) (colors[y * w + x], heights[y * w + x]) = paint((x + 0.5f) / w, 1 - (y + 0.5f) / h);
             });
-            var around = Blur(heights, w, h, Math.Max(1, (int)(0.035f / stepX)), Math.Max(1, (int)(0.035f / stepY)), wraps);
-            Parallel.For(0, h, y =>
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    int i = y * w + x;
-                    float raised = Math.Clamp((heights[i] - around[i]) / 0.012f, -1, 1);
-                    color.Set(x0 + x, y0 + y, colors[i] * (1 + raised * (raised < 0 ? 0.38f : 0.17f)));
-                    float across = (At(x + 1, y) - At(x - 1, y)) / (2 * stepX), up = (At(x, y - 1) - At(x, y + 1)) / (2 * stepY);
-                    var slope = new Vector2(across, up);
-                    if (slope.Length() > 1.4f) slope *= 1.4f / slope.Length(); // steeper only aliases
-                    normal.Set(x0 + x, y0 + y, Vector3.Normalize(new Vector3(-slope.X, -slope.Y, 1)) * 0.5f + new Vector3(0.5f));
-                }
-            });
-
-            float At(int x, int y) => heights[Math.Clamp(y, 0, h - 1) * w + (wraps ? (x + w) % w : Math.Clamp(x, 0, w - 1))];
+            Carving.Finish(colors, heights, w, h, stepX, stepY, wraps, false, color, normal, x0, y0);
         }
-    }
-
-    private static float[] Blur(float[] source, int w, int h, int radiusX, int radiusY, bool wraps)
-    {
-        float[] rows = new float[source.Length], result = new float[source.Length];
-        Parallel.For(0, h, y =>
-        {
-            float sum = 0;
-            for (int k = -radiusX; k <= radiusX; k++) sum += At(k);
-            for (int x = 0; x < w; x++) { rows[y * w + x] = sum / (2 * radiusX + 1); sum += At(x + radiusX + 1) - At(x - radiusX); }
-            float At(int x) => source[y * w + (wraps ? ((x % w) + w) % w : Math.Clamp(x, 0, w - 1))];
-        });
-        Parallel.For(0, w, x =>
-        {
-            float sum = 0;
-            for (int k = -radiusY; k <= radiusY; k++) sum += At(k);
-            for (int y = 0; y < h; y++) { result[y * w + x] = sum / (2 * radiusY + 1); sum += At(y + radiusY + 1) - At(y - radiusY); }
-            float At(int y) => rows[Math.Clamp(y, 0, h - 1) * w + x];
-        });
-        return result;
     }
 
     // ---------------------------------------------------------------- materials; u goes along, v goes up, both 0 to 1

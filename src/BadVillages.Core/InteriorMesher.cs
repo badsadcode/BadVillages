@@ -7,12 +7,15 @@ namespace BadVillages.Core;
 /// <summary>Turns an <see cref="InteriorPlan"/> and its building into triangles. The outside matches <see cref="BuildingMesher"/> at level 0.</summary>
 internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle style)
 {
-    private const float T = InteriorPlan.WallThickness, Lift = InteriorPlan.FloorLift, Slab = 0.1f, Proud = 0.09f, DoorFrame = 0.11f;
+    private const float Lift = InteriorPlan.FloorLift, Slab = 0.1f, Proud = 0.09f, DoorFrame = 0.11f;
 
     /// <summary>A rectangle in a wall: metres from its middle, and heights.</summary>
     private readonly record struct Hole(float X0, float X1, float Y0, float Y1);
 
     private readonly HallPlan _hall = plan.Hall;
+    /// <summary>Thickness of the outer walls.</summary>
+    private readonly float T = plan.Hall.Thickness;
+    private readonly KeepMesher? _keep = plan.Building.Kind == BuildingKind.Keep ? new(plan.Building, style) : null;
     private bool IsChapel => plan.Building.Kind == BuildingKind.Chapel;
     public Matrix4x4 ToBuilding => IsChapel ? ChapelHall(plan.Building) : HallAt(plan.Building);
     private Strip Walls => Atlas.For(_hall.Style.Walls);
@@ -28,11 +31,12 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             {
                 if (IsChapel) { ChapelPlinths(b, plan.Building, 0); EntranceRoom(b); }
                 else if (_hall.Round) HutMesher.Plinth(b, _hall, 0);
+                else if (_keep is not null) _keep.Foundation(b, 0);
                 else using (b.Push(ToBuilding)) { Plinth(b, new Vector2(_hall.Width, _hall.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin), 0); WingPlinths(b, _hall, 0); }
                 if (_hall.Porch) using (b.Push(IsChapel ? Matrix4x4.Identity : ToBuilding)) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
                 if (plan.Building.Kind == BuildingKind.Warehouse) using (b.Push(ToBuilding)) PortMesher.Hoist(b, plan.Building, 0);
-                if (!_hall.Round && !IsChapel) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
+                if (!_hall.Round && !IsChapel && _keep is null) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
             }
             if (_hall.Round) RoundRoom(b);
             else using (b.Push(ToBuilding))
@@ -44,6 +48,13 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         }
         var roof = new MeshBuilder { Detail = plan.Building.Detail };
         if (_hall.Round) RoundRoof(roof);
+        else if (_keep is not null)
+        {
+            var hatch = plan.To(_hall.Storeys);
+            Ceiling(roof, InteriorPlan.Inside(_hall, _hall.Storeys - 1), _hall.TopHeight - Slab, hatch?.Hole);
+            _keep.Crown(roof, 0, hatch?.Hole);
+            if (hatch is not null) StairHole(roof, hatch, _hall.TopHeight);
+        }
         else using (roof.Push(ToBuilding))
         {
             Roof(roof);
@@ -65,7 +76,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
 
     // ---------------------------------------------------------------- walls
 
-    private static Wall InnerOf(Wall w) => new(w.Origin - w.Out * T, -w.Right, -w.Out, w.Width - 2 * T);
+    private Wall InnerOf(Wall w) => new(w.Origin - w.Out * T, -w.Right, -w.Out, w.Width - 2 * T);
 
     /// <summary>The hole an opening leaves in the wall, or null if it stays shut. Windows keep their frame inside the hole, doors get theirs around it.</summary>
     private static Hole? HoleOf(Opening o) => o.Kind switch
@@ -92,28 +103,30 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             var ways = storey > 0 ? [] : plan.Passages.Where(p => h.Wings[p.Wing].Side == face).Select(p => face is Face.Front or Face.Left ? p.At : -p.At)
                 .Select(at => new Hole(at - InteriorPlan.DoorwayWidth / 2, at + InteriorPlan.DoorwayWidth / 2, 0, MathF.Min(InteriorPlan.DoorwayHeight, h.WallHeight - 0.12f))).ToList();
             holes.AddRange(ways);
-            using (b.Shade(OuterTint(h, storey))) Sheet(b, Atlas.For(h.WallsOf(storey)), wall, 0, h.WallHeight, h.WallHeight, holes, (int)face * 1.7f + storey);
+            if (_keep is not null) _keep.Wall(b, wall, storey, [.. holes.Select(o => new Vector4(o.X0, o.X1, o.Y0, o.Y1))], 0);
+            else using (b.Shade(OuterTint(h, storey))) Sheet(b, Atlas.For(h.WallsOf(storey)), wall, 0, h.WallHeight, h.WallHeight, holes, (int)face * 1.7f + storey);
             float top = h.WallHeight + (face is Face.Front or Face.Back ? InnerTop : 0);
             using (b.Shade(0.94f)) Sheet(b, Walls, InnerOf(wall), 0, top, top, [.. holes.Select(Mirror), .. niches.Select(o => new Hole(-o.Along - o.Width / 2, -o.Along + o.Width / 2, o.Sill, o.Sill + o.Height))], (int)face * 2.3f + storey);
-            if (h.WallsOf(storey) is WallKind.Timber or WallKind.Boards) Frame(b, arch ? h with { Openings = [.. h.Openings, new Opening(face, 0, 0, 0, InteriorPlan.ArchWidth, InteriorPlan.ArchHeight, OpeningKind.Door)] }
+            if (_keep is null && h.WallsOf(storey) is (WallKind.Timber or WallKind.Boards)) Frame(b, arch ? h with { Openings = [.. h.Openings, new Opening(face, 0, 0, 0, InteriorPlan.ArchWidth, InteriorPlan.ArchHeight, OpeningKind.Door)] }
                 : ways.Count > 0 ? h with { Openings = [.. h.Openings, .. ways.Select(w => new Opening(face, 0, (w.X0 + w.X1) / 2, 0, w.X1 - w.X0, w.Y1, OpeningKind.Door))] } : h, wall, face, storey, face is Face.Front or Face.Back ? h.BaysX : h.BaysZ, 0, true);
-            if (h.Style.Walls == WallKind.Logs) LogCorners(b, wall, h.WallHeight);
-            WallDetail.Dress(b, h, wall, face, storey, [.. ways.Select(w => new Vector4(w.X0, w.X1, w.Y0, w.Y1)), .. arch ? [new Vector4(-InteriorPlan.ArchWidth / 2, InteriorPlan.ArchWidth / 2, 0, InteriorPlan.ArchHeight)] : Array.Empty<Vector4>()]);
+            if (h.Style.Walls == WallKind.Logs && _keep is null) LogCorners(b, wall, h.WallHeight);
+            if (_keep is null) WallDetail.Dress(b, h, wall, face, storey, [.. ways.Select(w => new Vector4(w.X0, w.X1, w.Y0, w.Y1)), .. arch ? [new Vector4(-InteriorPlan.ArchWidth / 2, InteriorPlan.ArchWidth / 2, 0, InteriorPlan.ArchHeight)] : Array.Empty<Vector4>()]);
             foreach (var o in here) OpenUp(b, o, wall, h.Facade);
             if (arch) Reveal(b, wall, holes[^1], 0, false);
             foreach (var way in ways) Reveal(b, wall, way, 0, false);
         }
+        _keep?.Dress(b, storey, 0);
         var inside = InteriorPlan.Inside(h, storey);
-        Ring(b, Rect.Around(Vector2.Zero, new Vector2(width, depth) / 2), inside, floor + h.WallHeight, true, Atlas.PlainWood);
+        using (b.Shade(_keep is null ? 1 : 0.35f)) Ring(b, Rect.Around(Vector2.Zero, new Vector2(width, depth) / 2), inside, floor + h.WallHeight, true, _keep is null ? Atlas.PlainWood : Atlas.Lime);
         LeanOut(b, mark, h);
         if (storey > 0)
         {
             // Under the jetty, then the ceiling of the room below with the hole for the stair.
             using (b.Shade(0.45f)) Ring(b, Rect.Around(Vector2.Zero, new Vector2(width, depth) / 2), Rect.Around(Vector2.Zero, new Vector2(width / 2 - h.Jetty, depth / 2 - h.Jetty)), floor, false, Atlas.PlainWood);
-            Ceiling(b, InteriorPlan.Inside(h, storey - 1), floor - Slab, plan.Stair?.Hole);
-            if (plan.Stair is { } s) StairHole(b, s.Hole, floor);
+            Ceiling(b, InteriorPlan.Inside(h, storey - 1), floor - Slab, plan.To(storey)?.Hole);
+            if (plan.To(storey) is { } s) StairHole(b, s, floor);
         }
-        foreach (var room in plan.Rooms.Where(r => r.Storey == storey && r.Use != RoomUse.Entrance)) Floor(b, room, storey > 0 ? plan.Stair?.Hole : null);
+        foreach (var room in plan.Rooms.Where(r => r.Storey == storey && r.Use != RoomUse.Entrance)) Floor(b, room, plan.To(storey)?.Hole);
         foreach (var p in plan.Partitions.Where(p => p.Storey == storey)) Between(b, p);
         foreach (var (_, way) in plan.Doorways().Where(d => d.Storey == storey))
             b.Quad(new(way.MinX, floor + Lift, way.MaxZ), new(way.MaxX, floor + Lift, way.MaxZ), new(way.MaxX, floor + Lift, way.MinZ), new(way.MinX, floor + Lift, way.MinZ),
@@ -128,7 +141,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             // Only seen while the storey above is hidden.
             if (_hall.ChimneyX is not null) b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
         }
-        if (storey == 0 && plan.Stair is { } stair) Stairs(b, stair);
+        if (plan.To(storey + 1) is { } stair) Stairs(b, stair);
     }
 
     /// <summary>The walls of a wing, in its own coordinates. Its floor is laid with the other rooms'.</summary>
@@ -193,8 +206,18 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
     }
 
     /// <summary>The thickness of the wall around a hole, from <paramref name="front"/> metres in front of it to its inner face.</summary>
-    private static void Reveal(MeshBuilder b, Wall wall, Hole h, float front, bool sill)
+    private void Reveal(MeshBuilder b, Wall wall, Hole h, float front, bool sill)
     {
+        if (_keep is not null)
+        {
+            // Through masonry, or a wall of whole logs.
+            var strip = Walls;
+            float thick = front + T, wide = h.X1 - h.X0, high = h.Y1 - h.Y0, low = h.Y0 + (sill ? 0 : Lift);
+            using (b.Shade(0.9f)) { b.Panel(strip, wall.At(h.X0, h.Y0, front), -wall.Out, Vector3.UnitY, thick, high); b.Panel(strip, wall.At(h.X1, h.Y0, -T), wall.Out, Vector3.UnitY, thick, high); }
+            using (b.Shade(0.7f)) b.Panel(strip, wall.At(h.X0, h.Y1, -T), wall.Right, wall.Out, wide, thick);
+            b.Panel(strip, wall.At(h.X0, low, front), wall.Right, -wall.Out, wide, thick);
+            return;
+        }
         Vector3 deep = wall.Out * (front + T), up = Vector3.UnitY * (h.Y1 - h.Y0), across = wall.Right * (h.X1 - h.X0);
         b.Picture(Atlas.PlainWood, wall.At(h.X0, h.Y0, front), -deep, up);
         b.Picture(Atlas.PlainWood, wall.At(h.X1, h.Y0, -T), deep, up);
@@ -203,13 +226,16 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         else b.Picture(Atlas.PlainWood, wall.At(h.X0, h.Y0 + Lift, front), across, -deep);
     }
 
-    private static void OpenUp(MeshBuilder b, Opening o, Wall wall, Facade facade)
+    private void OpenUp(MeshBuilder b, Opening o, Wall wall, Facade facade)
     {
         float left = o.Along - o.Width / 2, right = left + o.Width, top = o.Sill + o.Height;
         switch (o.Kind)
         {
             case OpeningKind.Loft:
                 BuildingMesher.Opening(b, o, wall, 0);
+                return;
+            case OpeningKind.Loop:
+                Reveal(b, wall, HoleOf(o)!.Value, 0, true);
                 return;
             case OpeningKind.ChapelWindow:
                 BuildingMesher.Opening(b, o, wall, 0);
@@ -305,7 +331,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         float y = plan.FloorOf(room.Storey);
         foreach (var r in Without(room.Area, hole))
             if (room.Use is RoomUse.Barn or RoomUse.Forge) b.Picture(Atlas.Soil, new(r.MinX, y, r.MaxZ), new(r.Width, 0, 0), new(0, 0, -r.Depth));
-            else b.Panel(room.Use is RoomUse.Nave or RoomUse.Entrance ? Atlas.Stone : Atlas.Boards, new(r.MinX, y, r.MaxZ), Vector3.UnitX, -Vector3.UnitZ, r.Width, r.Depth, r.MinX);
+            else b.Panel(room.Use is RoomUse.Nave or RoomUse.Entrance || _keep is not null && room.Storey == 0 ? Atlas.Stone : Atlas.Boards, new(r.MinX, y, r.MaxZ), Vector3.UnitX, -Vector3.UnitZ, r.Width, r.Depth, r.MinX);
     }
 
     private void Ceiling(MeshBuilder b, Rect area, float y, Rect? hole = null)
@@ -317,14 +343,14 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         {
             float x = area.MinX + area.Width * i / _hall.BaysX;
             if (plan.Hearth is { } fire && MathF.Abs(x - fire.ChimneyX) < 0.46f) continue;
-            if (hole is { } gap && x > gap.MinX - 0.1f && x < gap.MaxX + 0.1f) Beam(gap.MaxZ, area.MaxZ);
+            if (hole is { } gap && x > gap.MinX - 0.1f && x < gap.MaxX + 0.1f) { if (gap.Center.Y > area.Center.Y) Beam(area.MinZ, gap.MinZ); else Beam(gap.MaxZ, area.MaxZ); }
             else Beam(area.MinZ, area.MaxZ);
             void Beam(float from, float to) => b.Box(Atlas.Wood, new(x - 0.08f, y - 0.13f, from), new(x + 0.08f, y, to), Sides.Right | Sides.Left | Sides.Bottom);
         }
     }
 
     /// <summary>A rectangle cut into pieces around a hole.</summary>
-    private static IEnumerable<Rect> Without(Rect r, Rect? hole)
+    internal static IEnumerable<Rect> Without(Rect r, Rect? hole)
     {
         if (hole is not { } h || !r.Overlaps(h)) return [r];
         h = new Rect(MathF.Max(h.MinX, r.MinX), MathF.Max(h.MinZ, r.MinZ), MathF.Min(h.MaxX, r.MaxX), MathF.Min(h.MaxZ, r.MaxZ));
@@ -333,8 +359,15 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
 
     // ---------------------------------------------------------------- stair
 
+    /// <summary>What stands against the front wall is built against the back wall and turned around.</summary>
+    private static Matrix4x4 Turned(Stair stair, float floor) => stair.Front
+        ? Matrix4x4.CreateTranslation(-stair.Area.Center.X, floor, -stair.Area.Center.Y) * Matrix4x4.CreateRotationY(MathF.PI) * Matrix4x4.CreateTranslation(stair.Area.Center.X, 0, stair.Area.Center.Y)
+        : Matrix4x4.CreateTranslation(0, floor, 0);
+
     private void Stairs(MeshBuilder b, Stair stair)
     {
+        using var _ = b.Push(Turned(stair, stair.From * _hall.WallHeight));
+        if (stair.Front) stair = stair with { Up = -stair.Up };
         var a = stair.Area;
         float height = _hall.WallHeight, run = a.Width;
         int count = (int)MathF.Round(height / 0.21f);
@@ -351,14 +384,17 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         b.Beam(new(X(0.02f), height * 0.02f + 0.92f, a.MaxZ - 0.03f), new(X(0.56f), height * 0.56f + 0.92f, a.MaxZ - 0.03f), Vector3.UnitZ, 0.05f, 0.06f);
     }
 
-    private void StairHole(MeshBuilder b, Rect h, float floor)
+    private void StairHole(MeshBuilder b, Stair stair, float floor)
     {
+        using var _ = b.Push(Turned(stair, 0));
+        if (stair.Front) stair = stair with { Up = -stair.Up };
+        var h = stair.Hole;
         float low = floor - Slab, high = floor + Lift;
         Vector3 up = new(0, high - low, 0), x = new(h.Width, 0, 0), z = new(0, 0, h.Depth);
         b.Picture(Atlas.PlainWood, new(h.MinX, low, h.MinZ), x, up); b.Picture(Atlas.PlainWood, new(h.MaxX, low, h.MaxZ), -x, up);
         b.Picture(Atlas.PlainWood, new(h.MaxX, low, h.MinZ), z, up); b.Picture(Atlas.PlainWood, new(h.MinX, low, h.MaxZ), -z, up);
         // A railing on every side but the one the stair arrives at.
-        float back = plan.Stair!.Up > 0 ? h.MinX : h.MaxX, front = plan.Stair.Up > 0 ? h.MaxX : h.MinX;
+        float back = stair.Up > 0 ? h.MinX : h.MaxX, front = stair.Up > 0 ? h.MaxX : h.MinX;
         Rail(new(back, high, h.MaxZ + 0.04f), new(front, high, h.MaxZ + 0.04f));
         Rail(new(back, high, h.MinZ), new(back, high, h.MaxZ + 0.04f));
 
@@ -552,7 +588,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         return points;
     }
 
-    private static void Archway(MeshBuilder b, Wall wall)
+    private void Archway(MeshBuilder b, Wall wall)
     {
         const float width = 1.3f, height = 2.4f;
         var arch = Arch();

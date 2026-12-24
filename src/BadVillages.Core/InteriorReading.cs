@@ -59,6 +59,7 @@ public sealed class InteriorReading
             float at = design.Passages.Where(p => p.Wing == i).Select(p => p.At).DefaultIfEmpty((from + to) / 2).First();
             plan.Passages.Add((i, Within(at, from, to)));
         }
+        if (building.Kind == BuildingKind.Keep) plan.Higher.AddRange(KeepMesher.Flights(hall).Skip(1));
         if (hall.Storeys > 1) plan.Stair = design.Stair is { } s ? Fit(hall, s) : InteriorPlanner.Plan(building, seed).Stair;
 
         var pieces = new Furnishing?[design.Furniture.Count];
@@ -85,7 +86,7 @@ public sealed class InteriorReading
                 var body = Body(w);
                 string? why = w.Storey == 0 && body.Overlaps(swing) ? "stands behind the front door"
                     : plan.Hearth is { } fire && (w.Storey == 0 && body.Overlaps(fire.Area) || hall.ChimneyX is not null && body.Overlaps(Rect.Around(new(fire.ChimneyX, 0), new(0.36f)))) ? "runs through the chimney"
-                    : plan.Stair is { } stair && body.Overlaps(w.Storey == 0 ? stair.Area : stair.Hole) ? "runs through the stair"
+                    : plan.Flights.Any(s => s.From == w.Storey && body.Overlaps(s.Area) || s.From == w.Storey - 1 && body.Overlaps(s.Hole)) ? "runs through the stair"
                     : openings.Any(o => o.Storey == w.Storey && o.Area.Overlaps(w.AlongZ ? body with { MinZ = body.MinZ - 0.05f, MaxZ = body.MaxZ + 0.05f } : body with { MinX = body.MinX - 0.05f, MaxX = body.MaxX + 0.05f })) ? "ends in a window or a door"
                     : ways.Any(d => d.Storey == w.Storey && d.Area.Overlaps(body) && !Own(w, d.Area)) ? "blocks a doorway" : null;
                 if (why is not null) problems.Add(new($"An inner wall {why}", Wall: i));
@@ -98,14 +99,14 @@ public sealed class InteriorReading
                 if (f.Storey == 0 && body.Overlaps(swing)) problems.Add(new($"In the way of the front door: the {name}", i));
                 else if (ways.Any(d => d.Storey == f.Storey && d.Area.Overlaps(body))) problems.Add(new($"In a doorway: the {name}", i));
                 else if (plan.Hearth is { } fire && body.Overlaps(f.Storey == 0 ? fire.Area : Rect.Around(new(fire.ChimneyX, 0), new(hall.ChimneyX is null ? 0 : 0.36f)))) problems.Add(new($"In the {(f.Storey == 0 ? "fire" : "chimney")}: the {name}", i));
-                else if (plan.Stair is { } stair && body.Overlaps(f.Storey == 0 ? stair.Area : stair.Hole)) problems.Add(new($"{(f.Storey == 0 ? "Under" : "Above")} the stair: the {name}", i));
+                else if (plan.Flights.FirstOrDefault(s => s.From == f.Storey && body.Overlaps(s.Area) || s.From == f.Storey - 1 && body.Overlaps(s.Hole)) is { } stair) problems.Add(new($"{(f.Storey == stair.From ? "Under" : "Above")} the stair: the {name}", i));
                 for (int k = 0; k < i; k++)
                     if (pieces[k] is { } other && other.Storey == f.Storey && other.Area.Overlaps(body)) { problems.Add(new($"In each other: the {Furniture.Label(other.Model)} and the {name}", i)); break; }
             }
             // On foot from the front door, as far as one gets.
             for (int storey = 0; storey < hall.Storeys; storey++)
             {
-                var start = storey == 0 ? plan.Door : plan.Stair!.Head;
+                var start = storey == 0 ? plan.Door : plan.To(storey)!.Head;
                 var walk = walks[storey] = new RoomWalk(plan, storey, start);
                 if (!walk.Near(start)) { problems.Add(new(storey == 0 ? "Nobody gets past the front door" : "Nobody gets off the stair upstairs")); return; }
                 var shut = plan.Rooms.Where(r => r.Storey == storey && !Reached(walk, r.Area)).ToList();
@@ -120,12 +121,12 @@ public sealed class InteriorReading
                     int at = plan.Furnishings.IndexOf(f);
                     plan.Furnishings[at] = pieces[i] = f with { Use = use };
                 }
-                if (storey == 0 && plan.Stair is { } up && !walk.Near(up.Foot)) { problems.Add(new("Nobody gets to the stair")); return; }
+                if (plan.To(storey + 1) is { } up && !walk.Near(up.Foot)) { problems.Add(new("Nobody gets to the stair")); return; }
             }
         }
     }
 
-    public static string Name(RoomUse use) => use == RoomUse.Living ? "living room" : use == RoomUse.Store ? "store room" : use.ToString().ToLowerInvariant();
+    public static string Name(RoomUse use) => use == RoomUse.Living ? "living room" : use == RoomUse.Store ? "store room" : use == RoomUse.Hall ? "great hall" : use.ToString().ToLowerInvariant();
 
     /// <summary>The floor a wall stands on.</summary>
     public static Rect Body(Partition p) => p.AlongZ ? new Rect(p.At - T / 2, p.From, p.At + T / 2, p.To) : new Rect(p.From, p.At - T / 2, p.To, p.At + T / 2);
@@ -144,7 +145,7 @@ public sealed class InteriorReading
         static Rect Spot(HallPlan h, Opening o, Matrix4x4 to)
         {
             var wall = BuildingMesher.WallOf(o.Face, h.Width + o.Storey * h.Jetty * 2, h.Depth + o.Storey * h.Jetty * 2, 0);
-            Vector3 a = Vector3.Transform(wall.At(o.Along - o.Width / 2, 0), to), b = Vector3.Transform(wall.At(o.Along + o.Width / 2, 0, -InteriorPlan.WallThickness - 0.01f), to);
+            Vector3 a = Vector3.Transform(wall.At(o.Along - o.Width / 2, 0), to), b = Vector3.Transform(wall.At(o.Along + o.Width / 2, 0, -h.Thickness - 0.01f), to);
             return new Rect(MathF.Min(a.X, b.X), MathF.Min(a.Z, b.Z), MathF.Max(a.X, b.X), MathF.Max(a.Z, b.Z));
         }
     }
@@ -161,10 +162,10 @@ public sealed class InteriorReading
         }
         yield return new Room(building.Kind switch
         {
-            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, BuildingKind.FishingHut or BuildingKind.Warehouse => RoomUse.Store, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
+            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, BuildingKind.FishingHut or BuildingKind.Warehouse or BuildingKind.Keep => RoomUse.Store, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
         }, 0, InteriorPlan.Inside(hall, 0));
         for (int i = 0; i < hall.Wings.Count; i++) yield return new Room(tavern ? RoomUse.Kitchen : i == 0 ? RoomUse.Chamber : RoomUse.Pantry, 0, hall.Wings[i].Inside(hall));
-        for (int storey = 1; storey < hall.Storeys; storey++) yield return new Room(building.Kind == BuildingKind.Warehouse ? RoomUse.Store : RoomUse.Chamber, storey, InteriorPlan.Inside(hall, storey));
+        for (int storey = 1; storey < hall.Storeys; storey++) yield return new Room(building.Kind == BuildingKind.Warehouse ? RoomUse.Store : building.Kind == BuildingKind.Keep && storey == 1 ? RoomUse.Hall : RoomUse.Chamber, storey, InteriorPlan.Inside(hall, storey));
     }
 
     /// <summary>Cuts the room a wall goes through. The part without a label of its own keeps the use of the whole.</summary>
@@ -205,9 +206,11 @@ public sealed class InteriorReading
         Rect below = InteriorPlan.Inside(hall, 0), above = InteriorPlan.Inside(hall, 1);
         int up = s.Up < 0 ? -1 : 1;
         const float foot = 0.7f, head = 0.75f;
+        // Higher storeys need a longer stair, and a keep has the room for it.
+        float wide = hall.Thickness > 0.25f ? 0.95f : 0.85f;
         float from = up > 0 ? below.MinX + foot : MathF.Max(below.MinX, above.MinX + head), to = up > 0 ? MathF.Min(below.MaxX, above.MaxX - head) : below.MaxX - foot;
-        float run = MathF.Min(Math.Clamp(s.Run, 2, 2.5f), to - from), x = Within(s.X, from, to - run);
-        return new Stair(new Rect(x, below.MinZ, x + run, below.MinZ + 0.85f), up);
+        float run = MathF.Min(Math.Clamp(s.Run, 2, wide > 0.9f ? 3.5f : 2.5f), to - from), x = Within(s.X, from, to - run);
+        return new Stair(new Rect(x, below.MinZ, x + run, below.MinZ + wide), up);
     }
 
     /// <summary>The spot closest to where a piece should stand that is inside one room.</summary>

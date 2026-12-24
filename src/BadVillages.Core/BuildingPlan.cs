@@ -2,8 +2,10 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse }
-public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse, Keep }
+public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft,
+    /// <summary>A narrow slit in a thick wall, to shoot through.</summary>
+    Loop }
 
 /// <summary>Sides of a hall: Front is +Z, Back -Z, Right +X, Left -X.</summary>
 public enum Face { Front, Back, Right, Left }
@@ -21,6 +23,8 @@ public sealed record HallPlan
     /// <summary>Rise over run.</summary>
     public required float Pitch { get; init; }
     public required HallStyle Style { get; init; }
+    /// <summary>Of the outer walls.</summary>
+    public float Thickness { get; init; } = InteriorPlan.WallThickness;
     public float Sag { get; init; }
     public float Hip { get; init; }
     /// <summary>A round hut: as wide as it is deep, one storey, and only one opening in each direction. See <see cref="HutMesher"/>.</summary>
@@ -103,6 +107,8 @@ public sealed record BuildingPlan
     public Warp? Warp { get; init; }
     /// <summary>Whether it stands wall to wall with others.</summary>
     public bool Row { get; init; }
+    /// <summary>What a keep is built of, like the walls of its castle; None for all other buildings.</summary>
+    public CityWall Castle { get; init; }
     /// <summary>The trade whose sign hangs beside the door.</summary>
     public Trades Sign { get; init; }
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
@@ -389,6 +395,41 @@ public sealed record BuildingPlan
         {
             Name = "Tavern", Kind = BuildingKind.Tavern, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1.1f,
             Clearance = MathF.Max(MathF.Max(look.Overhang, look.GableOverhang) + hall.Jetty, look.Props ? LonghouseMesher.PropReach : 0), Sign = Trades.Tavern,
+        };
+    }
+
+    /// <summary>The tower of a castle: stores below, the great hall above them, the lord's chamber on top, and a deck with a parapet for a roof.</summary>
+    public static BuildingPlan Keep(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var kind = recipe.CastleKind();
+        bool stone = Rampart.OfStone(kind);
+        float size = recipe.Settlement switch { Settlement.Hamlet => 9.7f, Settlement.Town => 11.4f, _ => 10.5f } - (stone ? 0 : 1.6f);
+        var hall = new HallPlan
+        {
+            Style = style.House with { Walls = stone ? WallKind.Stone : WallKind.Boards, Gable = WallKind.Boards, Lean = 0, Prow = 0, Props = false, OpenFire = false, Round = 0 },
+            Width = size * rng.Range(1, 1.05f), Depth = size * rng.Range(0.93f, 0.99f), WallHeight = stone ? 3.6f : 3.1f, Storeys = stone && recipe.Settlement != Settlement.Hamlet ? 4 : 3, Pitch = 0, Thickness = stone ? 0.9f : 0.3f, BaysX = 4, BaysZ = 3,
+        };
+        float x = hall.Width * 0.21f, z = hall.Depth * 0.24f;
+        var openings = new List<Opening> { new(Face.Front, 0, 0, 0, 1.3f, 2.2f, OpeningKind.Door) };
+        void Loop(Face face, int storey, float along) => openings.Add(new(face, storey, along, 1.25f, 0.2f, 1.15f, OpeningKind.Loop));
+        void Window(Face face, int storey, float along) => openings.Add(new(face, storey, along, 1.05f, 0.8f, 1.35f, OpeningKind.Window));
+        // Whoever stands outside should not get in through a window.
+        foreach (int s in (int[])[1, -1]) { Loop(Face.Front, 0, s * x * 1.15f); Loop(Face.Right, 0, s * z); Loop(Face.Left, 0, s * z); }
+        for (int storey = 1; storey < hall.Storeys; storey++)
+        {
+            // Every other stair climbs behind the right half of the front.
+            Window(Face.Front, storey, -x * 1.15f);
+            if (storey % 2 == 1) Loop(Face.Front, storey, x * 1.15f); else Window(Face.Front, storey, x * 1.15f);
+            foreach (int s in (int[])[1, -1]) { Window(Face.Right, storey, s * z); Loop(Face.Left, storey, s * hall.Depth * 0.27f); }
+            // Seen from behind, the other stairs climb from right to left.
+            Window(Face.Back, storey, -hall.Width * 0.27f);
+            Loop(Face.Back, storey, hall.Width * 0.1f);
+        }
+        return new BuildingPlan
+        {
+            Name = "Keep", Kind = BuildingKind.Keep, Castle = kind, Hall = hall with { Openings = openings }, Half = new Vector2(hall.Width, hall.Depth) / 2 + new Vector2(KeepMesher.Foot),
+            DoorX = 0, DoorWidth = 1.3f, Clearance = 0.3f,
         };
     }
 

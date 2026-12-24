@@ -10,17 +10,18 @@ namespace BadVillages.App;
 /// <summary>Everything beside the floor plan: which building, what is picked, furniture to add, and what is wrong.</summary>
 public sealed class RoomPanel : StackPanel
 {
-    private static readonly RoomUse[] Uses = [RoomUse.Living, RoomUse.Chamber, RoomUse.Kitchen, RoomUse.Pantry, RoomUse.Store, RoomUse.Taproom, RoomUse.Landing, RoomUse.Barn, RoomUse.Forge, RoomUse.Mill, RoomUse.Nave];
+    private static readonly RoomUse[] Uses = [RoomUse.Living, RoomUse.Chamber, RoomUse.Kitchen, RoomUse.Pantry, RoomUse.Store, RoomUse.Taproom, RoomUse.Hall, RoomUse.Landing, RoomUse.Barn, RoomUse.Forge, RoomUse.Mill, RoomUse.Nave];
     private static readonly (string Name, string[] Pieces)[] Shelves =
     [
         ("Home", ["Bed", "Cradle", "Table", "TableSet", "Bench", "Stool", "Chest", "Cupboard", "Shelf", "SpinningWheel"]),
         ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Nets", "Ladder"]),
         ("Work", ["Workbench", "Anvil", "Bellows", "SmithRack", "Trough", "Grindstone", "Millworks", "ToolRack"]),
         ("Tavern, chapel and barn", ["Bar", "Altar", "Pew", "Font", "CandleStand", "HayPile", "Manger"]),
+        ("Castle", ["LongTable", "HighSeat", "WallFire", "WeaponRack"]),
     ];
 
     private readonly ComboBox _building = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly ListBox _storeys = new() { Classes = { "segments" }, HorizontalAlignment = HorizontalAlignment.Left, ItemsSource = new[] { "Ground floor", "Upper floor" } };
+    private readonly ListBox _storeys = new() { Classes = { "segments" }, HorizontalAlignment = HorizontalAlignment.Left };
     private readonly TextBlock _state = new() { Classes = { "muted" }, TextWrapping = TextWrapping.Wrap }, _picked = new() { FontWeight = FontWeight.SemiBold }, _problems = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox _use = new() { ItemsSource = Uses.Select(u => Capital(InteriorReading.Name(u))).ToList(), MinWidth = 130 };
     private readonly Button _across = new() { Content = "Wall front to back" }, _along = new() { Content = "Wall side to side" }, _furnish = new() { Content = "Furnish" }, _empty = new() { Content = "Empty" },
@@ -143,6 +144,7 @@ public sealed class RoomPanel : StackPanel
             foreach (var (model, picture) in _tiles) picture.Source = _editor.Picture(model);
         }
         _storeys.IsVisible = r.Plan.Hall.Storeys > 1;
+        if (r.Plan.Hall.Storeys > 1 && _storeys.ItemCount != r.Plan.Hall.Storeys) _storeys.ItemsSource = r.Plan.Hall.Storeys <= 2 ? StoreyNames : TowerStoreyNames[..r.Plan.Hall.Storeys];
         _storeys.SelectedIndex = _editor.Storey;
         var pick = _editor.Picked;
         var room = pick.Part is RoomPart.Room ? r.Plan.Rooms[pick.Index] : null;
@@ -166,6 +168,9 @@ public sealed class RoomPanel : StackPanel
         _problems.Foreground = new SolidColorBrush(Color.Parse(r.Problems.Count == 0 ? "#9BE05C" : "#F0A05A"));
         _updating = false;
     }
+
+    /// <summary>Houses have two storeys at most, a keep has up to four.</summary>
+    private static readonly string[] StoreyNames = ["Ground floor", "Upper floor"], TowerStoreyNames = ["Ground", "Upper", "2nd", "3rd"];
 
     private static string Capital(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 }

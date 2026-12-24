@@ -22,7 +22,7 @@ public sealed class Walkability
         var blocked = new bool[_side * _side];
         foreach (var b in plan.Buildings) { foreach (var part in b.Blocks()) Block(part); Block(b.ApproachArea); }
         foreach (var o in plan.Obstacles) Block(o);
-        if (plan.Rampart is { } rampart) foreach (var o in rampart.Solids()) Block(o);
+        foreach (var o in plan.Ramparts.SelectMany(w => w.Solids())) Block(o);
         foreach (var f in plan.Fences.Where(f => !f.Gap))
         {
             var d = f.To - f.From;

@@ -305,7 +305,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     }
 
     /// <summary>A parapet with merlons, its outer face at <paramref name="z"/>. The face below the sill belongs to the wall.</summary>
-    private void Battlement(MeshBuilder b, float x0, float x1, float z, float walk, float sill, float top, int lod, bool slits = false)
+    internal void Battlement(MeshBuilder b, float x0, float x1, float z, float walk, float sill, float top, int lod, bool slits = false)
     {
         Block(b, new(x0, walk, z - Parapet), new(x1, sill, z), Sides.Back | Sides.Top, lod);
         int count = Math.Max(1, (int)MathF.Round((x1 - x0) / 1.5f));
@@ -427,7 +427,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     private static void Loophole(MeshBuilder b, float x, float y, float z) => b.Picture(Atlas.Dark, new(x - 0.2f, y, z + 0.015f), X * 0.4f, Y * 0.5f);
     private static void Door(MeshBuilder b, float z) => b.Picture(Atlas.Door, new(0.55f, 0, z - 0.03f), -X * 1.1f, Y * 2.1f);
 
-    private static void Banner(MeshBuilder b, float x, float top, float z)
+    internal static void Banner(MeshBuilder b, float x, float top, float z)
     {
         const float half = 0.36f, length = 1.7f;
         z += 0.12f;
@@ -436,7 +436,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         b.Beam(new(x - half - 0.08f, top, z), new(x + half + 0.08f, top, z), Y, 0.06f, 0.06f, false);
     }
 
-    private static void Pennant(MeshBuilder b, float y)
+    internal static void Pennant(MeshBuilder b, float y)
     {
         b.Beam(new(0, y, 0), new(0, y + 1.7f, 0), X, 0.06f, 0.06f, false);
         Vector3 low = new(0, y + 1.05f, 0), high = new(0, y + 1.65f, 0), tip = new(1.2f, y + 1.3f, 0.12f);
@@ -454,7 +454,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
 
     // ---------------------------------------------------------------- masonry
 
-    private void Block(MeshBuilder b, Vector3 min, Vector3 max, Sides sides, int lod) => Box(min, max, sides, (o, r, u) =>
+    internal void Block(MeshBuilder b, Vector3 min, Vector3 max, Sides sides, int lod) => Box(min, max, sides, (o, r, u) =>
     {
         // Measured from the origin, so that courses run on from one block to the next.
         Vector3 right = Vector3.Normalize(r), up = Vector3.Normalize(u);
@@ -463,7 +463,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     });
 
     /// <summary>A flat convex shape, cut along the edges of the picture it is papered with. Up close every other row is shifted, so that the eye does not find the repeat.</summary>
-    private void Stones(MeshBuilder b, Vector3 origin, Vector3 right, Vector3 up, ReadOnlySpan<Vector2> shape, int lod)
+    internal void Stones(MeshBuilder b, Vector3 origin, Vector3 right, Vector3 up, ReadOnlySpan<Vector2> shape, int lod)
     {
         // Rough stones have no straight courses to hide a shift between.
         bool shift = lod == 0 && kind != CityWall.Fieldstone;

@@ -138,11 +138,12 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, or a *port*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, a *port*, or a *castle*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
 - **Coast**: a line from one side of the land to another. The sea fills the smaller part, and closing the line makes an island. There is one coast at a time, so a new one replaces the old.
+- **Castle**: a courtyard with straight walls. The land rises under it, and a street comes up to its gate. There is one at a time.
 - **Rows**: an area that fills with equal houses, wall to wall, on log-paved streets of its own. Lead a road up to it. Homes go there first, so raise *Homes* if the rest of the village empties.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
@@ -166,6 +167,16 @@ The **Port** shape is a harbour for trade: a stone quay along the water with cob
 
 With **Draw on the land**, the **Quay** tool puts one along any coast, an island's too. It runs straight from corner to corner and takes the coast's place there. Warehouses need a road along it.
 
+### A castle
+
+![A Mediterranean castle, a castle town behind its wall, castles of brick, logs and fieldstone, and a great hall](docs/images/castle.jpg)
+
+The **Castle** shape is a market town at the foot of a castle. The castle stands on a hill of its own: curtain walls with a tower at every corner and a gatehouse with the street running through it, and in the courtyard the keep, the house of the guards, a stable and a well. **Castle walls** builds all of it from fieldstone, dressed stone, brick, logs, or timber and earth; with the last two it is a stronghold from before there were stone ones. Sliders set the height of the hill and of the walls. With a **City wall** as well, the wall takes the castle in and ends at its towers. If both are of stone, the castle uses the town's.
+
+The keep has three or four storeys: stores, a great hall with a long table and a high seat, chambers, and stairs all the way up to the battlements. Its rooms can be changed like those of any building.
+
+With **Draw on the land**, the **Castle** tool puts one anywhere: straight walls from corner to corner. A street finds its way to the gate, unless you lead a road through the walls yourself. A stream that ends where it starts makes a moat.
+
 ### A gród
 
 ![A gród from above, a street of logs between its rows of houses, the gate, and the landing on the lake](docs/images/grod.jpg)
@@ -178,7 +189,7 @@ Picking it moves the settings to what suits it, apart from those you have change
 
 ### Going inside
 
-Pick a house, barn, chapel, smithy, tavern, fishing hut or watermill in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+Pick a house, barn, chapel, smithy, tavern, fishing hut, watermill or keep in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
 
 ### Rooms by hand
 
@@ -215,7 +226,7 @@ An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall with its gates and towers, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates and towers, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
@@ -232,7 +243,7 @@ In Godot, turn on mipmaps for the shared atlas if single models shimmer in the d
 - `Storey0`, `Storey1` and `Roof` are separate nodes. Hide the upper ones to look in from above.
 - Each door is a node with its origin on the hinge. Turn it around Y; `openBy` in its extras is how far it is open now.
 - Furniture is separate too, so it can be moved, replaced or picked up. `rooms` in the root's extras says what each room is and where.
-- One interior has about 1,500 to 6,000 triangles and 11 to 23 draw calls, a two-storey tavern up to about 8,500 and 34, all with one material.
+- One interior has about 1,500 to 6,000 triangles and 11 to 23 draw calls, a two-storey tavern up to about 8,500 and 34, a keep of four storeys about 14,000 and 23, all with one material.
 
 ## In your own world
 

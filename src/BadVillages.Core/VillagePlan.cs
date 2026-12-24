@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse, Castle }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -86,6 +86,10 @@ public sealed class VillagePlan
     public List<Bridge> Bridges { get; } = [];
     /// <summary>Null without a city wall.</summary>
     public Rampart? Rampart { get; set; }
+    /// <summary>Null without a castle.</summary>
+    public Castle? Castle { get; set; }
+    /// <summary>The city wall and the castle's, as far as they stand.</summary>
+    public IEnumerable<Rampart> Ramparts => new[] { Rampart, Castle?.Wall }.OfType<Rampart>();
     /// <summary>The track to the mill.</summary>
     public Polyline? Lane { get; set; }
     public List<Plot> Plots { get; } = [];

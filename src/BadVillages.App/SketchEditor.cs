@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay, Castle }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"), [SketchKind.Rows] = Color.Parse("#C79BE8"), [SketchKind.Quay] = Color.Parse("#F4EBDD"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"), [SketchKind.Rows] = Color.Parse("#C79BE8"), [SketchKind.Quay] = Color.Parse("#F4EBDD"), [SketchKind.Castle] = Color.Parse("#F08FB0"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -49,7 +49,7 @@ public sealed class SketchEditor : Control
 
     public bool Drafting => _draft.Count > 0;
     public bool HasSelection => _shape >= 0;
-    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square or SketchTool.Wall or SketchTool.Rows;
+    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square or SketchTool.Wall or SketchTool.Rows or SketchTool.Castle;
 
     public SketchTool Tool
     {
@@ -380,7 +380,7 @@ public sealed class SketchEditor : Control
             }
             if (open) g.EndFigure(false);
         }
-        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall or SketchKind.Coast or SketchKind.Quay ? 3.5 : 2.2;
+        double width = kind is SketchKind.Road or SketchKind.Stream or SketchKind.Wall or SketchKind.Coast or SketchKind.Quay or SketchKind.Castle ? 3.5 : 2.2;
         context.DrawGeometry(area ? new SolidColorBrush(color, strong ? 0.28 : 0.14) : null, new Pen(Dark, width + 3, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), geometry);
         context.DrawGeometry(null, new Pen(new SolidColorBrush(strong ? Color.FromRgb(255, 250, 235) : color), width, kind == SketchKind.Track ? new DashStyle([3, 2], 0) : null, PenLineCap.Round, PenLineJoin.Round), geometry);
     }

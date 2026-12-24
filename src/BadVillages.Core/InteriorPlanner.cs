@@ -36,7 +36,7 @@ public sealed class InteriorPlanner
     /// <summary>Just inside the front door.</summary>
     internal static Vector2 DoorOf(BuildingPlan building)
     {
-        const float t = InteriorPlan.WallThickness;
+        float t = building.Hall.Thickness;
         return building.Kind == BuildingKind.Chapel ? new Vector2(building.Hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX - building.Shift.X, building.Hall.Depth / 2 - t - 0.4f);
     }
 
@@ -92,11 +92,11 @@ public sealed class InteriorPlanner
         Keep(0, DoorSwing(plan.Building));
         if (plan.Hearth is { } fire) Keep(0, _hall.Round || _hall.ChimneyX is null ? fire.Area.Grow(0.15f) : HearthStone(fire));
         foreach (var (storey, way) in plan.Doorways()) Keep(storey, way.Grow(0.3f));
-        if (plan.Stair is { } s) { Keep(0, Rect.Around(s.Foot, new Vector2(0.4f, 0.42f))); Keep(1, Rect.Around(s.Head, new Vector2(0.4f, 0.42f))); }
+        foreach (var s in plan.Flights) Landings(s);
         for (int storey = 0; storey < _hall.Storeys; storey++)
         {
             var walk = Walk(storey);
-            IEnumerable<Vector2> places = [.. plan.Rooms.Where(r => r.Storey == storey).Select(Middle), .. plan.Furnishings.Where(f => f.Storey == storey).Select(f => f.Use), .. storey == 0 && plan.Stair is { } up ? [up.Foot] : Array.Empty<Vector2>()];
+            IEnumerable<Vector2> places = [.. plan.Rooms.Where(r => r.Storey == storey).Select(Middle), .. plan.Furnishings.Where(f => f.Storey == storey).Select(f => f.Use), .. plan.Flights.Where(f => f.From == storey).Select(f => f.Foot)];
             _places.AddRange(places.Where(p => walk.Near(p)).Select(p => (storey, p)));
             foreach (var (level, way) in plan.Doorways()) if (level == storey && !walk.Near(way.Center)) _lost.Add(way.Center);
         }
@@ -131,6 +131,7 @@ public sealed class InteriorPlanner
             case BuildingKind.Smithy: Smithy(); break;
             case BuildingKind.FishingHut: Store(); break;
             case BuildingKind.Warehouse: Warehouse(); break;
+            case BuildingKind.Keep: Stronghold(); break;
             case BuildingKind.House when _hall.Round: Hut(); break;
             case BuildingKind.House or BuildingKind.Tavern when _hall.ChimneyX is null: Longhouse(); break;
             default: House(); break;
@@ -440,6 +441,43 @@ public sealed class InteriorPlanner
                 if (_rng.Chance(0.9f)) Against(room.Storey, room.Area, name);
     }
 
+    /// <summary>One large room on every storey: stores and guards, the great hall, and the chamber of whoever owns it all.</summary>
+    private void Stronghold()
+    {
+        RoomUse[] uses = [RoomUse.Store, RoomUse.Hall, RoomUse.Chamber];
+        for (int storey = 0; storey < _hall.Storeys; storey++) _plan.Rooms.Add(new Room(uses[Math.Min(storey, uses.Length - 1)], storey, InteriorPlan.Inside(_hall, storey)));
+        _plan.Stair = KeepMesher.Flight(_hall, 0);
+        _plan.Higher.AddRange(KeepMesher.Flights(_hall).Skip(1));
+        foreach (var flight in _plan.Flights) { Landings(flight); _places.Add((flight.From, flight.Foot)); }
+        foreach (var room in _plan.Rooms)
+        {
+            var a = room.Area;
+            if (room.Storey > 0) Put(room.Storey, a, "WallFire", new Vector2(a.MinX + Furniture.Get("WallFire").Half.Y + 0.01f, 0), MathF.PI / 2);
+            if (room.Use == RoomUse.Chamber) for (int i = 0; i < 6 && !Against(room.Storey, a, "Bed", corner: true); i++) { }
+            string[] things = room.Use switch
+            {
+                RoomUse.Store => ["WeaponRack", "WeaponRack", "TableSet", "Barrel", "Crate", "Barrel", "Sacks", "Crate", "Barrel", "Shelf", "Sacks", "Barrel", "Crate", "Barrel", "Crate", "Barrel", "Sacks", "Crate"],
+                RoomUse.Hall => ["WeaponRack", "CandleStand", "CandleStand", "WeaponRack", "Chest", "Bench", "Cupboard", "Barrel", "Bench", "Barrel"],
+                _ => ["Chest", "Cupboard", "CandleStand", "Table", "Stool", "Chest", "Shelf", "SpinningWheel", "Bench", "Chest", "Stool"],
+            };
+            if (room.Use == RoomUse.Hall)
+            {
+                // The lord sits at the end of the table, facing the fire.
+                float seat = a.MaxX - Furniture.Get("HighSeat").Half.Y - 0.02f;
+                Put(room.Storey, a, "HighSeat", new Vector2(seat, 0), -MathF.PI / 2);
+                Put(room.Storey, a, "LongTable", new Vector2((a.MinX + a.MaxX) / 2 + 0.15f, 0), 0);
+            }
+            foreach (var name in things) if (_rng.Chance(0.92f)) Against(room.Storey, a, name, corner: name is "Barrel" or "Crate");
+        }
+    }
+
+    /// <summary>Nothing may stand where somebody steps on or off a stair.</summary>
+    private void Landings(Stair s)
+    {
+        Keep(s.From, Rect.Around(s.Foot, new Vector2(0.4f, 0.42f)));
+        Keep(s.From + 1, Rect.Around(s.Head, new Vector2(0.4f, 0.42f)));
+    }
+
     private void Mill()
     {
         var inside = InteriorPlan.Inside(_hall, 0);
@@ -468,6 +506,7 @@ public sealed class InteriorPlanner
             RoomUse.Mill => ["GrainBin", "Sacks", "Workbench", "Sacks", "Barrel", "Bucket"],
             RoomUse.Nave => ["Altar", "CandleStand", "CandleStand", "Pew", "Pew", "Font", "Bench"],
             RoomUse.Entrance => ["Bench"],
+            RoomUse.Hall => ["LongTable", "HighSeat", "WallFire", "WeaponRack", "CandleStand", "CandleStand", "Chest", "Bench"],
             _ => ["Chest", "SpinningWheel", "Shelf", "Bed", "Bench", "Crate", "Stool"],
         };
         for (int i = 0; i < things.Length; i++)
@@ -550,7 +589,7 @@ public sealed class InteriorPlanner
 
     // ---------------------------------------------------------------- helpers
 
-    private RoomWalk Walk(int storey, Rect? extra = null) => new(_plan, storey, storey == 0 ? _plan.Door : _plan.Stair!.Head, extra);
+    private RoomWalk Walk(int storey, Rect? extra = null) => new(_plan, storey, storey == 0 ? _plan.Door : _plan.To(storey)!.Head, extra);
     private bool Reaches(int storey, Vector2 p) => Walk(storey).Near(p) && _plan.Doorways().All(d => d.Storey != storey || Walk(storey).Near(d.Area.Center));
     private void Keep(int storey, Rect area) => _keepClear.Add((storey, area));
 

@@ -27,6 +27,7 @@ public sealed partial class Planner
         if (_recipe.Sea && !drawn && streets.Count > 0 && sketch.Coast is null) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(230)).Coast(sketch, streets)).Fit(_recipe.Size);
         FindSea(sketch);
         if (_sea is not null) streets = [.. streets.SelectMany(OnLand)];
+        streets = JoinCastle(sketch, streets);
         if (sketch.Of(SketchKind.Rows).Any()) streets = LayQuarters(sketch, streets);
         if (_recipe.Stream && !drawn && streets.Count > 0) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(220)).Stream(sketch, streets, _sea)).Fit(_recipe.Size);
         return (sketch, streets);

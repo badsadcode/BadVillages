@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum RoomUse { Living, Chamber, Pantry, Landing, Barn, Entrance, Nave, Mill, Forge, Taproom, Kitchen, Store }
+public enum RoomUse { Living, Chamber, Pantry, Landing, Barn, Entrance, Nave, Mill, Forge, Taproom, Kitchen, Store, Hall }
 
 /// <summary>A rectangle on the floor, along the building's walls.</summary>
 public readonly record struct Rect(float MinX, float MinZ, float MaxX, float MaxZ)
@@ -29,10 +29,14 @@ public sealed record Partition(int Storey, bool AlongZ, float At, float From, fl
 /// <param name="ChimneyX">The stack rises here, through every storey.</param>
 public sealed record Hearth(Rect Area, int Mouth, float ChimneyX);
 
-/// <summary>A steep stair along the back wall, up from the ground floor.</summary>
+/// <summary>A steep stair along the back wall, up from the ground floor. Keeps have more of them, some along the front.</summary>
 /// <param name="Up">1 climbs towards +X, -1 towards -X.</param>
 public sealed record Stair(Rect Area, int Up)
 {
+    /// <summary>The storey it starts on.</summary>
+    public int From { get; init; }
+    /// <summary>Whether it stands against the front wall.</summary>
+    public bool Front => Area.Center.Y > 0;
     /// <summary>The opening above it. The first steps have enough headroom without one.</summary>
     public Rect Hole => Up > 0 ? Area with { MinX = Area.MinX + 0.35f } : Area with { MaxX = Area.MaxX - 0.35f };
     public Vector2 Foot => new(Up > 0 ? Area.MinX - 0.4f : Area.MaxX + 0.4f, Area.Center.Y);
@@ -57,6 +61,11 @@ public sealed class InteriorPlan
     public List<Partition> Partitions { get; } = [];
     public Hearth? Hearth { get; set; }
     public Stair? Stair { get; set; }
+    /// <summary>Stairs that start above the ground floor. The last one may lead out onto the roof.</summary>
+    public List<Stair> Higher { get; } = [];
+    public IEnumerable<Stair> Flights => Stair is { } first ? Higher.Prepend(first) : Higher;
+    /// <summary>The stair that arrives on a storey.</summary>
+    public Stair? To(int storey) => Flights.FirstOrDefault(f => f.From == storey - 1);
     public List<Furnishing> Furnishings { get; } = [];
     /// <summary>Doorways into the wings, through the wall of the hall: index of the wing and the middle, on the hall's X or Z.</summary>
     public List<(int Wing, float At)> Passages { get; } = [];
@@ -71,8 +80,8 @@ public sealed class InteriorPlan
     /// <summary>The floor of a storey between its outer walls. In a round hut this is the square whose corners touch the wall.</summary>
     public static Rect Inside(HallPlan h, int storey)
     {
-        if (h.Round) return Rect.Around(Vector2.Zero, new Vector2((h.Width / 2 - WallThickness) * MathF.Sqrt(0.5f)));
-        float x = h.Width / 2 + storey * h.Jetty - WallThickness, z = h.Depth / 2 + storey * h.Jetty - WallThickness;
+        if (h.Round) return Rect.Around(Vector2.Zero, new Vector2((h.Width / 2 - h.Thickness) * MathF.Sqrt(0.5f)));
+        float x = h.Width / 2 + storey * h.Jetty - h.Thickness, z = h.Depth / 2 + storey * h.Jetty - h.Thickness;
         return new Rect(-x, -z, x, z);
     }
 
@@ -107,7 +116,7 @@ public sealed class InteriorPlan
     public IEnumerable<Rect> Solids(int storey)
     {
         if (Hearth is { } hearth) yield return storey == 0 ? hearth.Area : Rect.Around(new Vector2(hearth.ChimneyX, 0), new Vector2(0.36f));
-        if (Stair is { } stair) yield return storey == 0 ? stair.Area : stair.Hole;
+        foreach (var stair in Flights) if (stair.From == storey) yield return stair.Area; else if (stair.From == storey - 1) yield return stair.Hole;
         foreach (var f in Furnishings) if (f.Storey == storey) yield return f.Area;
     }
 }

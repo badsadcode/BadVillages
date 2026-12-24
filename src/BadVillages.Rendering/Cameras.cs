@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -70,6 +70,15 @@ public static class Cameras
                 var from = bend.Position + Vector3.Transform(new Vector3(3.5f, 0, -5.5f), bend.Rotation) + Vector3.UnitY * 3.6f;
                 return (from, bend.Position);
             case "walkway": goto case "wall";
+            case "castle" when plan.Castle is { } castle:
+                // From the side of the gate, high enough to look into the courtyard.
+                var centre = castle.Area.Centre;
+                var gateway = castle.Wall?.Gates.FirstOrDefault()?.Area;
+                Vector2 front = gateway is { } g ? g.AxisZ : -Vector2.Normalize(centre + new Vector2(0.01f)), aside = new(-front.Y, front.X);
+                float span = MathF.Sqrt(castle.Area.Area);
+                var seen = Vector2.Clamp((gateway?.Center ?? centre) + front * (span * 0.75f) + aside * span * 0.55f, new Vector2(-size / 2), new Vector2(size / 2));
+                return (new Vector3(seen.X, castle.Level + span * 0.42f, seen.Y), new Vector3(centre.X, castle.Level + 3.5f, centre.Y));
+            case "castle": goto case "overview";
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";

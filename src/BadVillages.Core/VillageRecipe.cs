@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -59,6 +59,8 @@ public sealed record VillageRecipe
     public Trades Trades { get; init; } = Trades.All;
     /// <summary>Around everything but the mills.</summary>
     public CityWall CityWall { get; init; }
+    /// <summary>Around the castle, and what its keep is built of. There is only one kind of stone in a village, so beside a city wall of stone the castle takes that one: see <see cref="CastleKind"/>.</summary>
+    public CityWall CastleWall { get; init; } = CityWall.Ashlar;
     /// <summary>Around yards and towards the street. Null leaves it to the style, and to <see cref="FenceVariety"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FenceKind? YardFence { get; init; }
@@ -84,6 +86,13 @@ public sealed record VillageRecipe
         bool had = Shape == VillageShape.Drawn && Sketch?.Wall is not null, has = sketch.Wall is not null;
         return this with { Shape = VillageShape.Drawn, Sketch = sketch, CityWall = has && !had && CityWall == CityWall.None ? Settlement == Settlement.Town ? CityWall.Ashlar : CityWall.Palisade : had && !has ? CityWall.None : CityWall };
     }
+
+    /// <summary>Whether this village asks for a castle.</summary>
+    public bool WantsCastle() => Shape == VillageShape.Castle || Shape == VillageShape.Drawn && Sketch?.Castle is not null;
+    /// <summary>What the castle is really built of.</summary>
+    public CityWall CastleKind() => Rampart.OfStone(CityWall) && Rampart.OfStone(CastleWall) ? CityWall : CastleWall;
+    /// <summary>The kind of wall whose stones the texture shows. Not one of stone if there are none.</summary>
+    public CityWall Masonry() => !Rampart.OfStone(CityWall) && WantsCastle() ? CastleKind() : CityWall;
 
     /// <summary>Pictures and patterns to use instead of the style's own surfaces.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -138,6 +147,10 @@ public sealed record VillageRecipe
     public float WallHeight { get; init; } = 1;
     public float WallTowers { get; init; } = 34;
 
+    /// <summary>These two only matter where there is a castle.</summary>
+    public float CastleHill { get; init; } = 5;
+    public float CastleHeight { get; init; } = 1.2f;
+
     public float Fences { get; init; } = 0.85f;
     public float FenceVariety { get; init; } = 0.5f;
     public float Props { get; init; } = 0.7f;
@@ -154,6 +167,11 @@ public sealed record VillageRecipe
             (homes, size) = settlement switch { Settlement.Hamlet => (8, 200), Settlement.Town => (70, 290), _ => (26, 250) };
             var (piers, huts, warehouses, cranes) = settlement switch { Settlement.Hamlet => (2, 3, 1, 1), Settlement.Town => (5, 4, 7, 2), _ => (3, 5, 4, 1) };
             return r with { Shape = shape, Beach = 6, Piers = piers, Huts = huts, Warehouses = warehouses, Cranes = cranes, Boats = 0.8f, Relief = MathF.Min(r.Relief, 10), Homes = homes, Size = size };
+        }
+        if (shape == VillageShape.Castle)
+        {
+            (homes, size) = settlement switch { Settlement.Hamlet => (6, 200), Settlement.Town => (70, 300), _ => (26, 240) };
+            return r with { Shape = shape, CastleHill = settlement switch { Settlement.Hamlet => 4, Settlement.Town => 6, _ => 5 }, Relief = MathF.Min(r.Relief, 10), Homes = homes, Size = size };
         }
         return shape != VillageShape.Grod ? r : r with
         {
@@ -236,6 +254,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
         if ((Trades & ~Trades.All) != 0) throw new FormatException($"Unknown trades '{Trades}'.");
         if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
+        if (!Enum.IsDefined(CastleWall) || CastleWall == CityWall.None) throw new FormatException($"Unknown castle wall '{CastleWall}'.");
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         if (!Enum.IsDefined(Paving)) throw new FormatException($"Unknown paving '{Paving}'.");
@@ -289,6 +308,8 @@ public static class VillageParameters
         new("facades", "Buildings", "Facades", "How much houses differ: paint, timber patterns, dormers, flower boxes, stone ground floors", 0, 1, 0.05f, r => r.Facades, (r, v) => r with { Facades = v }),
         new("wallheight", "City wall", "Height", "Relative to what is usual for the kind of wall, if there is one", 0.7f, 1.5f, 0.05f, r => r.WallHeight, (r, v) => r with { WallHeight = v }),
         new("towers", "City wall", "Between towers", "Metres from one tower to the next", 16, 80, 2, r => r.WallTowers, (r, v) => r with { WallTowers = v }),
+        new("castlehill", "Castle", "Hill", "How far the castle's ground is raised above the land around it, in metres, if there is a castle", 0, 12, 0.5f, r => r.CastleHill, (r, v) => r with { CastleHill = v }),
+        new("castleheight", "Castle", "Wall height", "Relative to what is usual for the kind of wall", 0.8f, 1.6f, 0.05f, r => r.CastleHeight, (r, v) => r with { CastleHeight = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("fencevariety", "Details", "Fence variety", "How often a neighbour has another kind of fence, where the style decides", 0, 1, 0.05f, r => r.FenceVariety, (r, v) => r with { FenceVariety = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),

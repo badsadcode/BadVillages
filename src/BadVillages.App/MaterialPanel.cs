@@ -190,7 +190,7 @@ public sealed class MaterialPanel : StackPanel
     private static Core.Image StyleSample(Village village, Surface surface)
     {
         const int size = Thumb * 2, fine = 3;
-        if (surface == Surface.Masonry) return Paint(Atlas.MasonryOf(village.Recipe.CityWall, village.Plan.Style), size);
+        if (surface == Surface.Masonry) return Paint(Atlas.MasonryOf(village.Recipe.Masonry(), village.Plan.Style), size);
         Strip? strip = surface switch { Surface.Wall => Atlas.Wall, Surface.Boards => Atlas.Boards, Surface.Stone => Atlas.Stone, Surface.Roof => Atlas.Roof0, Surface.Roof2 => Atlas.Roof1, Surface.Timber => Atlas.Wood, _ => null };
         if (strip is not { } s)
         {

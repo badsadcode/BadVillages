@@ -21,6 +21,7 @@ public static class BuildingMesher
             case BuildingKind.PostMill: PostMill(b, plan, lod); break;
             case BuildingKind.TowerMill: TowerMill(b, plan, lod); break;
             case BuildingKind.House when plan.Hall.Round: HutMesher.Hut(b, plan.Hall, lod); break;
+            case BuildingKind.Keep: new KeepMesher(plan, style).Exterior(b, lod); break;
             default:
                 using (b.Push(HallAt(plan)))
                 {
@@ -342,8 +343,9 @@ public static class BuildingMesher
         var tile = o.Kind switch
         {
             OpeningKind.Door => Atlas.Door, OpeningKind.ChapelDoor => Atlas.ChapelDoor, OpeningKind.BarnDoor => Atlas.BarnDoor,
-            OpeningKind.ChapelWindow => Atlas.ChapelWindow, OpeningKind.Loft => Atlas.Loft, _ => Atlas.Window,
+            OpeningKind.ChapelWindow => Atlas.ChapelWindow, OpeningKind.Loft => Atlas.Loft, OpeningKind.Loop => Atlas.Dark, _ => Atlas.Window,
         };
+        if (o.Kind == OpeningKind.Loop) { b.Picture(tile, wall.At(o.Along - o.Width / 2, o.Sill, 0.015f), wall.Right * o.Width, Vector3.UnitY * o.Height); return; }
         float left = o.Along - o.Width / 2, depth = lod == 0 ? 0.09f : 0.06f;
         b.Picture(tile, wall.At(left, o.Sill, depth), wall.Right * o.Width, Vector3.UnitY * o.Height);
         if (lod > 0) return;

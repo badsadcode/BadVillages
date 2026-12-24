@@ -320,7 +320,7 @@ public sealed class RoomEditor : Control
                 context.DrawEllipse(Fire, null, fire, (open ? area.Width * 0.36 : 0.15) * scale, 0.22 * scale);
             }
         }
-        if (plan.Stair is { } stair) Stairs(stair);
+        foreach (var stair in plan.Flights.Where(s => s.From == _storey || s.From == _storey - 1)) Stairs(stair);
         for (int i = 0; i < r.Pieces.Count; i++) if (r.Pieces[i] is { } f && f.Storey == _storey && !(_pick.Part == RoomPart.Piece && _pick.Index == i)) Piece(i, f);
         if (_pick.Part == RoomPart.Piece && r.Pieces[_pick.Index] is { } picked) Piece(_pick.Index, picked);
 
@@ -354,8 +354,8 @@ public sealed class RoomEditor : Control
 
         void Stairs(Stair s)
         {
-            var area = Screen(_storey == 0 ? s.Area : s.Hole);
-            context.DrawRectangle(_storey == 0 ? Step : Dark, Edge, area);
+            var area = Screen(_storey == s.From ? s.Area : s.Hole);
+            context.DrawRectangle(_storey == s.From ? Step : Dark, Edge, area);
             for (int i = 1; i < 11; i++) context.DrawLine(Edge, new(area.Left + area.Width * i / 11, area.Top), new(area.Left + area.Width * i / 11, area.Bottom));
             // An arrow towards the top.
             var pen = new Pen(Brushes.White, 1.5);

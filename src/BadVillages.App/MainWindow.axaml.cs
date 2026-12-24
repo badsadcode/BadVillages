@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         SettlementList.SelectionChanged += (_, _) => { if (!_updating && SettlementList.SelectedIndex >= 0) _session.Edit("settlement", r => r.As((Settlement)SettlementList.SelectedIndex)); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         WallList.SelectionChanged += (_, _) => { if (!_updating && WallList.SelectedIndex >= 0) _session.Edit("citywall", r => r with { CityWall = (CityWall)WallList.SelectedIndex }); };
+        CastleWallList.SelectionChanged += (_, _) => { if (!_updating && CastleWallList.SelectedIndex >= 0) _session.Edit("castlewall", r => r with { CastleWall = (CityWall)(CastleWallList.SelectedIndex + 1) }); };
         PavingList.SelectionChanged += (_, _) => { if (!_updating && PavingList.SelectedIndex >= 0) _session.Edit("paving", r => r with { Paving = (StreetPaving)PavingList.SelectedIndex }); };
         DetailList.SelectionChanged += (_, _) => { if (!_updating && DetailList.SelectedIndex >= 0) _session.Edit("detail", r => r with { Detail = (HouseDetail)DetailList.SelectedIndex }); };
         HomeList.SelectionChanged += (_, _) =>
@@ -156,7 +157,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement, _session.Recipe.Shape) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, Lighthouse = _session.Recipe.Lighthouse, Paving = _session.Recipe.Paving, CityWall = _session.Recipe.CityWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement, _session.Recipe.Shape) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, Lighthouse = _session.Recipe.Lighthouse, Paving = _session.Recipe.Paving, CityWall = _session.Recipe.CityWall, CastleWall = _session.Recipe.CastleWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -214,7 +215,7 @@ public sealed partial class MainWindow : Window
         DeleteButton.IsEnabled = Sketcher.HasSelection;
         // Only a wall that nobody has drawn yet needs tracing.
         TraceWallButton.IsVisible = _session.Village?.Plan is { Rampart: not null, Sketch.Wall: null };
-        HintText.Text = RoomsPage.IsVisible ? "Click anything in the floor plan to pick it, drag to move it. R turns, C copies, Del deletes, arrows move by 5 cm. The view above works as always" : !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: 4 } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
+        HintText.Text = RoomsPage.IsVisible ? "Click anything in the floor plan to pick it, drag to move it. R turns, C copies, Del deletes, arrows move by 5 cm. The view above works as always" : !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: LookAround } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
             : Sketcher.Tool == SketchTool.Move ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes. Right-drag moves the view, scroll zooms"
             : Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line"
             : "Click point by point, or hold the button and draw in one stroke. Right-drag moves the view, scroll zooms";
@@ -248,7 +249,7 @@ public sealed partial class MainWindow : Window
         int model = village.Models.ToList().FindIndex(m => m.Name == _shown);
         var reading = model < 0 ? null : village.RoomsOf(model);
         FloorPlan.Show(reading, village.Atlas);
-        if (InsideList.SelectedIndex is 2 or 3) FloorPlan.Storey = InsideList.SelectedIndex - 2;
+        if (InsideList.SelectedIndex is >= 2 and < LookAround) FloorPlan.Storey = InsideList.SelectedIndex - 2;
         Rooms.Show(BuildingsWithRooms(village), reading is null ? null : _shown, reading is not null && village.Recipe.Interiors.Of(_shown) is not null);
     }
 
@@ -266,6 +267,8 @@ public sealed partial class MainWindow : Window
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;
+        CastleWallList.SelectedIndex = (int)r.CastleWall - 1;
+        CastleWallRow.IsVisible = r.WantsCastle();
         PavingList.SelectedIndex = (int)r.Paving;
         DetailList.SelectedIndex = (int)r.Detail;
         HomeList.SelectedIndex = (int)r.HomeShape;
@@ -319,17 +322,20 @@ public sealed partial class MainWindow : Window
         _roomsOnly = false;
     }
 
+    /// <summary>The last way to look into a building. The storeys come before it, from index 2 on.</summary>
+    private const int LookAround = 6;
+
     private void ShowScene(bool frame)
     {
         if (_session.Village is not { } village) return;
         int model = _shown == "" ? -1 : village.Models.ToList().FindIndex(m => m.Name == _shown);
         var interior = model < 0 ? null : village.InteriorOf(model);
         InsideList.IsVisible = interior is not null;
-        ((ListBoxItem)InsideList.Items[3]!).IsVisible = interior?.RoofLevel > 1;
-        if (InsideList.SelectedIndex == 3 && interior?.RoofLevel == 1) { _updating = true; InsideList.SelectedIndex = 2; _updating = false; }
+        for (int storey = 1; storey < LookAround - 2; storey++) ((ListBoxItem)InsideList.Items[2 + storey]!).IsVisible = interior?.RoofLevel > storey;
+        if (InsideList.SelectedIndex is > 2 and < LookAround && interior?.RoofLevel <= InsideList.SelectedIndex - 2) { _updating = true; InsideList.SelectedIndex = 2; _updating = false; }
         int inside = interior is null ? 0 : InsideList.SelectedIndex;
-        Viewport.Show(model < 0 ? ViewScene.Of(village) : inside == 0 ? ViewScene.Of(village, model) : ViewScene.Inside(village, model, inside switch { 2 => 0, 3 => 1, _ => interior!.RoofLevel }), frame);
-        if (inside == 4 && !_roomsOnly)
+        Viewport.Show(model < 0 ? ViewScene.Of(village) : inside == 0 ? ViewScene.Of(village, model) : ViewScene.Inside(village, model, inside is >= 2 and < LookAround ? inside - 2 : interior!.RoofLevel), frame);
+        if (inside == LookAround && !_roomsOnly)
         {
             // Another house has its walls elsewhere, so step into it anew.
             var (eye, target) = Cameras.Indoors(interior!);
@@ -343,7 +349,7 @@ public sealed partial class MainWindow : Window
         _framedSize = model < 0 ? village.Recipe.Size : 0;
         ViewButtons.IsVisible = model < 0;
         // The rest are always there; these would only crowd the bar.
-        foreach (var button in ViewButtons.Children) button.IsVisible = button.Tag switch { "harbour" => village.Plan.Sea is not null, "quay" => village.Plan.Quay is not null, "walkway" => village.Plan.Catalog.Find("WallLanding") is not null, _ => true };
+        foreach (var button in ViewButtons.Children) button.IsVisible = button.Tag switch { "harbour" => village.Plan.Sea is not null, "quay" => village.Plan.Quay is not null, "castle" => village.Plan.Castle is not null, "walkway" => village.Plan.Catalog.Find("WallLanding") is not null, _ => true };
         AnimateBox.IsVisible = model < 0 || village.Models[model].Name.Contains("mill", StringComparison.OrdinalIgnoreCase);
         ShowDrawing();
         ShowCost();

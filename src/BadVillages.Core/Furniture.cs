@@ -29,6 +29,7 @@ public static class Furniture
         new("Bar", new(1.15f, 0.85f), 1.7f, Bar), new("Anvil", new(0.42f, 0.26f), 0.9f, Anvil), new("Bellows", new(0.3f, 0.62f), 0.9f, Bellows), new("Trough", new(0.6f, 0.26f), 0.6f, WaterTrough),
         new("Grindstone", new(0.45f, 0.28f), 0.9f, Grindstone), new("SmithRack", new(0.65f, 0.12f), 1.9f, SmithRack), new("Millworks", new(0.95f, 0.8f), 0.94f, Millworks), new("GrainBin", new(0.7f, 0.4f), 0.9f, GrainBin),
         new("Nets", new(0.75f, 0.6f), 0.5f, b => { using (b.Push(System.Numerics.Matrix4x4.CreateScale(0.9f) * Shapes.Place(0, 0.05f, 0.02f))) ShoreMesher.NetPile(b, 0); }),
+        new("WallFire", new(0.95f, 0.38f), 2.4f, WallFire), new("LongTable", new(1.8f, 0.88f), 0.9f, LongTable), new("HighSeat", new(0.5f, 0.42f), 2.1f, HighSeat), new("WeaponRack", new(0.75f, 0.16f), 1.9f, WeaponRack),
     ];
 
     private static readonly Dictionary<string, FurnitureKind> ByName = All.ToDictionary(k => k.Name);
@@ -249,6 +250,60 @@ public static class Furniture
         b.Beam(new(0, 0.94f, -0.22f), new(0, 1.55f, -0.22f), Vector3.UnitX, 0.05f, 0.05f);
         b.Beam(new(-0.16f, 1.36f, -0.22f), new(0.16f, 1.36f, -0.22f), Vector3.UnitY, 0.05f, 0.05f);
         foreach (int s in (int[])[1, -1]) Candle(b, new(s * 0.5f, 0.9f, -0.2f), 0.28f);
+    }
+
+    /// <summary>A fireplace in the wall, under a stone hood that ends at the ceiling of nearly every storey.</summary>
+    private static void WallFire(MeshBuilder b)
+    {
+        const float x = 0.95f, cheek = 0.2f, open = 1.25f;
+        b.Box(Atlas.Stone, new(-x, 0, -0.38f), new(x, 0.16f, 0.38f), Sides.NoBottom);
+        foreach (int s in (int[])[1, -1]) b.Box(Atlas.Stone, new(s > 0 ? x - cheek : -x, 0.16f, -0.38f), new(s > 0 ? x : -x + cheek, open, 0.26f), Sides.Around);
+        using (b.Shade(0.4f)) b.Box(Atlas.Stone, new(-x + cheek, 0.16f, -0.38f), new(x - cheek, open, -0.34f), Sides.Front);
+        b.Box(Atlas.Stone, new(-x, open, -0.38f), new(x, open + 0.24f, 0.36f), Sides.All);
+        // The hood.
+        const float low = open + 0.24f, high = 2.6f, top = 0.55f;
+        Vector3[] foot = [new(-x, low, 0.36f), new(x, low, 0.36f), new(x, low, -0.38f), new(-x, low, -0.38f)], head = [new(-top, high, -0.1f), new(top, high, -0.1f), new(top, high, -0.38f), new(-top, high, -0.38f)];
+        for (int i = 0; i < 4; i++)
+            if (i != 2) using (b.Shade(0.45f)) b.Quad(foot[i], foot[(i + 1) % 4], head[(i + 1) % 4], head[i], Atlas.Lime.Uv(0, 0), Atlas.Lime.Uv(1, 0), Atlas.Lime.Uv(0.8f, 1), Atlas.Lime.Uv(0.2f, 1));
+        b.Box(Atlas.Accent, new(-0.22f, 1.75f, 0.12f), new(0.22f, 2.2f, 0.2f));
+        Fire(b, new(0, 0.16f, -0.02f), 1.1f);
+    }
+
+    private static void LongTable(MeshBuilder b)
+    {
+        Table(b, 1.8f, 0.42f);
+        foreach (int s in (int[])[1, -1]) using (b.Push(Place(0, 0, s * 0.7f))) Seat(b, 1.7f, 0);
+        foreach (float x in (float[])[-1.4f, -0.5f, 0.95f]) { Candle(b, new(x, 0.76f, 0.02f), 0.14f); Cloth(b, Bread, new(x + 0.14f, 0.76f, 0.14f), new(x + 0.3f, 0.83f, 0.24f)); }
+    }
+
+    /// <summary>A chair with arms and a tall back, on a step.</summary>
+    private static void HighSeat(MeshBuilder b)
+    {
+        b.Box(Atlas.PlainWood, new(-0.5f, 0, -0.42f), new(0.5f, 0.12f, 0.42f));
+        b.Box(Atlas.Wood, new(-0.34f, 0.12f, -0.36f), new(0.34f, 0.56f, 0.2f));
+        Cloth(b, Red, new(-0.3f, 0.56f, -0.3f), new(0.3f, 0.63f, 0.18f));
+        b.Box(Atlas.Wood, new(-0.36f, 0.12f, -0.42f), new(0.36f, 1.9f, -0.34f));
+        Cloth(b, Red, new(-0.25f, 0.72f, -0.345f), new(0.25f, 1.65f, -0.32f));
+        foreach (int s in (int[])[1, -1])
+        {
+            b.Box(Atlas.Wood, new(s * 0.36f - 0.045f, 0.84f, -0.36f), new(s * 0.36f + 0.045f, 0.9f, 0.22f), Sides.All);
+            b.Box(Atlas.Wood, new(s * 0.36f - 0.04f, 0.12f, 0.12f), new(s * 0.36f + 0.04f, 0.84f, 0.2f), Sides.Around);
+            using (b.Push(Place(s * 0.32f, 0, -0.38f))) b.Lathe([new(0.05f, 1.9f), new(0.07f, 1.97f), new(0, 2.06f)], 6, Atlas.Gold);
+        }
+    }
+
+    /// <summary>Spears and shields against a wall.</summary>
+    private static void WeaponRack(MeshBuilder b)
+    {
+        foreach (int s in (int[])[1, -1]) b.Box(Atlas.Wood, new(s * 0.68f - 0.04f, 0, -0.14f), new(s * 0.68f + 0.04f, 1.35f, -0.06f));
+        foreach (float y in (float[])[0.12f, 1.15f]) b.Box(Atlas.PlainWood, new(-0.72f, y, -0.13f), new(0.72f, y + 0.07f, 0.02f), Sides.All);
+        for (int i = 0; i < 5; i++)
+        {
+            float x = -0.52f + i * 0.26f;
+            b.Beam(new(x, 0.19f, 0.04f), new(x, 1.7f, -0.05f), Vector3.UnitX, 0.035f, 0.035f, false);
+            b.Beam(new(x, 1.68f, -0.05f), new(x, 1.9f, -0.062f), Vector3.UnitX, 0.07f, 0.02f);
+        }
+        foreach (var (x, tint) in ((float, Vector3)[])[(-0.3f, Red), (0.3f, Blue)]) Cloth(b, tint, new(x - 0.21f, 0.45f, 0.06f), new(x + 0.21f, 0.98f, 0.12f));
     }
 
     private static void CandleStand(MeshBuilder b)

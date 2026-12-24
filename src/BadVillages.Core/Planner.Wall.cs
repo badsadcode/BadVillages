@@ -11,6 +11,12 @@ public sealed partial class Planner
 {
     private sealed record Crossing(GateKind Kind, Polyline Line, Vector2 At, Vector2 Tangent, float Along, float Half, float Passage);
 
+    /// <param name="Spacing">Metres from one tower to the next.</param>
+    /// <param name="EveryCorner">Whether each corner gets a tower, however close the next one is.</param>
+    private readonly record struct WallPlan(CityWall Kind, float Height, float Spacing, bool EveryCorner = false);
+
+    private WallPlan CityWallPlan => new(_recipe.CityWall, Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _recipe.WallTowers);
+
     private void RaiseWall()
     {
         if (_recipe.CityWall == CityWall.None) return;
@@ -31,6 +37,8 @@ public sealed partial class Planner
             if (Heart() is { } heart && street.Closest(heart) is { Distance: < 60 } near) along.Add(near.Along);
             for (float s = along.Min(); s <= along.Max(); s += 2) Take(street.At(s).Position, 2);
         }
+        // Its castle is part of the town.
+        if (_plan.Castle is { } castle) foreach (var p in castle.Area.Points) for (float share = 0; share < 1; share += 0.2f) Take(Vector2.Lerp(p, castle.Area.Centre, share), 7);
         foreach (float margin in (float[])[6, 9, 13])
         {
             var tried = core.Copy();
@@ -38,7 +46,7 @@ public sealed partial class Planner
             {
                 if (tried.Trace(margin) is not { Count: > 2 } ring) break;
                 var trouble = new List<Vector2>();
-                if (Fit(ring, trouble) is { } wall)
+                if (Fit(ring, trouble, CityWallPlan) is { } wall)
                 {
                     _plan.Rampart = wall;
                     LevelWall(wall);
@@ -52,7 +60,7 @@ public sealed partial class Planner
         // Beside the sea there may be no way around. Then the shore stays open, as in many a harbour town.
         var open = new List<Vector2>();
         foreach (float margin in _sea is null ? (float[])[] : [6, 9])
-            if (core.Trace(margin) is { Count: > 2 } ring && Fit(ring, open, true) is { Runs.Count: > 2 } wall)
+            if (core.Trace(margin) is { Count: > 2 } ring && Fit(ring, open, CityWallPlan, true) is { Runs.Count: > 2 } wall)
             {
                 _plan.Rampart = wall;
                 LevelWall(wall);
@@ -70,10 +78,16 @@ public sealed partial class Planner
     /// <summary>The legs of a watchtower are short. Where the finished ground beside the wall falls away, a plain post takes its place.</summary>
     private void DropHangingTowers()
     {
-        if (_plan.Rampart is not { Kind: CityWall.Palisade } wall) return;
+        _plan.Rampart = _plan.Rampart is { } city ? DropHangingTowers(city) : null;
+        if (_plan.Castle is { Wall: { } own } castle) _plan.Castle = castle with { Wall = DropHangingTowers(own) };
+    }
+
+    private Rampart DropHangingTowers(Rampart wall)
+    {
+        if (wall.Kind != CityWall.Palisade) return wall;
         Vector2 Foot(Obb tower) => tower.ToWorld(0, -Rampart.TowerOut(wall.Kind));
         var hanging = wall.Towers.Where(t => t.Corners().Any(p => _terrain.HeightAt(p) < _terrain.HeightAt(Foot(t)) - 0.75f)).ToList();
-        if (hanging.Count > 0) _plan.Rampart = wall with { Towers = [.. wall.Towers.Except(hanging)], Joints = [.. wall.Joints, .. hanging.Select(Foot)] };
+        return hanging.Count == 0 ? wall : wall with { Towers = [.. wall.Towers.Except(hanging)], Joints = [.. wall.Joints, .. hanging.Select(Foot)] };
     }
 
     private void BuildDrawnWall()
@@ -85,7 +99,7 @@ public sealed partial class Planner
             for (int j = i + 2; j < corners.Count; j++)
                 if (Cut(corners[i], corners[i + 1], corners[j], corners[(j + 1) % corners.Count])) { _plan.Notes.Add("The drawn wall crosses itself. Pull its corners apart."); return; }
         var gaps = new List<Vector2>();
-        if (new Polygon(corners).Area < 250 || Fit(corners, gaps, true) is not { Runs.Count: > 0 } wall) { _plan.Notes.Add("The drawn wall is too small to build."); return; }
+        if (new Polygon(corners).Area < 250 || Fit(corners, gaps, CityWallPlan, true) is not { Runs.Count: > 0 } wall) { _plan.Notes.Add("The drawn wall is too small to build."); return; }
         _plan.Rampart = wall;
         if (gaps.Count > 0) _plan.Notes.Add($"The drawn wall has {(gaps.Count == 1 ? "a gap" : $"{gaps.Count} gaps")} where it meets water, or a road at a slant.");
     }
@@ -93,18 +107,18 @@ public sealed partial class Planner
     /// <summary>Whether a wall that already stands comes too close to a rectangle.</summary>
     private bool WallTouches(in Obb area, float margin)
     {
-        if (_plan.Rampart is not { } wall) return false;
-        foreach (var solid in wall.Solids()) if (solid.Grow(margin).Overlaps(area)) return true;
+        foreach (var wall in _plan.Ramparts) foreach (var solid in wall.Solids()) if (solid.Grow(margin).Overlaps(area)) return true;
         return false;
     }
 
-    private bool AtWall(Vector2 p, float margin) => _plan.Rampart is { } wall && wall.Ring.Distance(p, 20) is < 20 and > -20 && wall.Solids().Any(s => s.Distance(p) < margin);
+    private bool AtWall(Vector2 p, float margin) => _plan.Ramparts.Any(wall => wall.Ring.Distance(p, 20) is < 20 and > -20 && wall.Solids().Any(s => s.Distance(p) < margin));
 
     /// <summary>Puts gates where the line meets roads and streams, and towers on its corners. Null if something is in the way, and where.</summary>
     /// <param name="gaps">Leave a gap where something is in the way, instead of giving up. <paramref name="trouble"/> then says where the gaps are.</param>
-    private Rampart? Fit(List<Vector2> corners, List<Vector2> trouble, bool gaps = false)
+    private Rampart? Fit(List<Vector2> corners, List<Vector2> trouble, WallPlan plan, bool gaps = false)
     {
-        var kind = _recipe.CityWall;
+        var kind = plan.Kind;
+        var castle = plan.EveryCorner ? null : _plan.Castle?.Wall;
         // The outside has to be on the side of local +Z.
         Vector2 first = corners[1] - corners[0], side = Vector2.Normalize(new Vector2(-first.Y, first.X));
         if (new Polygon(corners).Contains((corners[0] + corners[1]) / 2 + side * 0.05f)) corners = [.. Enumerable.Reverse(corners)];
@@ -150,7 +164,7 @@ public sealed partial class Planner
         var spans = nodes.Select((n, i) => (From: n.Out, To: nodes[(i + 1) % nodes.Count].In)).ToList();
 
         float thick = Rampart.Thickness(kind) / 2;
-        bool InTheWay(Vector2 p) => !_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || _quay?.Distance(p) < Quay.Apron + 1 || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1);
+        bool InTheWay(Vector2 p) => !_terrain.Inside(p, 3) || ToRoad(p) < 0.2f + thick || _plan.ToWater(p) < 0.6f || castle?.Solids().Any(s => s.Distance(p) < thick) == true || castle?.Ring.Contains(p) == true || _quay?.Distance(p) < Quay.Apron + 1 || _plan.Plots.Any(q => q.Area.Distance(p) < thick + 1) || _plan.Bridges.Any(q => q.Area.Distance(p) < thick + 1);
         var ends = new List<Vector2>();
         if (gaps)
         {
@@ -208,10 +222,21 @@ public sealed partial class Planner
             var bends = new List<(float Along, Vector2 At)>();
             for (int k = 1; k < count; k++) bends.Add((stretch.Closest(nodes[(here + k) % nodes.Count].In).Along, nodes[(here + k) % nodes.Count].In));
             bool open = nodes[here].Gate is not null;
-            int wanted = (int)MathF.Round(stretch.Length / _recipe.WallTowers) - (open ? 1 : 0);
+            int wanted = (int)MathF.Round(stretch.Length / plan.Spacing) - (open ? 1 : 0);
             if (!open) { wanted = Math.Max(wanted, 3); bends.Insert(0, (0, nodes[here].Out)); }
             var used = new HashSet<Vector2>();
-            for (int t = open ? 1 : 0; t <= wanted - (open ? 0 : 1); t++)
+            if (plan.EveryCorner)
+            {
+                foreach (var (along, at) in bends)
+                    if (Tower(at, Facing(stretch, along)) is { } corner) { towers.Add(corner); used.Add(at); }
+                // More of them only where two corners are far apart.
+                float[] fixed_ = [0, .. bends.Select(b => b.Along), stretch.Length];
+                for (int k = 1; k < fixed_.Length; k++)
+                    for (int part = 1, parts = (int)((fixed_[k] - fixed_[k - 1]) / plan.Spacing + 0.35f); part < parts; part++)
+                        if (fixed_[k - 1] + (fixed_[k] - fixed_[k - 1]) * part / parts is var between && Tower(stretch.At(between).Position, Facing(stretch, between)) is { } extra) towers.Add(extra);
+                wanted = 0;
+            }
+            for (int t = open ? 1 : 0; t <= wanted - (open ? 0 : 1) && wanted > 0; t++)
             {
                 float step = stretch.Length / (open ? wanted + 1 : wanted), at = t * step;
                 var bend = bends.Where(b => MathF.Abs(b.Along - at) < step * 0.42f && !used.Contains(b.At)).OrderBy(b => MathF.Abs(b.Along - at)).Select(b => ((float, Vector2)?)b).FirstOrDefault();
@@ -225,7 +250,7 @@ public sealed partial class Planner
         }
         joints.AddRange(ends);
         var gates = nodes.Select(n => n.Gate).OfType<WallGate>().ToList();
-        return new Rampart(kind, Rampart.UsualHeight(kind) * _recipe.WallHeight, new Polygon([.. nodes.SelectMany(n => n.Gate is null ? new[] { n.In } : [n.In, n.Out])]), [.. spans.Where(s => Vector2.Distance(s.From, s.To) > 0.05f)], gates, towers, joints);
+        return new Rampart(kind, plan.Height, new Polygon([.. nodes.SelectMany(n => n.Gate is null ? new[] { n.In } : [n.In, n.Out])]), [.. spans.Where(s => Vector2.Distance(s.From, s.To) > 0.05f)], gates, towers, joints);
 
         // Null if the line passes at too sharp an angle.
         WallGate? GateAt(Crossing c)
@@ -285,7 +310,12 @@ public sealed partial class Planner
     private void PlaceWall()
     {
         DropHangingTowers();
-        if (_plan.Rampart is not { } wall) return;
+        if (_plan.Rampart is { } city) PlaceWall(city, false);
+        if (_plan.Castle?.Wall is { } own) PlaceWall(own, true);
+    }
+
+    private void PlaceWall(Rampart wall, bool castle)
+    {
         static Quaternion Turn(float yaw) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
         void Put(int model, Vector2 at, float height, float yaw, float stretch = 1) => _plan.Instances.Add(new Instance(model, new Vector3(at.X, height, at.Y), Turn(yaw), new Vector3(stretch, 1, 1)));
         int number = 0;
@@ -303,14 +333,14 @@ public sealed partial class Planner
             {
                 Vector2 a = Vector2.Lerp(from, to, i / (float)count), b = Vector2.Lerp(from, to, (i + 1f) / count);
                 walk.Add((a, b, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2));
-                Put(_catalog.WallPanel(Noise.Hash(number, 3, _seed) < 0.5f ? 0 : 1), (a + b) / 2, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2, yaw, length / count / Rampart.PanelLength);
+                Put(_catalog.WallPanel(Noise.Hash(number, 3, _seed) < 0.5f ? 0 : 1, castle), (a + b) / 2, (_terrain.HeightAt(a) + _terrain.HeightAt(b)) / 2, yaw, length / count / Rampart.PanelLength);
                 number++;
             }
         }
-        if (wall.Kind == CityWall.Palisade) JoinWalk(wall, walk);
+        if (wall.Kind == CityWall.Palisade) JoinWalk(wall, walk, castle);
         // An earthwork is too thick for its corners to look the same from all sides, and its gates are solid enough to end at.
         bool earthwork = wall.Kind == CityWall.Timber;
-        foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(), joint, _terrain.HeightAt(joint), earthwork ? Outwards(joint) : 0);
+        foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(castle), joint, _terrain.HeightAt(joint), earthwork ? Outwards(joint) : 0);
         float Outwards(Vector2 corner)
         {
             var sum = Vector2.Zero;
@@ -320,21 +350,21 @@ public sealed partial class Planner
         foreach (var tower in wall.Towers)
         {
             var foot = tower.ToWorld(0, -Rampart.TowerOut(wall.Kind));
-            Put(_catalog.WallTower(), foot, _terrain.HeightAt(foot), tower.Yaw);
-            if (wall.Kind == CityWall.Palisade) Put(_catalog.WallJoint(), foot, _terrain.HeightAt(foot), 0); // it stands behind the logs, not in them
+            Put(_catalog.WallTower(castle), foot, _terrain.HeightAt(foot), tower.Yaw);
+            if (wall.Kind == CityWall.Palisade) Put(_catalog.WallJoint(castle), foot, _terrain.HeightAt(foot), 0); // it stands behind the logs, not in them
         }
         foreach (var gate in wall.Gates)
         {
-            if (gate.Kind != GateKind.Water) { Put(_catalog.WallGate(gate.Kind, gate.Passage), gate.Area.Center, _terrain.HeightAt(gate.Area.Center), gate.Area.Yaw); continue; }
+            if (gate.Kind != GateKind.Water) { Put(_catalog.WallGate(gate.Kind, gate.Passage, castle), gate.Area.Center, _terrain.HeightAt(gate.Area.Center), gate.Area.Yaw); continue; }
             float bank = (_terrain.HeightAt(gate.Left) + _terrain.HeightAt(gate.Right)) / 2;
             var stream = _plan.Watercourses.MinBy(w => w.Closest(gate.Area.Center).Distance)!;
             // In steps, so that several gates can share a model.
-            Put(_catalog.WaterGate(gate.Passage, MathF.Round((bank - stream.LevelNear(gate.Area.Center)) * 4) / 4), gate.Area.Center, bank, gate.Area.Yaw);
+            Put(_catalog.WaterGate(gate.Passage, MathF.Round((bank - stream.LevelNear(gate.Area.Center)) * 4) / 4, castle), gate.Area.Center, bank, gate.Area.Yaw);
         }
     }
 
     /// <summary>Makes one walk of the pieces behind the panels, so that nothing falls through at a bend and nobody gets stuck at a ledge.</summary>
-    private void JoinWalk(Rampart wall, List<(Vector2 From, Vector2 To, float Height)> panels)
+    private void JoinWalk(Rampart wall, List<(Vector2 From, Vector2 To, float Height)> panels, bool castle)
     {
         const float rise = 0.24f, tread = 0.3f;
         float up = RampartMesher.WalkHeight(wall.Height);
@@ -351,7 +381,7 @@ public sealed partial class Planner
             if (open)
             {
                 var inwards = -Vector2.Normalize(a.AxisZ + b.AxisZ);
-                _plan.Instances.Add(new Instance(_catalog.WalkLanding(), new Vector3(before.To.X, high + 0.012f + up, before.To.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(-inwards.X, -inwards.Y)), Vector3.One));
+                _plan.Instances.Add(new Instance(_catalog.WalkLanding(castle), new Vector3(before.To.X, high + 0.012f + up, before.To.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(-inwards.X, -inwards.Y)), Vector3.One));
             }
             if (high - low < 0.03f) continue;
             // Steps stand on the lower side. A turned block would face out of town, so before the ledge it is mirrored by moving it.

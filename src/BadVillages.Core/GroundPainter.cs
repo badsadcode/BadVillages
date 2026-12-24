@@ -21,7 +21,7 @@ public static class GroundPainter
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
         var greens = Distances(t, plan.Greens);
-        var quarters = plan.Quarters.Count == 0 ? null : Distances(t, [.. plan.Quarters.Select(q => q.Area)]);
+        var quarters = plan.Quarters.Count == 0 && plan.Castle is null ? null : Distances(t, [.. plan.Quarters.Select(q => q.Area), .. plan.Castle is { } castle ? new[] { castle.Area } : []]);
         var water = ToWater(plan);
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
@@ -40,6 +40,7 @@ public static class GroundPainter
                 walls[z * Terrain.Side + x] = plan.Buildings.Count == 0 ? 99 : plan.Buildings.Min(b => b.Distance(p));
                 // A drawn wall can have gaps, and nobody wears the grass down where there is none.
                 if (plan.Rampart is { } wall && (plan.Sketch.Wall is null || wall.Solids().Any(s => s.Distance(p) < 3))) walls[z * Terrain.Side + x] = MathF.Min(walls[z * Terrain.Side + x], MathF.Abs(wall.Ring.Distance(p, 6)) - Rampart.Thickness(wall.Kind) / 2);
+                if (plan.Castle?.Wall is { } own && own.Solids().Any(s => s.Distance(p) < 3)) walls[z * Terrain.Side + x] = MathF.Min(walls[z * Terrain.Side + x], MathF.Abs(own.Ring.Distance(p, 6)) - Rampart.Thickness(own.Kind) / 2);
                 yards[z * Terrain.Side + x] = plan.Plots.Any(q => q.Kind is PlotKind.Farm or PlotKind.Smithy or PlotKind.Tavern && q.Area.Contains(p)) ? 1 : 0;
             }
         });
@@ -251,6 +252,7 @@ public static class GroundPainter
                 foreach (var plot in plan.Plots) distance = MathF.Min(distance, plot.Area.Distance(p));
                 foreach (var field in plan.Fields) distance = MathF.Min(distance, field.Area.Distance(p));
                 if (plan.Rampart is { } wall) distance = MathF.Min(distance, wall.Ring.Distance(p) - 4);
+                if (plan.Castle is { } castle) distance = MathF.Min(distance, castle.Area.Distance(p) - castle.Clear);
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
                 image.Set(x, z, new Vector3(Curve.Smooth(clearing, 2, distance) * Curve.Smooth(0, 12, border)));
             }

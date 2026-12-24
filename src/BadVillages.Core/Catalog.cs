@@ -118,7 +118,7 @@ public sealed class Catalog
         int Building(BuildingPlan plan)
         {
             plan = (recipe.Materials?.Cover(plan, style) ?? plan) with { Detail = detail };
-            if (recipe.Detail == HouseDetail.Wonky) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Key(plan.Name, 200), (key, letter) => Rng.Key(key, letter))) };
+            if (recipe.Detail == HouseDetail.Wonky && plan.Kind != BuildingKind.Keep) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Key(plan.Name, 200), (key, letter) => Rng.Key(key, letter))) };
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         }
         int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
@@ -202,6 +202,12 @@ public sealed class Catalog
     /// <summary>The house of every quarter full of rows.</summary>
     public int Rowhouse() => Find("Rowhouse") ?? _building(BuildingPlan.Rowhouse(_style, _recipe, "Rowhouse", Rng.Key(Rng.Key(_recipe.SeedFor("Rowhouse"), 100), 80)));
 
+    /// <summary>The buildings in a castle's courtyard.</summary>
+    public int Keep() => Find("Keep") ?? _building(BuildingPlan.Keep(_style, _recipe, CastleKey("Keep", 100)));
+    public int GuardHouse() => Find("GuardHouse") ?? _building(BuildingPlan.House(_style, _recipe with { HomeShape = HomeShape.Rectangles, BuildingScale = 1 }, "GuardHouse", CastleKey("GuardHouse", 101)));
+    public int Stable() => Find("Stable") ?? _building(BuildingPlan.Barn(_style, _recipe with { BuildingScale = 1 }, "Stable", CastleKey("Stable", 102)));
+    private ulong CastleKey(string name, int number) => Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), number);
+
     /// <summary>Two metres of a street paved with logs.</summary>
     public int LogRoad(float width) => Find("LogRoad") ?? Register(new Model("LogRoad", ModelKind.Part, [.. new[] { 26f, 80, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => CoverMesher.LogRoad(b, width, lod)), d))]));
 
@@ -245,22 +251,23 @@ public sealed class Catalog
     public int Wheel(bool shaftBehind) => Find("WaterWheel") ?? Register(new Model("WaterWheel", ModelKind.Part,
         [new(BuildingMesher.Wheel(0, shaftBehind), 45), new(BuildingMesher.Wheel(1, shaftBehind), 120), new(BuildingMesher.Wheel(2, shaftBehind), float.PositiveInfinity)]));
 
-    // The city wall. It is seen from far away, so its simplest level never disappears.
+    // The city wall, and the castle's, which is higher and may be of something else. A wall is seen from far away, so its simplest level never disappears.
 
-    public int WallPanel(int variant) => Rampart("WallPanel" + (char)('A' + variant), (b, m, lod) => m.Panel(b, variant, lod));
-    public int WallJoint() => Rampart("WallJoint", (b, m, lod) => m.Joint(b, lod));
+    public int WallPanel(int variant, bool castle = false) => Rampart(castle, "WallPanel" + (char)('A' + variant), (b, m, lod) => m.Panel(b, variant, lod));
+    public int WallJoint(bool castle = false) => Rampart(castle, "WallJoint", (b, m, lod) => m.Joint(b, lod));
     /// <summary>Behind a bend in a palisade, and between two of its panels at different heights.</summary>
-    public int WalkLanding() => Rampart("WallLanding", (b, m, lod) => m.Landing(b, lod));
-    public int WalkStep() => Rampart("WallStep", (b, _, lod) => RampartMesher.WalkStep(b, lod));
-    public int WallTower() => Rampart("WallTower", (b, m, lod) => m.Tower(b, lod));
-    public int WallGate(GateKind kind, float passage) => Rampart(kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
+    public int WalkLanding(bool castle = false) => Rampart(castle, "WallLanding", (b, m, lod) => m.Landing(b, lod));
+    public int WalkStep() => Rampart(false, "WallStep", (b, _, lod) => RampartMesher.WalkStep(b, lod));
+    public int WallTower(bool castle = false) => Rampart(castle, "WallTower", (b, m, lod) => m.Tower(b, lod));
+    public int WallGate(GateKind kind, float passage, bool castle = false) => Rampart(castle, kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
     /// <param name="water">How far the water is below the banks.</param>
-    public int WaterGate(float passage, float water) => Rampart($"WaterGate{(int)MathF.Round(passage * 100)}_{(int)MathF.Round(water * 100)}", (b, m, lod) => m.WaterGate(b, passage, water, lod));
+    public int WaterGate(float passage, float water, bool castle = false) => Rampart(castle, $"WaterGate{(int)MathF.Round(passage * 100)}_{(int)MathF.Round(water * 100)}", (b, m, lod) => m.WaterGate(b, passage, water, lod));
 
-    private int Rampart(string name, Action<MeshBuilder, RampartMesher, int> make)
+    private int Rampart(bool castle, string name, Action<MeshBuilder, RampartMesher, int> make)
     {
+        if (castle) name = "Castle" + name;
         if (Find(name) is { } known) return known;
-        var mesher = new RampartMesher(_recipe.CityWall, Core.Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _style);
+        var mesher = new RampartMesher(castle ? _recipe.CastleKind() : _recipe.CityWall, castle ? Core.Rampart.UsualHeight(_recipe.CastleKind()) * _recipe.CastleHeight : Core.Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _style);
         return Register(new Model(name, ModelKind.Wall, [.. new[] { 50f, 130, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => make(b, mesher, lod)), d))]));
     }
 

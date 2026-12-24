@@ -20,10 +20,9 @@ public sealed partial class Planner
             _occupied.Take(b.Footprint.Grow(0.35f));
             _occupied.Take(b.ApproachArea.Grow(0.3f));
         }
-        if (_plan.Rampart is not { } wall) return;
         // Nobody leaves a tree where it helps an attacker, least of all in front of a gate.
-        foreach (var solid in wall.Solids()) _occupied.Take(solid.Grow(2));
-        foreach (var gate in wall.Gates) _occupied.Take(new Obb(gate.Area.ToWorld(0, gate.Kind == GateKind.Street ? 9 : 1), gate.Area.Half + new Vector2(1, gate.Kind == GateKind.Street ? 9 : 2), gate.Area.Yaw));
+        foreach (var solid in _plan.Ramparts.SelectMany(w => w.Solids())) _occupied.Take(solid.Grow(2));
+        foreach (var gate in _plan.Ramparts.SelectMany(w => w.Gates)) _occupied.Take(new Obb(gate.Area.ToWorld(0, gate.Kind == GateKind.Street ? 9 : 1), gate.Area.Half + new Vector2(1, gate.Kind == GateKind.Street ? 9 : 2), gate.Area.Yaw));
     }
 
     // ---------------------------------------------------------------- one plot
@@ -34,6 +33,7 @@ public sealed partial class Planner
         var buildings = _plan.Buildings.Where(b => b.Plot == plot.Id).ToList();
         if (plot.Kind == PlotKind.Green) { FurnishGreen(plot, rng); return; }
         if (buildings.Count == 0) return; // its landmark did not fit
+        if (plot.Kind == PlotKind.Castle) { FurnishBailey(buildings[0], rng); return; }
         if (plot.Kind == PlotKind.Hut) { FurnishHut(plot, buildings[0], rng); return; }
         if (plot.Kind is PlotKind.Windmill or PlotKind.Watermill)
         {

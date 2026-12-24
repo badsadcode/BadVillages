@@ -1,0 +1,48 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BadVillages.App.App" RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <GridLength x:Key="SliderPreContentMargin">3</GridLength>
+    <GridLength x:Key="SliderPostContentMargin">3</GridLength>
+    <x:Double x:Key="SliderHorizontalHeight">26</x:Double>
+    <Color x:Key="SystemAccentColor">#D9A441</Color>
+    <SolidColorBrush x:Key="Night">#14181C</SolidColorBrush>
+    <SolidColorBrush x:Key="Panel">#1B2025</SolidColorBrush>
+    <SolidColorBrush x:Key="Raised">#262C33</SolidColorBrush>
+    <SolidColorBrush x:Key="Line">#303840</SolidColorBrush>
+    <SolidColorBrush x:Key="Ink">#E6E6E0</SolidColorBrush>
+    <SolidColorBrush x:Key="Muted">#9AA5AE</SolidColorBrush>
+    <SolidColorBrush x:Key="Straw">#D9A441</SolidColorBrush>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <Style Selector="Window"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{StaticResource Ink}" /></Style>
+    <Style Selector="TextBlock.group"><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Margin" Value="0,16,0,6" /></Style>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}" /><Setter Property="FontSize" Value="12" /></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="10,5" /></Style>
+    <Style Selector="Button.primary /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Straw}" /><Setter Property="Foreground" Value="#1D1607" />
+    </Style>
+    <Style Selector="Button.primary"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#EBBB60" /></Style>
+    <Style Selector="Button.tile">
+      <Setter Property="Background" Value="{StaticResource Raised}" /><Setter Property="Padding" Value="2" /><Setter Property="Margin" Value="3" />
+      <Setter Property="BorderThickness" Value="2" /><Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" /><Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.segments">
+      <Setter Property="Background" Value="{StaticResource Raised}" /><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="2" />
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter>
+    </Style>
+    <Style Selector="ListBox.segments ListBoxItem"><Setter Property="Padding" Value="9,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ToggleButton.lock">
+      <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="3" /><Setter Property="Opacity" Value="0.35" />
+      <Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" />
+    </Style>
+    <Style Selector="ToggleButton.lock:pointerover"><Setter Property="Opacity" Value="0.8" /></Style>
+    <Style Selector="ToggleButton.lock:checked"><Setter Property="Opacity" Value="1" /></Style>
+    <Style Selector="ToggleButton.lock:checked /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="ToggleButton.lock PathIcon"><Setter Property="Width" Value="11" /><Setter Property="Height" Value="13" /></Style>
+    <Style Selector="ToggleButton.lock:checked PathIcon"><Setter Property="Foreground" Value="{StaticResource Straw}" /></Style>
+  </Application.Styles>
+</Application>

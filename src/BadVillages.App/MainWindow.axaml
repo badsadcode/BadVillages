@@ -1,0 +1,101 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="using:BadVillages.App"
+        x:Class="BadVillages.App.MainWindow"
+        Title="BadVillages" Width="1480" Height="920" MinWidth="1080" MinHeight="640"
+        Background="{StaticResource Night}" WindowStartupLocation="CenterScreen">
+  <Grid RowDefinitions="Auto,*" ColumnDefinitions="256,*,330">
+
+    <Border Grid.ColumnSpan="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,8">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Text="BadVillages" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,24,0" />
+        <TextBox x:Name="NameBox" Grid.Column="1" Width="180" VerticalContentAlignment="Center" PlaceholderText="Village name" ToolTip.Tip="Used for the exported file names" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0">
+          <Button x:Name="UndoButton" Content="Undo" ToolTip.Tip="Ctrl+Z" />
+          <Button x:Name="RedoButton" Content="Redo" ToolTip.Tip="Ctrl+Y" />
+          <TextBlock x:Name="BusyText" Classes="muted" Text="Building…" VerticalAlignment="Center" Margin="8,0" IsVisible="False" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+          <Button x:Name="OpenButton" Content="Open recipe" ToolTip.Tip="Ctrl+O" />
+          <Button x:Name="SaveButton" Content="Save recipe" ToolTip.Tip="Ctrl+S" />
+          <Button x:Name="ResetButton" Content="Reset" ToolTip.Tip="Every setting back to its default" />
+          <Button x:Name="ExportButton" Classes="primary" Content="Export GLB">
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Width="330" Spacing="8" Margin="4">
+                  <RadioButton x:Name="InstancedOption" GroupName="Layout" IsChecked="True" Content="Village, one node per object" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Margin="26,-6,0,0" Text="Copies share their mesh. Easy to edit, and cheap where the engine batches copies." />
+                  <RadioButton x:Name="MergedOption" GroupName="Layout" Content="Village, merged into chunks" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Margin="26,-6,0,0" Text="Few draw calls in any engine, but nothing can move, not even the mill." />
+                  <RadioButton x:Name="ModelsOnlyOption" GroupName="Layout" Content="Single models only" />
+                  <Separator />
+                  <CheckBox x:Name="GroundBox" IsChecked="True" Content="Include the ground" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Single models" VerticalAlignment="Center" />
+                    <ComboBox x:Name="ModelsBox" SelectedIndex="0">
+                      <ComboBoxItem Content="None" /><ComboBoxItem Content="Buildings" /><ComboBoxItem Content="Everything" /><ComboBoxItem Content="The one shown" />
+                    </ComboBox>
+                  </StackPanel>
+                  <Button x:Name="ExportNowButton" Classes="primary" Content="Choose folder and export" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Ctrl+E" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0">
+      <ScrollViewer>
+        <StackPanel Margin="12,0,12,14">
+          <TextBlock Classes="group" Text="Style" />
+          <ListBox x:Name="StyleList" Classes="segments" HorizontalAlignment="Left" />
+          <TextBlock Classes="group" Text="Landmark" />
+          <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">
+            <ListBoxItem Content="None" /><ListBoxItem Content="Chapel" /><ListBoxItem Content="Mill" /><ListBoxItem Content="Both" />
+          </ListBox>
+          <TextBlock Classes="group" Text="Seed" />
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <NumericUpDown x:Name="SeedBox" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" />
+            <Button x:Name="ShuffleButton" Grid.Column="1" Content="Shuffle" Margin="6,0,4,0" ToolTip.Tip="Ctrl+R. Another village from the same settings" />
+            <ContentControl x:Name="SeedLock" Grid.Column="2" VerticalAlignment="Center" />
+          </Grid>
+          <Button x:Name="SurpriseButton" Content="Surprise me" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,8,0,0"
+                  ToolTip.Tip="Ctrl+Shift+R. Random settings too, except the locked ones" />
+          <TextBlock Classes="group" Text="Other seeds" />
+          <UniformGrid x:Name="SeedGrid" Columns="2" Margin="-3,0" />
+          <Button x:Name="MoreButton" Content="Show more" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,4,0,0" />
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
+      <WrapPanel Margin="10,8" ItemSpacing="10" LineSpacing="6">
+        <ComboBox x:Name="ShownBox" MinWidth="130" ToolTip.Tip="The whole village or one of its models" />
+        <ListBox x:Name="ModeList" Classes="segments">
+          <ListBoxItem Content="Shaded" /><ListBoxItem Content="Wireframe" />
+          <ListBoxItem Content="Detail levels" ToolTip.Tip="Orange is full detail, yellow is LOD1, blue is LOD2" />
+        </ListBox>
+        <ListBox x:Name="LevelList" Classes="segments">
+          <ListBoxItem Content="Auto" ToolTip.Tip="Detail by distance, like in a game" /><ListBoxItem Content="LOD0" /><ListBoxItem Content="LOD1" /><ListBoxItem Content="LOD2" />
+        </ListBox>
+        <StackPanel x:Name="ViewButtons" Orientation="Horizontal" Spacing="4" />
+        <CheckBox x:Name="AnimateBox" Content="Turn the mill" IsChecked="True" />
+      </WrapPanel>
+      <app:VillageViewport x:Name="Viewport" Grid.Row="1" />
+      <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="CostText" TextWrapping="Wrap" />
+          <TextBlock x:Name="FrameText" Classes="muted" />
+          <TextBlock Classes="muted" Text="Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame" />
+          <TextBlock x:Name="NoteText" Foreground="{StaticResource Straw}" TextWrapping="Wrap" IsVisible="False" />
+          <TextBlock x:Name="StatusText" Foreground="{StaticResource Straw}" TextWrapping="Wrap" IsVisible="False" />
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <Border Grid.Row="1" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+      <ScrollViewer><app:ParameterPanel x:Name="Parameters" Margin="14,0,14,16" /></ScrollViewer>
+    </Border>
+  </Grid>
+</Window>

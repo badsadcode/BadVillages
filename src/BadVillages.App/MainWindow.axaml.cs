@@ -1,0 +1,310 @@
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using BadVillages.Core;
+using BadVillages.Rendering;
+using AvaloniaImage = Avalonia.Controls.Image;
+
+namespace BadVillages.App;
+
+public sealed partial class MainWindow : Window
+{
+    private static readonly FilePickerFileType RecipeType = new("BadVillages recipe") { Patterns = ["*.village.json"] };
+
+    private readonly EditorSession _session = new();
+    private readonly List<(Button Button, AvaloniaImage Picture)> _maps = [];
+    private readonly ulong[] _mapSeeds = new ulong[6];
+    private readonly DispatcherTimer _mapDelay = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private int _mapRun;
+    private bool _updating, _closing;
+    private string _shown = "";
+    private Village? _onScreen;
+    private float _framedSize;
+    /// <summary>Where the last file was opened, saved or exported. File dialogs start here.</summary>
+    private string? _folder;
+
+    /// <summary>For the XAML previewer.</summary>
+    public MainWindow() : this(null) { }
+
+    public MainWindow(string? file)
+    {
+        InitializeComponent();
+        Parameters.Bind(_session);
+        SeedLock.Content = ParameterPanel.Lock(_session, "seed", "Seed");
+        StyleList.ItemsSource = BuildingStyle.All.Select(s => s.Name.Split(' ')[0]).ToList();
+        ModeList.SelectedIndex = LevelList.SelectedIndex = 0;
+        foreach (var name in Cameras.Names)
+        {
+            var button = new Button { Content = char.ToUpperInvariant(name[0]) + name[1..] };
+            button.Click += (_, _) =>
+            {
+                if (_session.Village is not { } village) return;
+                var (eye, target) = Cameras.Get(village, name);
+                Viewport.Look(eye, target);
+            };
+            ViewButtons.Children.Add(button);
+        }
+        for (int i = 0; i < _mapSeeds.Length; i++)
+        {
+            int index = i;
+            var picture = new AvaloniaImage { Height = 104 };
+            var button = new Button { Classes = { "tile" }, Content = picture };
+            AutomationProperties.SetName(button, $"Seed suggestion {i + 1}");
+            button.Click += (_, _) => _session.Replace(_session.Recipe with { Seed = _mapSeeds[index] });
+            SeedGrid.Children.Add(button);
+            _maps.Add((button, picture));
+        }
+
+        _session.RecipeChanged += ShowRecipe;
+        _session.VillageChanged += ShowVillage;
+        _session.Failed += e => Status($"Could not build the village: {e.Message}");
+        Viewport.Failed += message => Status($"The 3D view stopped: {message}");
+        Viewport.FrameRendered += f => FrameText.Text = $"On screen: {f.Triangles:N0} triangles, {f.DrawCalls} draw call{(f.DrawCalls == 1 ? "" : "s")}, {f.Objects:N0} object{(f.Objects == 1 ? "" : "s")}";
+
+        StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Edit("style", r => r with { Style = BuildingStyle.All[StyleList.SelectedIndex].Id }); };
+        LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
+        ModeList.SelectionChanged += (_, _) => Viewport.Mode = (ViewMode)Math.Max(ModeList.SelectedIndex, 0);
+        LevelList.SelectionChanged += (_, _) => { Viewport.Level = Math.Max(LevelList.SelectedIndex, 0) - 1; ShowCost(); };
+        ShownBox.SelectionChanged += (_, _) =>
+        {
+            if (_updating || ShownBox.SelectedItem is not string name) return;
+            _shown = ShownBox.SelectedIndex == 0 ? "" : name;
+            ShowScene(true);
+        };
+        AnimateBox.IsCheckedChanged += (_, _) => Viewport.Animate = AnimateBox.IsChecked == true;
+        SeedBox.ValueChanged += (_, e) => { if (!_updating && e.NewValue is { } v) _session.Edit("seed", r => r with { Seed = (ulong)v }); };
+        NameBox.TextChanged += (_, _) => { if (!_updating) _session.Edit("name", r => r with { Name = NameBox.Text ?? "" }); };
+        UndoButton.Click += (_, _) => _session.Undo();
+        RedoButton.Click += (_, _) => _session.Redo();
+        ShuffleButton.Click += (_, _) => Shuffle();
+        SurpriseButton.Click += (_, _) => _session.Surprise();
+        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style });
+        MoreButton.Click += (_, _) => RefreshMaps(true);
+        OpenButton.Click += async (_, _) => await Guard(Open);
+        SaveButton.Click += async (_, _) => await Guard(Save);
+        ExportNowButton.Click += async (_, _) => { ExportButton.Flyout?.Hide(); await Guard(Export); };
+        _mapDelay.Tick += (_, _) => { _mapDelay.Stop(); RefreshMaps(false); };
+
+        if (file is not null)
+        {
+            try { _session.Open(VillageRecipe.FromJson(File.ReadAllText(file))); Remember(file); }
+            catch (Exception e) when (IsUserError(e)) { Status($"Could not open {Path.GetFileName(file)}: {e.Message}"); }
+        }
+        for (int i = 0; i < _mapSeeds.Length; i++) _mapSeeds[i] = (ulong)Random.Shared.Next(1, 1_000_000);
+        _session.Start();
+    }
+
+    private void Shuffle()
+    {
+        if (_session.Locked.Contains("seed")) Status("The seed is locked.");
+        else _session.Replace(_session.Recipe with { Seed = _session.NewSeed(_session.Recipe) });
+    }
+
+    // ---------------------------------------------------------------- display
+
+    private void ShowRecipe()
+    {
+        var r = _session.Recipe;
+        _updating = true;
+        if (NameBox.Text != r.Name) NameBox.Text = r.Name;
+        StyleList.SelectedIndex = BuildingStyle.All.ToList().FindIndex(s => s.Id == r.Style);
+        LandmarkList.SelectedIndex = (int)r.Landmark;
+        SeedBox.Value = r.Seed;
+        UndoButton.IsEnabled = _session.CanUndo;
+        RedoButton.IsEnabled = _session.CanRedo;
+        Title = $"{(r == _session.Saved ? "" : "• ")}{r.Name} - BadVillages";
+        _updating = false;
+        _mapDelay.Stop();
+        _mapDelay.Start();
+        BusyText.IsVisible = _session.Busy;
+    }
+
+    private void ShowVillage()
+    {
+        BusyText.IsVisible = _session.Busy;
+        if (_session.Village is not { } village || village == _onScreen) return;
+        _onScreen = village;
+        _updating = true;
+        var names = new List<string> { "Whole village" };
+        names.AddRange(village.Models.Select(m => m.Name));
+        ShownBox.ItemsSource = names;
+        int index = _shown == "" ? 0 : names.IndexOf(_shown);
+        if (index < 0) (index, _shown) = (0, ""); // that model is gone, for example another style's fence
+        ShownBox.SelectedIndex = index;
+        _updating = false;
+        NoteText.Text = string.Join("  ", village.Plan.Notes);
+        NoteText.IsVisible = village.Plan.Notes.Count > 0;
+        // The camera stays put between edits, unless the land itself changed size.
+        ShowScene(_shown == "" && _framedSize != village.Recipe.Size);
+    }
+
+    private void ShowScene(bool frame)
+    {
+        if (_session.Village is not { } village) return;
+        int model = _shown == "" ? -1 : village.Models.ToList().FindIndex(m => m.Name == _shown);
+        Viewport.Show(model < 0 ? ViewScene.Of(village) : ViewScene.Of(village, model), frame);
+        _framedSize = model < 0 ? village.Recipe.Size : 0;
+        ViewButtons.IsVisible = model < 0;
+        ShowCost();
+    }
+
+    private void ShowCost()
+    {
+        if (_session.Village is not { } village) return;
+        int level = Math.Max(LevelList.SelectedIndex - 1, 0);
+        if (_shown != "" && village.Models.FirstOrDefault(m => m.Name == _shown) is { } model)
+        {
+            var used = village.Instances.Count(i => village.Models[i.Model] == model);
+            CostText.Text = $"{model.Name}: {string.Join(" / ", model.Lods.Select(l => $"{l.Mesh.TriangleCount:N0}"))} triangles by level  ·  1 material  ·  {(used == 0 ? "not used in this village" : $"used {used:N0} time{(used == 1 ? "" : "s")}")}";
+            return;
+        }
+        var cost = village.Cost(level);
+        CostText.Text = $"LOD{level} everywhere: {cost.Triangles:N0} triangles, {cost.GroundTriangles:N0} of them ground  ·  {cost.Batches} draw calls if the engine batches copies, {cost.Objects:N0} if not  ·  2 materials  ·  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings";
+    }
+
+    /// <summary>Little maps of what other seeds give with the current settings.</summary>
+    private async void RefreshMaps(bool newSeeds)
+    {
+        int run = ++_mapRun;
+        var recipe = _session.Recipe;
+        for (int i = 0; i < _mapSeeds.Length; i++)
+        {
+            if (newSeeds) _mapSeeds[i] = (ulong)Random.Shared.Next(1, 1_000_000);
+            ulong seed = _mapSeeds[i];
+            var image = await Task.Run(() => MapPainter.Paint(Planner.Plan(recipe with { Seed = seed }), 108));
+            if (run != _mapRun) return;
+            _maps[i].Picture.Source = ToBitmap(image);
+            ToolTip.SetTip(_maps[i].Button, $"Seed {seed}");
+        }
+    }
+
+    private static WriteableBitmap ToBitmap(Core.Image image)
+    {
+        var bitmap = new WriteableBitmap(new PixelSize(image.Width, image.Height), new Vector(96, 96), PixelFormat.Rgba8888, AlphaFormat.Opaque);
+        using var target = bitmap.Lock();
+        for (int y = 0; y < image.Height; y++) Marshal.Copy(image.Pixels, y * image.Width * 4, target.Address + y * target.RowBytes, image.Width * 4);
+        return bitmap;
+    }
+
+    private void Status(string text)
+    {
+        StatusText.Text = text;
+        StatusText.IsVisible = true;
+        DispatcherTimer.RunOnce(() => { if (StatusText.Text == text) StatusText.IsVisible = false; }, TimeSpan.FromSeconds(10));
+    }
+
+    // ---------------------------------------------------------------- files
+
+    private static bool IsUserError(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException or FormatException or System.Text.Json.JsonException;
+
+    private async Task Guard(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) when (IsUserError(e)) { Status(e.Message); }
+    }
+
+    private void Remember(string? file) => _folder = file is null ? _folder : Path.GetDirectoryName(Path.GetFullPath(file)) ?? _folder;
+
+    private async Task<IStorageFolder?> StartFolder() => _folder is null ? null : await StorageProvider.TryGetFolderFromPathAsync(_folder);
+
+    private async Task Open()
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Open recipe", SuggestedStartLocation = await StartFolder(), FileTypeFilter = [RecipeType] });
+        if (files.Count == 0) return;
+        await using var stream = await files[0].OpenReadAsync();
+        using var reader = new StreamReader(stream);
+        _session.Open(VillageRecipe.FromJson(await reader.ReadToEndAsync()));
+        Remember(files[0].TryGetLocalPath());
+    }
+
+    private async Task Save()
+    {
+        var recipe = _session.Recipe;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Save recipe", SuggestedStartLocation = await StartFolder(), SuggestedFileName = Exporter.FileName(recipe.Name) + ".village.json", FileTypeChoices = [RecipeType] });
+        if (file is null) return;
+        await using (var stream = await file.OpenWriteAsync())
+        {
+            stream.SetLength(0);
+            await using var writer = new StreamWriter(stream);
+            await writer.WriteAsync(recipe.ToJson());
+        }
+        Remember(file.TryGetLocalPath());
+        _session.MarkSaved(recipe);
+        Status($"Saved {file.Name}");
+    }
+
+    private async Task Export()
+    {
+        bool modelsOnly = ModelsOnlyOption.IsChecked == true, ground = GroundBox.IsChecked == true;
+        int which = ModelsBox.SelectedIndex;
+        if (modelsOnly && which == 0) which = 1;
+        if (which == 3 && _shown == "") { Status("Pick a model above the 3D view first, then export \"The one shown\"."); return; }
+        var layout = MergedOption.IsChecked == true ? VillageLayout.Merged : VillageLayout.Instanced;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder for the GLB files", SuggestedStartLocation = await StartFolder() });
+        if (folders.Count == 0 || folders[0].TryGetLocalPath() is not { } folder) return;
+        _folder = folder;
+        var recipe = _session.Recipe;
+        string shown = _shown;
+        Status("Exporting…");
+        var written = await Task.Run(() =>
+        {
+            // Generated again on purpose: the view may still be catching up with the last edit.
+            var village = Village.Generate(recipe);
+            var files = modelsOnly ? [] : Exporter.WriteVillage(village, folder, recipe.Name, layout, ground);
+            var models = Enumerable.Range(0, village.Models.Count).Where(i => which == 2 || (which == 1 && village.Models[i].Kind == ModelKind.Building) || (which == 3 && village.Models[i].Name == shown)).ToList();
+            if (models.Count > 0) files.AddRange(Exporter.WriteModels(village, modelsOnly ? folder : Path.Combine(folder, "models"), models));
+            return files;
+        });
+        Status($"Exported {written.Count} files to {folder}");
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || !e.KeyModifiers.HasFlag(KeyModifiers.Control)) return;
+        e.Handled = true;
+        bool shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        switch (e.Key)
+        {
+            case Key.Z when shift: _session.Redo(); break;
+            case Key.Z: _session.Undo(); break;
+            case Key.Y: _session.Redo(); break;
+            case Key.R when shift: _session.Surprise(); break;
+            case Key.R: Shuffle(); break;
+            case Key.O: await Guard(Open); break;
+            case Key.S: await Guard(Save); break;
+            case Key.E: await Guard(Export); break;
+            default: e.Handled = false; break;
+        }
+    }
+
+    /// <summary>Asks once before unsaved settings are lost.</summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closing || _session.Recipe == _session.Saved || !_session.CanUndo || e.CloseReason == WindowCloseReason.OSShutdown) return;
+        e.Cancel = true;
+        var save = new Button { Content = "Save recipe", Classes = { "primary" } };
+        var drop = new Button { Content = "Close without saving" };
+        var stay = new Button { Content = "Keep editing" };
+        var dialog = new Window
+        {
+            Title = "Unsaved recipe", SizeToContent = SizeToContent.WidthAndHeight, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(20), Spacing = 16,
+                Children = { new TextBlock { Text = "This village's recipe is not saved." }, new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children = { save, drop, stay } } },
+            },
+        };
+        save.Click += async (_, _) => { dialog.Close(); await Guard(Save); if (_session.Recipe == _session.Saved) { _closing = true; Close(); } };
+        drop.Click += (_, _) => { dialog.Close(); _closing = true; Close(); };
+        stay.Click += (_, _) => dialog.Close();
+        _ = dialog.ShowDialog(this);
+    }
+}

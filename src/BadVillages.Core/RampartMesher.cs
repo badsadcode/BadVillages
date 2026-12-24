@@ -14,10 +14,10 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
 
     private readonly float _half = Rampart.Thickness(kind) / 2;
     /// <summary>Where people walk, or the top if nobody does.</summary>
-    private readonly float _walk = kind switch { CityWall.Ashlar => height - 1.65f, CityWall.Brick => height - 2.6f, _ => height - 0.2f };
+    private readonly float _walk = kind switch { CityWall.Ashlar => height - 1.65f, CityWall.Brick => height - 2.6f, CityWall.Timber => height - 1.5f, _ => height - 0.2f };
     /// <summary>Top of the outer face, below battlements, roof or coping.</summary>
-    private readonly float _sill = kind switch { CityWall.Ashlar => height - 0.75f, CityWall.Brick => height - 1.15f, _ => height - 0.2f };
-    private readonly Strip _roof = Atlas.Roof(kind == CityWall.Palisade ? 0 : Math.Max(0, Array.FindIndex(style.Roofs, r => r is RoofKind.Tiles or RoofKind.Slate or RoofKind.Shingles)));
+    private readonly float _sill = kind switch { CityWall.Ashlar => height - 0.75f, CityWall.Brick => height - 1.15f, CityWall.Timber => height - 0.6f, _ => height - 0.2f };
+    private readonly Strip _roof = Atlas.Roof(!Rampart.OfStone(kind) ? 0 : Math.Max(0, Array.FindIndex(style.Roofs, r => r is RoofKind.Tiles or RoofKind.Slate or RoofKind.Shingles)));
 
     // ---------------------------------------------------------------- pieces
 
@@ -25,6 +25,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     {
         const float x = Rampart.PanelLength / 2;
         if (kind == CityWall.Palisade) { Logs(b, -x, x, 0, variant, lod); Walk(b, lod); return; }
+        if (kind == CityWall.Timber) { Boxes(b, -x, x, variant, lod); return; }
         Body(b, -x, x, -Deep, lod);
         Crown(b, -x, x, variant, lod);
         if (lod == 2) return;
@@ -55,6 +56,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     public void Joint(MeshBuilder b, int lod)
     {
         if (kind == CityWall.Palisade) { Log(b, 0, 0, -1, height + 0.25f, 0.24f, lod); return; }
+        if (kind == CityWall.Timber) { Bastion(b, lod); return; }
         float r = _half + 0.12f, top = _sill + 0.3f;
         Drum(b, r, -Deep, top, lod);
         if (kind == CityWall.Brick) Cone(b, _roof, r + 0.35f, top - 0.05f, height + 0.45f - top, lod);
@@ -68,6 +70,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             switch (kind)
             {
                 case CityWall.Palisade: Watchtower(b, lod); break;
+                case CityWall.Timber: Blockhouse(b, lod); break;
                 case CityWall.Fieldstone:
                 {
                     float top = height + 2.4f;
@@ -112,6 +115,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         float h = passage / 2, jamb = Rampart.Jamb(kind, GateKind.Street), z = Rampart.GateDepth(kind, GateKind.Street), rise = MathF.Min(h, 1.5f);
         const float spring = 2.5f;
         if (kind == CityWall.Palisade) { TimberGate(b, h, jamb, z, lod); return; }
+        if (kind == CityWall.Timber) { LogGate(b, h, jamb, z, lod); return; }
         if (kind == CityWall.Brick)
         {
             // One tower over the road.
@@ -190,6 +194,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             foreach (float y in lod == 2 ? (float[])[3] : [2.85f, 3.2f]) b.Beam(new(-h - 0.4f, y, 0), new(h + 0.4f, y, 0), Y, 0.26f, 0.3f, lod == 0);
             return;
         }
+        if (kind == CityWall.Timber) { LogPostern(b, h, x, lod); return; }
         float crown = MathF.Min(_walk - 0.35f, 3.2f), rise = MathF.Min(h * 0.8f, 0.95f);
         foreach (int s in (int[])[1, -1])
         {
@@ -207,8 +212,9 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     public void WaterGate(MeshBuilder b, float passage, float water, int lod)
     {
         float h = passage / 2, x = h + Rampart.Jamb(kind, GateKind.Water), bed = -water - 1.6f;
-        if (kind == CityWall.Palisade)
+        if (!Rampart.OfStone(kind))
         {
+            if (kind == CityWall.Timber) foreach (int s in (int[])[1, -1]) Crib(b, new(s > 0 ? h : -x, bed, -_half), new(s > 0 ? x : -h, _walk, _half), Sides.Around | Sides.Top, lod);
             foreach (int s in (int[])[1, -1]) { Log(b, s * (h + 0.3f), 0, bed, height + 0.5f, 0.26f, lod); Log(b, s * (x - 0.25f), 0, -Deep, height, 0.2f, lod); }
             int count = lod == 2 ? (int)(passage / 0.9f) : (int)(passage / 0.44f);
             for (int i = 0; i <= count; i++) Log(b, -h + passage * i / count, 0, -water - 0.5f, height - 0.35f + 0.2f * Noise.Hash(i, 0, 11), lod == 2 ? 0.17f : 0.11f, Math.Max(lod, 1));
@@ -500,7 +506,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     // ---------------------------------------------------------------- logs
 
     /// <summary>An upright log with a sharpened end.</summary>
-    private static void Log(MeshBuilder b, float x, float z, float low, float top, float r, int lod)
+    internal static void Log(MeshBuilder b, float x, float z, float low, float top, float r, int lod)
     {
         int sides = lod == 0 ? 6 : 4;
         float neck = top - r * 2.4f, turn = MathF.PI / (lod == 0 ? 6 : 2), tone = 0.84f + 0.34f * Noise.Hash((int)MathF.Round(x * 20), 1, 5), off = Noise.Hash((int)MathF.Round(x * 20), 2, 5) * 4;
@@ -525,6 +531,155 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             float x = x0 + step * (i + 0.5f), top = height - 0.2f + 0.34f * Noise.Hash(i + variant * 40, 3, 5);
             Log(b, x, z + 0.05f * (Noise.Hash(i + variant * 40, 4, 5) - 0.5f), -1.2f, top, step * (lod == 0 ? 0.56f : 0.62f), lod);
         }
+    }
+
+    // ---------------------------------------------------------------- timber and earth
+
+    private const float LogHeight = 0.4f;
+
+    /// <summary>Logs lying one on the other, seen from the side that <paramref name="right"/> × up looks at. Below the ground they are only a face.</summary>
+    private static void Stack(MeshBuilder b, Vector3 left, Vector3 right, float width, float low, float top, int lod)
+    {
+        Vector3 out_ = Vector3.Cross(right, Y), end = left + right * width;
+        float along = Vector3.Dot(left, right) + 40, ground = MathF.Max(low, -LogHeight * 2), tall = lod == 2 ? LogHeight * 4 : LogHeight;
+        if (low < ground) using (b.Shade(0.6f)) Face(low, ground, 0, 0, 0, 1, 0);
+        for (int row = (int)MathF.Round(ground / LogHeight); row * LogHeight < top - 0.02f; row += lod == 2 ? 4 : 1)
+        {
+            float y0 = MathF.Max(row * LogHeight, ground), y1 = MathF.Min(row * LogHeight + tall, top), u = Noise.Hash(row, 8, 5) * 4;
+            using (b.Shade(0.80f + 0.32f * Noise.Hash(row, 7, 5)))
+            {
+                if (lod == 2) { Face(y0, y1, 0, 0, 0, 1, u); continue; }
+                float round = lod == 0 ? 0.09f : 0;
+                using (b.Shade(0.80f)) Face(y0, (y0 + y1) / 2, 0, round, 0, 0.5f, u);
+                using (b.Shade(1.08f)) Face((y0 + y1) / 2, y1, round, 0, 0.5f, 1, u);
+            }
+        }
+        void Face(float a, float c, float outA, float outC, float v0, float v1, float u) => b.Quad(left + Y * a + out_ * outA, end + Y * a + out_ * outA, end + Y * c + out_ * outC, left + Y * c + out_ * outC,
+            Atlas.Wood.Uv(along + u, v0), Atlas.Wood.Uv(along + u + width, v0), Atlas.Wood.Uv(along + u + width, v1), Atlas.Wood.Uv(along + u, v1));
+    }
+
+    /// <summary>A box of logs. Its top is trodden earth.</summary>
+    private static void Crib(MeshBuilder b, Vector3 min, Vector3 max, Sides sides, int lod)
+    {
+        var d = max - min;
+        if (sides.HasFlag(Sides.Front)) Stack(b, new(min.X, 0, max.Z), X, d.X, min.Y, max.Y, lod);
+        if (sides.HasFlag(Sides.Back)) Stack(b, new(max.X, 0, min.Z), -X, d.X, min.Y, max.Y, lod);
+        if (sides.HasFlag(Sides.Right)) Stack(b, new(max.X, 0, max.Z), -Z, d.Z, min.Y, max.Y, lod);
+        if (sides.HasFlag(Sides.Left)) Stack(b, new(min.X, 0, min.Z), Z, d.Z, min.Y, max.Y, lod);
+        if (sides.HasFlag(Sides.Top)) b.Box(Atlas.Soil, new(min.X, max.Y - 0.1f, min.Z), max, Sides.Top);
+        if (sides.HasFlag(Sides.Bottom)) using (b.Shade(0.5f)) b.Box(Atlas.PlainWood, min, new(max.X, min.Y + 0.1f, max.Z), Sides.Bottom);
+    }
+
+    /// <summary>The front of the walk: more logs, and pointed stakes that stand up over them.</summary>
+    private void Breastwork(MeshBuilder b, float x0, float x1, float z, int variant, int lod)
+    {
+        const float thick = 0.3f;
+        Stack(b, new(x0, 0, z), X, x1 - x0, _walk, _sill, lod);
+        Stack(b, new(x1, 0, z - thick), -X, x1 - x0, _walk, _sill, Math.Max(lod, 1));
+        b.Box(Atlas.PlainWood, new(x0, _sill - 0.1f, z - thick), new(x1, _sill, z), Sides.Top);
+        int count = Math.Max(1, (int)MathF.Round((x1 - x0) / (lod == 0 ? 0.46f : 1)));
+        if (lod < 2) for (int i = 0; i < count; i++)
+            Log(b, x0 + (x1 - x0) * (i + 0.5f) / count, z - thick / 2, _sill - 0.1f, height - 0.1f + 0.25f * Noise.Hash(i + variant * 40, 5, 5), lod == 0 ? 0.13f : 0.2f, 1);
+    }
+
+    /// <summary>Three metres of wall: logs in front and behind, earth in between, and the ends of the logs that tie them together.</summary>
+    private void Boxes(MeshBuilder b, float x0, float x1, int variant, int lod)
+    {
+        Crib(b, new(x0, -Deep, -_half), new(x1, _walk, _half), Sides.Front | Sides.Back, lod);
+        b.Box(Atlas.Boards, new(x0, _walk - 0.08f, -_half - 0.1f), new(x1, _walk + 0.02f, _half - 0.3f), Sides.Top | Sides.Back);
+        Breastwork(b, x0, x1, _half, variant, lod);
+        if (lod == 2) return;
+        // Seen where the next panel stands lower.
+        foreach (int s in (int[])[1, -1]) b.Box(Atlas.Soil, new(x0, _walk - 1.6f, -_half), new(x1, _walk, _half), s > 0 ? Sides.Right : Sides.Left);
+        if (lod == 1) return;
+        float at = variant == 0 ? -0.75f : 0.6f;
+        for (int row = variant; row * LogHeight < _walk - 0.2f; row += 3) End(b, at, row * LogHeight, _half);
+        End(b, at, LogHeight * (1 + variant), -_half);
+        if (variant == 0) return;
+        foreach (int s in (int[])[1, -1]) b.Beam(new(-0.5f + s * 0.25f, -0.2f, -_half - 0.75f), new(-0.5f + s * 0.25f, _walk + 0.6f, -_half - 0.12f), X, 0.07f, 0.09f, false);
+        for (int i = 1; i * 0.4f < _walk; i++) b.Box(Atlas.PlainWood, new(-0.75f, i * 0.4f, -_half - 0.71f + 0.63f * i * 0.4f / (_walk + 0.6f)), new(-0.25f, i * 0.4f + 0.05f, -_half - 0.66f + 0.63f * i * 0.4f / (_walk + 0.6f)), Sides.Back | Sides.Top);
+    }
+
+    /// <summary>The end of a log that sticks out of a wall at <paramref name="z"/>.</summary>
+    private static void End(MeshBuilder b, float x, float y, float z)
+    {
+        float r = 0.17f, out_ = z + MathF.Sign(z) * 0.3f, low = y + 0.03f;
+        b.Box(Atlas.PlainWood, new(x - r, low, MathF.Min(z, out_)), new(x + r, low + r * 2, MathF.Max(z, out_)), Sides.Left | Sides.Right | Sides.Top | Sides.Bottom);
+        b.Box(Atlas.LogEnd, new(x - r, low, MathF.Min(z, out_)), new(x + r, low + r * 2, MathF.Max(z, out_)), z > 0 ? Sides.Front : Sides.Back);
+    }
+
+    /// <summary>Rounds off a corner. The breastwork goes on around its outside, the walk passes behind.</summary>
+    private void Bastion(MeshBuilder b, int lod)
+    {
+        const int sides = 12;
+        float r = _half + 0.1f;
+        for (int i = 0; i < sides; i++)
+        {
+            float from = MathF.Tau * (i - 0.5f) / sides, to = MathF.Tau * (i + 0.5f) / sides;
+            Vector3 l = new(MathF.Sin(from) * r, 0, MathF.Cos(from) * r), e = new(MathF.Sin(to) * r, 0, MathF.Cos(to) * r), right = Vector3.Normalize(e - l);
+            float wide = Vector3.Distance(l, e);
+            bool front = i is 0 or 1 or sides - 1;
+            Stack(b, l, right, wide, -Deep, front ? _sill : _walk, lod);
+            b.Triangle(l + Y * (_walk + 0.03f), e + Y * (_walk + 0.03f), Y * (_walk + 0.03f), Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(wide, 0), Atlas.Boards.Uv(wide / 2, 0.6f));
+            if (!front) continue;
+            var back = Vector3.Cross(right, Y) * -0.3f;
+            Stack(b, e + back, -right, wide, _walk, _sill, Math.Max(lod, 1));
+            b.Quad(l + Y * _sill, e + Y * _sill, e + back + Y * _sill, l + back + Y * _sill, Atlas.PlainWood.Uv(0, 0), Atlas.PlainWood.Uv(1, 0), Atlas.PlainWood.Uv(1, 0.4f), Atlas.PlainWood.Uv(0, 0.4f));
+            if (lod < 2) foreach (float t in (float[])[0.25f, 0.75f]) { var p = Vector3.Lerp(l, e, t) + back / 2; Log(b, p.X, p.Z, _sill - 0.1f, height + 0.05f, lod == 0 ? 0.13f : 0.2f, 1); }
+        }
+    }
+
+    /// <summary>A house of logs across the wall, with a lookout on top.</summary>
+    private void Blockhouse(MeshBuilder b, int lod)
+    {
+        float half = Rampart.TowerHalf(kind), floor = height + 1.1f;
+        Crib(b, new(-half, -Deep, -half), new(half, floor, half), Sides.Around, lod);
+        Lookout(b, half + 0.2f, half + 0.2f, floor, lod);
+        if (lod == 2) return;
+        foreach (int turn in (int[])[1, 3])
+            using (b.Push(Matrix4x4.CreateRotationY(turn * MathF.PI / 2))) b.Picture(Atlas.Door, new(-0.5f + (turn == 1 ? 0.35f : -0.35f), _walk, half + 0.11f), X, Y * 1.95f);
+        Loophole(b, 0, _walk + 0.7f, half + 0.09f);
+        if (lod > 0) return;
+        foreach (int s in (int[])[1, -1])
+            foreach (int t in (int[])[1, -1]) Log(b, s * half, t * half, -0.6f, floor - 0.05f, 0.17f, 1);
+        Pennant(b, floor + 2.1f + (half + 0.2f) * 1.05f - 0.15f);
+    }
+
+    private void LogGate(MeshBuilder b, float h, float jamb, float z, int lod)
+    {
+        const float clear = 3.6f;
+        float x = h + jamb, floor = MathF.Max(clear + 0.3f, _walk);
+        foreach (int s in (int[])[1, -1])
+        {
+            Crib(b, new(s > 0 ? h : -x, -Deep, -z), new(s > 0 ? x : -h, floor - 0.1f, z), Sides.Around, lod);
+            if (lod < 2) using (b.Push(Place(s * (h - 0.1f), 0.08f, 0.6f, s * 0.12f))) Leaf(b, h * 0.92f, 3.1f, lod);
+            if (lod > 0) continue;
+            foreach (int t in (int[])[1, -1])
+            {
+                foreach (float at in (float[])[h + 0.05f, x - 0.05f]) Log(b, s * at, t * z, -0.6f, floor - 0.02f, 0.19f, 1);
+                b.Beam(new(s * h, clear - 0.95f, t * (z - 0.1f)), new(s * (h - 0.8f), clear - 0.1f, t * (z - 0.1f)), Y, 0.16f, 0.16f, false);
+            }
+        }
+        foreach (int t in lod == 2 ? (int[])[1] : [1, -1]) b.Beam(new(-x, clear, t * z), new(x, clear, t * z), Y, 0.3f, 0.3f, lod == 0);
+        Lookout(b, x + 0.15f, z + 0.15f, floor + 0.1f, lod);
+        if (lod < 2) Banner(b, 0, floor + 0.95f, z + 0.15f);
+    }
+
+    /// <summary>A passage through the logs, and the walk goes on above it.</summary>
+    private void LogPostern(MeshBuilder b, float h, float x, int lod)
+    {
+        float lintel = MathF.Min(_walk - 0.3f, 2.8f);
+        foreach (int s in (int[])[1, -1])
+        {
+            Crib(b, new(s > 0 ? h : -x, -Deep, -_half), new(s > 0 ? x : -h, _walk, _half), Sides.Around, lod);
+            if (lod < 2) using (b.Push(Place(s * (h - 0.1f), 0.05f, 0.4f, s * 0.14f))) Leaf(b, h * 0.92f, lintel - 0.25f, lod);
+        }
+        Crib(b, new(-h, lintel, -_half), new(h, _walk, _half), Sides.Front | Sides.Back | Sides.Bottom, lod);
+        b.Box(Atlas.Boards, new(-x, _walk - 0.08f, -_half - 0.1f), new(x, _walk + 0.02f, _half - 0.3f), Sides.Top | Sides.Back);
+        Breastwork(b, -x, x, _half, 0, lod);
+        // Posts cover the seams, where the next wall may stand at an angle.
+        if (lod < 2) foreach (int t in (int[])[1, -1]) foreach (int s in (int[])[1, -1]) Log(b, s * x, t * _half, -0.8f, t > 0 ? _sill + 0.2f : _walk + 0.2f, 0.22f, 1);
+        if (lod == 0) foreach (int t in (int[])[1, -1]) b.Beam(new(-h - 0.4f, lintel - 0.05f, t * (_half + 0.05f)), new(h + 0.4f, lintel - 0.05f, t * (_half + 0.05f)), Y, 0.28f, 0.24f);
     }
 
     /// <summary>Rails that hold the logs together, and a walk to look over them.</summary>

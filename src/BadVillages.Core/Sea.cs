@@ -137,7 +137,7 @@ public sealed class Sea
     }
 
     /// <summary>The parts of a road that stay on land, at least <paramref name="margin"/> metres from the coast.</summary>
-    public IEnumerable<Polyline> OnLand(Polyline road, float margin)
+    public IEnumerable<Polyline> OnLand(Polyline road, float margin, float least = 14)
     {
         if (road.Points.All(p => Distance(p) >= margin)) { yield return road; yield break; }
         var points = road.Points.ToList();
@@ -153,7 +153,7 @@ public sealed class Sea
             if (dry && piece.Count == 0 && i > 0) piece.Add(Edge(points[i], points[i - 1]));
             if (dry) { if (piece.Count == 0 || Vector2.Distance(piece[^1], points[i]) > 0.05f) piece.Add(points[i]); continue; }
             if (piece.Count > 0 && i < points.Count && Edge(points[i - 1], points[i]) is var end && Vector2.Distance(piece[^1], end) > 0.05f) piece.Add(end);
-            if (piece.Count > 1 && new Polyline(piece) is { Length: > 14 } whole) yield return whole;
+            if (piece.Count > 1 && new Polyline(piece) is var whole && whole.Length > least) yield return whole;
             piece = [];
         }
 

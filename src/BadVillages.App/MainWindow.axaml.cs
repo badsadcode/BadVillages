@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
         SettlementList.SelectionChanged += (_, _) => { if (!_updating && SettlementList.SelectedIndex >= 0) _session.Edit("settlement", r => r.As((Settlement)SettlementList.SelectedIndex)); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
         WallList.SelectionChanged += (_, _) => { if (!_updating && WallList.SelectedIndex >= 0) _session.Edit("citywall", r => r with { CityWall = (CityWall)WallList.SelectedIndex }); };
+        PavingList.SelectionChanged += (_, _) => { if (!_updating && PavingList.SelectedIndex >= 0) _session.Edit("paving", r => r with { Paving = (StreetPaving)PavingList.SelectedIndex }); };
         DetailList.SelectionChanged += (_, _) => { if (!_updating && DetailList.SelectedIndex >= 0) _session.Edit("detail", r => r with { Detail = (HouseDetail)DetailList.SelectedIndex }); };
         HomeList.SelectionChanged += (_, _) =>
         {
@@ -154,7 +155,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, CityWall = _session.Recipe.CityWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement, _session.Recipe.Shape) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, Paving = _session.Recipe.Paving, CityWall = _session.Recipe.CityWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -178,9 +179,8 @@ public sealed partial class MainWindow : Window
 
     // ---------------------------------------------------------------- shape
 
-    private void PickShape(VillageShape shape) => _session.Edit("shape", r => r with
+    private void PickShape(VillageShape shape) => _session.Edit("shape", r => r.Shaped(shape) with
     {
-        Shape = shape,
         // Somebody who has not drawn anything yet starts from what is on the screen.
         Sketch = shape == VillageShape.Drawn ? r.Sketch ?? _session.Village?.Plan.Sketch : r.Sketch,
     });
@@ -265,6 +265,7 @@ public sealed partial class MainWindow : Window
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;
+        PavingList.SelectedIndex = (int)r.Paving;
         DetailList.SelectedIndex = (int)r.Detail;
         HomeList.SelectedIndex = (int)r.HomeShape;
         Houses.Show(r.Designs, r.HomeShape == HomeShape.Drawn);
@@ -275,9 +276,10 @@ public sealed partial class MainWindow : Window
         StreamBox.IsEnabled = !drawn;
         StreamBox.IsChecked = drawn ? r.Sketch?.Of(SketchKind.Stream).Any() == true : r.Stream;
         ToolTip.SetTip(StreamBox, drawn ? "Draw on the land to add a stream here or take one away" : "With bridges, and a watermill instead of the windmill");
-        SeaBox.IsEnabled = !drawn && r.Shape != VillageShape.Shore;
-        SeaBox.IsChecked = drawn ? r.Sketch?.Coast is not null : r.Sea || r.Shape == VillageShape.Shore;
-        ToolTip.SetTip(SeaBox, drawn ? "Draw a coast on the land, or delete the one there is" : r.Shape == VillageShape.Shore ? "This shape always lies on a coast" : "A beach, piers and fishing boats on one side of the village");
+        bool lake = r.Shape is VillageShape.Shore or VillageShape.Grod;
+        SeaBox.IsEnabled = !drawn && !lake;
+        SeaBox.IsChecked = drawn ? r.Sketch?.Coast is not null : r.Sea || lake;
+        ToolTip.SetTip(SeaBox, drawn ? "Draw a coast on the land, or delete the one there is" : lake ? "This shape always lies by the water" : "A beach, piers and fishing boats on one side of the village");
         if (drawn) ShowSketch();
         SeedBox.Value = r.Seed;
         UndoButton.IsEnabled = _session.CanUndo;

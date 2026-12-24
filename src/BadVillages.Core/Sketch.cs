@@ -5,13 +5,13 @@ using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
-/// <summary>Which sketch a village starts from.</summary>
-public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Drawn }
+/// <summary>Which sketch a village starts from. A gród is a stronghold of timber and earth on a headland in a lake, like Biskupin.</summary>
+public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Grod, Drawn }
 
 /// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.
 /// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.
-/// The sea lies on the smaller side of a coast, or all around one that closes.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast }
+/// The sea lies on the smaller side of a coast, or all around one that closes. Rows are an area full of equal houses, wall to wall, with streets of its own.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -76,7 +76,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
     }
 
     public bool IsArea => Encloses(Kind);
-    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Wall;
+    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Wall or SketchKind.Rows;
     /// <summary>A line that ends where it starts: a ring road, or a moat.</summary>
     public bool IsLoop => !IsArea && Points.Count > 3 && Points[0] == Points[^1];
     public string Name => Kind.ToString().ToLowerInvariant();

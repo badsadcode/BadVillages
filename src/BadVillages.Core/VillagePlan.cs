@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -71,7 +71,11 @@ public sealed class VillagePlan
     /// <summary>Greens and squares: ground that stays free of plots.</summary>
     public IEnumerable<Polygon> Commons => Greens.Concat(Squares);
     /// <summary>Whether any of it is paved.</summary>
-    public bool Paved => Squares.Count > 0 || Recipe.Settlement == Settlement.Town;
+    public bool Paved => Squares.Count > 0 || Cobbled;
+    /// <summary>Whether that includes the streets.</summary>
+    public bool Cobbled => Recipe.Paving == StreetPaving.Cobbles || Recipe.Paving == StreetPaving.Usual && Recipe.Settlement == Settlement.Town;
+    /// <summary>Areas full of equal houses.</summary>
+    public IReadOnlyList<RowQuarter> Quarters { get; init; } = [];
     public List<Pond> Ponds { get; } = [];
     public List<Watercourse> Watercourses { get; } = [];
     /// <summary>Null away from the coast.</summary>
@@ -97,7 +101,7 @@ public sealed class VillagePlan
 
     /// <summary>Homes, and the trades with their people. This is what the recipe asks for.</summary>
     public int Households => Homes + Plots.Count(p => p.Kind is PlotKind.Smithy or PlotKind.Tavern);
-    public int Homes => Plots.Count(p => p.Kind is PlotKind.Home or PlotKind.Farm or PlotKind.Townhouse);
+    public int Homes => Plots.Count(p => p.Kind is PlotKind.Home or PlotKind.Farm or PlotKind.Townhouse or PlotKind.Rowhouse);
     /// <summary>The closest street, how far away its middle is, and how far along it.</summary>
     public (Polyline Street, float Distance, float Along) Nearest(Vector2 p)
     {

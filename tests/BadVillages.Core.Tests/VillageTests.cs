@@ -30,6 +30,7 @@ public class VillageTests
                     for (ulong seed = 1; seed <= 2; seed++) yield return [style.Id, seed, place + " " + kind];
             }
         for (ulong seed = 1; seed <= 6; seed++) yield return ["medieval", seed, "market stream"];
+        for (ulong seed = 1; seed <= 12; seed++) yield return ["medieval", seed, "scribble rows"];
         foreach (object[] row in StreamRecipes()) yield return row;
         foreach (object[] row in SeaRecipes()) yield return row;
     }
@@ -57,6 +58,10 @@ public class VillageTests
             for (ulong seed = 1; seed <= 4; seed++) yield return ["slavic", seed, kind];
         for (ulong seed = 1; seed <= 16; seed++) yield return ["medieval", seed, "scribble stream sea"];
         for (ulong seed = 1; seed <= 8; seed++) yield return ["viking", seed, "scribble island"];
+        foreach (var style in BuildingStyle.All)
+            for (ulong seed = 1; seed <= 2; seed++) yield return [style.Id, seed, "grod"];
+        foreach (var kind in new[] { "grod steep", "grod dense", "grod small", "grod large", "grod flat", "grod stream", "town grod", "hamlet grod", "logs shore" })
+            for (ulong seed = 3; seed <= 5; seed++) yield return ["slavic", seed, kind];
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, ulong, string), VillagePlan> Plans = new();
@@ -76,6 +81,19 @@ public class VillageTests
             var coast = Enumerable.Range(0, 6).Select(i => Vector2.Transform(new Vector2(-150 + i * 60, far + rng.Signed() * 18), Matrix3x2.CreateRotation(turn)));
             return r.Sketch is { } lines ? r with { Sketch = lines.With(new SketchShape(SketchKind.Coast, coast)) } : r with { Sea = true };
         }
+        if (kind == "scribble rows")
+        {
+            // Rows of houses dropped onto roads, ponds and hills, and sometimes into the sea.
+            var rng = new Rng(seed * 311);
+            var lines = Recipe(style, seed, seed % 3 == 0 ? "scribble stream sea" : "scribble").Sketch!;
+            for (int k = 0; k < 2; k++)
+            {
+                var centre = new Vector2(rng.Signed(), rng.Signed()) * 65;
+                lines = lines.With(new SketchShape(SketchKind.Rows, Enumerable.Range(0, 8).Select(i => centre + new Vector2(MathF.Cos(i * MathF.Tau / 8) * 1.4f, MathF.Sin(i * MathF.Tau / 8)) * rng.Range(18, 38))));
+            }
+            return r with { Shape = VillageShape.Drawn, Sketch = lines, Homes = 24, CityWall = seed % 2 == 0 ? CityWall.Timber : CityWall.None };
+        }
+        if (kind.StartsWith("logs ", StringComparison.Ordinal)) return Recipe(style, seed, kind[5..]) with { Paving = StreetPaving.Logs };
         if (kind == "scribble island")
             return Recipe(style, seed, "scribble") with { Sketch = Scribble(seed).With(new SketchShape(SketchKind.Coast, Enumerable.Range(0, 11).Select(i => new Vector2(MathF.Cos(i % 10 * MathF.Tau / 10), MathF.Sin(i % 10 * MathF.Tau / 10)) * (60 + 14 * Noise.Hash(i % 10, (int)seed, 5))))) };
         if (Enum.TryParse<Settlement>(kind.Split(' ')[0], true, out var place))
@@ -95,7 +113,7 @@ public class VillageTests
             return r with { Sketch = drawn.With(first).With(new SketchShape(SketchKind.Stream, [Any(), Any(), first.Points[1]])) };
         }
         var words = kind.Split(' ');
-        if (Enum.TryParse<VillageShape>(words[0], true, out var shape)) (r, kind) = (r with { Shape = shape }, words.Length > 1 ? words[1] : "default");
+        if (Enum.TryParse<VillageShape>(words[0], true, out var shape)) (r, kind) = (r.Shaped(shape), words.Length > 1 ? words[1] : "default");
         return kind switch
         {
             "scribble" => r with { Shape = VillageShape.Drawn, Sketch = Scribble(seed) },
@@ -131,7 +149,9 @@ public class VillageTests
         else Assert.True(plan.Homes >= (kind.StartsWith("scribble", StringComparison.Ordinal) ? 1 : 2), $"only {plan.Homes} homes");
         for (int i = 0; i < plan.Buildings.Count; i++)
             for (int j = i + 1; j < plan.Buildings.Count; j++)
-                Assert.False(plan.Buildings[i].Footprint.Grow(plan.Buildings[i].Plan.Clearance / 2).Overlaps(plan.Buildings[j].Footprint.Grow(plan.Buildings[j].Plan.Clearance / 2)),
+                // Houses in a row stand wall to wall, but never inside each other.
+                if (plan.Buildings[i].Plan.Name == "Rowhouse" && plan.Buildings[j].Plan.Name == "Rowhouse") Assert.False(plan.Buildings[i].Footprint.Grow(-0.005f).Overlaps(plan.Buildings[j].Footprint.Grow(-0.005f)), "two houses of a row overlap");
+                else Assert.False(plan.Buildings[i].Footprint.Grow(plan.Buildings[i].Plan.Clearance / 2).Overlaps(plan.Buildings[j].Footprint.Grow(plan.Buildings[j].Plan.Clearance / 2)),
                     $"{plan.Buildings[i].Plan.Name} touches {plan.Buildings[j].Plan.Name}");
 
         // Checked against the triangles players see, not the height field they came from.
@@ -361,7 +381,7 @@ public class VillageTests
     [Fact]
     public void SettingKeysDoNotClashWithCommandLineOptions()
     {
-        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "sea", "interiors", "settlement", "material", "citywall", "houses", "detail", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
+        string[] taken = ["recipe", "name", "style", "seed", "landmark", "trades", "out", "views", "size-px", "lod", "mode", "layout", "models", "textures", "ground", "land", "shape", "stream", "sea", "streets", "interiors", "settlement", "material", "citywall", "houses", "detail", "yardfence", "farmfence", "chapelfence", .. Materials.Surfaces.Select(s => s.ToString().ToLowerInvariant())];
         var keys = VillageParameters.All.Select(p => p.Key).ToList();
         Assert.Empty(keys.Intersect(taken));
         Assert.Distinct(taken);
@@ -640,9 +660,9 @@ public class VillageTests
     [Fact]
     public void ASketchTakenOverByHandGivesTheSameVillage()
     {
-        foreach (var shape in new[] { VillageShape.Crossroads, VillageShape.Ring, VillageShape.LongGreen })
+        foreach (var shape in new[] { VillageShape.Crossroads, VillageShape.Ring, VillageShape.LongGreen, VillageShape.Grod })
         {
-            var recipe = new VillageRecipe { Seed = 6, Shape = shape };
+            var recipe = new VillageRecipe { Seed = 6 }.Shaped(shape);
             var plan = Planner.Plan(recipe);
             var again = Planner.Plan(recipe with { Shape = VillageShape.Drawn, Sketch = plan.Sketch });
             Assert.Equal(plan.Buildings.Select(b => (b.Footprint, b.Floor)), again.Buildings.Select(b => (b.Footprint, b.Floor)));

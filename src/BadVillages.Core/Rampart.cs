@@ -14,6 +14,8 @@ public enum CityWall
     Ashlar,
     /// <summary>Red bricks with a roof over the walk.</summary>
     Brick,
+    /// <summary>Boxes of logs filled with earth, with a walk on top behind a breastwork, as strongholds had before there were castles.</summary>
+    Timber,
 }
 
 public enum GateKind
@@ -43,25 +45,28 @@ public sealed record Rampart(CityWall Kind, float Height, Polygon Ring, IReadOnl
 {
     public const float PanelLength = 3;
 
+    /// <summary>Whether it is built from something that <see cref="Atlas.Masonry"/> shows.</summary>
+    public static bool OfStone(CityWall kind) => kind is CityWall.Fieldstone or CityWall.Ashlar or CityWall.Brick;
+
     /// <summary>Of the wall, in metres.</summary>
-    public static float Thickness(CityWall kind) => kind switch { CityWall.Palisade => 0.4f, CityWall.Fieldstone => 1.2f, CityWall.Ashlar => 1.8f, _ => 1.5f };
+    public static float Thickness(CityWall kind) => kind switch { CityWall.Palisade => 0.4f, CityWall.Fieldstone => 1.2f, CityWall.Ashlar => 1.8f, CityWall.Timber => 3.2f, _ => 1.5f };
     /// <summary>From the ground to the top, in metres.</summary>
-    public static float UsualHeight(CityWall kind) => kind switch { CityWall.Palisade => 3.6f, CityWall.Fieldstone => 3.6f, CityWall.Ashlar => 6, _ => 5.4f };
+    public static float UsualHeight(CityWall kind) => kind switch { CityWall.Palisade => 3.6f, CityWall.Fieldstone => 3.6f, CityWall.Ashlar => 6, CityWall.Timber => 4.8f, _ => 5.4f };
     /// <summary>Half the width of a tower.</summary>
-    public static float TowerHalf(CityWall kind) => kind switch { CityWall.Palisade => 1.5f, CityWall.Fieldstone => 2.3f, CityWall.Ashlar => 2.6f, _ => 2.3f };
+    public static float TowerHalf(CityWall kind) => kind switch { CityWall.Palisade => 1.5f, CityWall.Fieldstone => 2.3f, CityWall.Ashlar => 2.6f, CityWall.Timber => 1.9f, _ => 2.3f };
     /// <summary>How far towers stand out in front of the wall.</summary>
-    public static float TowerOut(CityWall kind) => kind == CityWall.Palisade ? -1.3f : 0.7f;
+    public static float TowerOut(CityWall kind) => kind switch { CityWall.Palisade => -1.3f, CityWall.Timber => 0.15f, _ => 0.7f };
 
     /// <summary>What stands on each side of a gate's opening.</summary>
     public static float Jamb(CityWall kind, GateKind gate) => (gate, kind) switch
     {
         (GateKind.Water, _) => 1.1f,
-        (GateKind.Track, CityWall.Palisade) => 0.5f, (GateKind.Track, _) => 1.2f,
-        (_, CityWall.Palisade) => 1.5f, (_, CityWall.Fieldstone) => 3.2f, (_, CityWall.Ashlar) => 3, _ => 1.7f,
+        (GateKind.Track, CityWall.Palisade) => 0.5f, (GateKind.Track, CityWall.Timber) => 1.8f, (GateKind.Track, _) => 1.2f,
+        (_, CityWall.Palisade) => 1.5f, (_, CityWall.Fieldstone) => 3.2f, (_, CityWall.Ashlar) => 3, (_, CityWall.Timber) => 2.5f, _ => 1.7f,
     };
 
     /// <summary>Half of a gate from front to back.</summary>
-    public static float GateDepth(CityWall kind, GateKind gate) => gate != GateKind.Street ? Thickness(kind) / 2 + 0.2f : kind switch { CityWall.Palisade => 1.4f, CityWall.Fieldstone => 1.6f, CityWall.Ashlar => 2.2f, _ => 2.2f };
+    public static float GateDepth(CityWall kind, GateKind gate) => gate != GateKind.Street ? Thickness(kind) / 2 + 0.2f : kind switch { CityWall.Palisade => 1.4f, CityWall.Fieldstone => 1.6f, CityWall.Timber => 2.3f, _ => 2.2f };
 
     /// <summary>The solid parts, for collision and for keeping things clear of it.</summary>
     public IEnumerable<Obb> Solids()

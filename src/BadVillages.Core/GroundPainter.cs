@@ -21,6 +21,7 @@ public static class GroundPainter
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
         var greens = Distances(t, plan.Greens);
+        var quarters = plan.Quarters.Count == 0 ? null : Distances(t, [.. plan.Quarters.Select(q => q.Area)]);
         var water = ToWater(plan);
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
@@ -86,6 +87,7 @@ public static class GroundPainter
                 if (rich) wobble += 0.35f * fine; // grass reaches into the road in tufts, not in a clean curve
                 float bare = 0.75f * Curve.Smooth(1.9f, 0.4f, t.Sample(walls, p) + wobble);
                 bare = MathF.Max(bare, 0.36f * t.Sample(yards, p) * Curve.Smooth(-0.5f, 0.7f, broad + fine));
+                if (quarters is not null) bare = MathF.Max(bare, 0.9f * Curve.Smooth(1.2f, -0.6f, t.Sample(quarters, p) + wobble)); // so many feet, so little ground
                 bare = MathF.Max(bare, 0.85f * Curve.Smooth(1.15f, 0.35f, t.Sample(paths, p) + wobble * 0.4f));
                 bare = MathF.Max(bare, Track(t.Sample(lane, p), plan.LaneWidth));
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
@@ -183,9 +185,9 @@ public static class GroundPainter
     {
         var t = plan.Terrain;
         var squares = Distances(t, plan.Squares);
-        bool town = plan.Recipe.Settlement == Settlement.Town;
+        bool town = plan.Cobbled, chosen = plan.Recipe.Paving == StreetPaving.Cobbles;
         float half = plan.Recipe.StreetWidth / 2;
-        var fronts = plan.Plots.Where(p => p.Kind is PlotKind.Townhouse or PlotKind.Tavern or PlotKind.Smithy or PlotKind.Chapel).Select(p => p.Area).ToList();
+        var fronts = plan.Plots.Where(p => p.Kind is PlotKind.Townhouse or PlotKind.Tavern or PlotKind.Smithy or PlotKind.Chapel || chosen && p.Kind is PlotKind.Home or PlotKind.Farm or PlotKind.Rowhouse).Select(p => p.Area).ToList();
         var map = new float[street.Length];
         Parallel.For(0, map.Length, i =>
         {

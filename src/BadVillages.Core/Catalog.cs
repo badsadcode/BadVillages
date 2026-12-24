@@ -153,6 +153,15 @@ public sealed class Catalog
         void Small(string name, float a, float end, Action<MeshBuilder, int> make) => Register(new Model(name, ModelKind.Prop, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
     }
 
+    /// <summary>The house of every quarter full of rows.</summary>
+    public int Rowhouse() => Find("Rowhouse") ?? _building(BuildingPlan.Rowhouse(_style, _recipe, "Rowhouse", Rng.Key(Rng.Key(_recipe.SeedFor("Rowhouse"), 100), 80)));
+
+    /// <summary>Two metres of a street paved with logs.</summary>
+    public int LogRoad(float width) => Find("LogRoad") ?? Register(new Model("LogRoad", ModelKind.Part, [.. new[] { 26f, 80, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => CoverMesher.LogRoad(b, width, lod)), d))]));
+
+    /// <summary>Stakes in the water in front of a rampart.</summary>
+    public int Breakwater() => Find("Breakwater") ?? Register(new Model("Breakwater", ModelKind.Part, [new(PropMesher.Make(b => CoverMesher.Breakwater(b, 0)), 45), new(PropMesher.Make(b => CoverMesher.Breakwater(b, 1)), 260)]));
+
     /// <summary>A pier made to measure. Equal ones share a model.</summary>
     public int Pier(float width, float length, float drop, bool head)
     {

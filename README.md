@@ -84,6 +84,7 @@ Pick one on the left, for any settlement and style:
 - **Fieldstone**: a rough stone wall with round towers under pointed roofs.
 - **Dressed stone**: battlements, arrow slits and square towers.
 - **Brick**: a roofed walk with loopholes, and one tall tower over each gate.
+- **Timber and earth**: boxes of logs filled with earth, a breastwork of stakes, blockhouses and a roofed gatehouse. It comes with the gród below, and works anywhere.
 
 The wall goes around all homes and farms; mills may stay outside. Streets get a gatehouse, tracks a small gate and streams a grated arch. Two sliders set its height and how far apart the towers are. The stone matches the style's foundations, and *City walls* on the Materials page changes it. Where the land is too tight, plots move in a little to make room, which can cost a few homes. If that does not help either, the app says so and leaves the wall out.
 
@@ -137,11 +138,12 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, or a *shore*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, or a *gród*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
 - **Coast**: a line from one side of the land to another. The sea fills the smaller part, and closing the line makes an island. There is one coast at a time, so a new one replaces the old.
+- **Rows**: an area that fills with equal houses, wall to wall, on log-paved streets of its own. Lead a road up to it. Homes go there first, so raise *Homes* if the rest of the village empties.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
 Houses line up along roads, starting near the largest green or the junction. Tracks stay empty. A chapel moves onto a green if there is room, and a road drawn through a pond crosses it on a dam. The drawing is saved in the recipe.
@@ -155,6 +157,16 @@ A stream flows from its higher end to its lower one and digs its own valley, so 
 The **Shore** shape is a fishing village: a street along a bay, a road inland, and between the street and the water a beach with piers, fishing huts, boats, nets hung up to dry, racks of split fish, crates and creels. Any other shape gets the same with **Sea** ticked, a town included. Sliders set how much land the sea takes, how wide the beach is, and how many piers, huts and boats there are.
 
 The hills come down to the beach by themselves. Roads end where the sand begins, and a pier goes on from there if one runs straight to the water; otherwise it gets a track of its own. Streams flow into the sea. A city wall closes around the harbour side if there is room, with gates to the piers, and has gaps there if there is not; the app says so. Fishing huts can be entered like any other building. Look out for the dog.
+
+### A gród
+
+![A gród from above, a street of logs between its rows of houses, the gate, and the landing on the lake](docs/images/grod.jpg)
+
+The **Gród** shape is a stronghold in a lake, after Biskupin: rows of equal houses under long shared roofs, streets paved with logs, a street all around them, and a rampart of timber and earth with a gate to the land, a small one to the boats and slanted stakes against the waves. Farms, the chapel and the trades stay on the shore. A hamlet has 12 homes, a village 38 and a town 76.
+
+Picking it moves the settings to what suits it, apart from those you have changed, and picking another shape moves them back. Any style, wall and modelling works. Its lines can be edited like those of any other shape.
+
+**Paving** covers the streets of any village with earth, cobbles or logs (`--streets logs`). As usual, a town gets cobbles, rows of houses get logs and everything else earth.
 
 ### Going inside
 
@@ -243,7 +255,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 
@@ -255,6 +267,7 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 - A stream keeps one width all the way, and has no rapids or waterfalls.
 - The sea ends at the border of the land; carry it on in your game with a plane at the `sea` level from the layout file. It has no waves or tide, and there is no coast on ground of your own (`--land`).
 - By the sea there is less room beside the streets, so usually one to three of twelve homes do not fit.
+- A gród lies on a headland, not on an island with a long bridge: there is only one coast at a time.
 - On steep or crowded land not every home fits; the app says how many did.
 - Windmills have no interior, lofts are closed off, and interiors have one level of detail. Fires and candles are models without light.
 - No collision shapes are exported.

@@ -40,6 +40,8 @@ A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageSha
 
 A sea is one line in the sketch, `SketchKind.Coast`. `Sea` turns it into an area and a map of distances to the coast, negative in the water, and everything that has to stay dry asks that map. `Planner.Coast.cs` has the rest in the order it happens: shape the land, place piers and huts before the plots, meet the planks with the ground, and last the boats and gear. A lakeside place needs nothing new: a coast across the land is a lake as well as a sea.
 
+A quarter of equal houses is an area in the sketch, `SketchKind.Rows`. `RowQuarter.Lay` divides it into a street around, lanes and plots; `Planner.Rows.cs` adds those streets to the plan, levels the ground, places the houses before all others and paves with logs. `Sketcher.Grod` is only a coast, two roads, a track, a wall and one such area, so barracks in a fort or terraces in a mining town need a sketch and perhaps another house, not a new planner. A shape with settings of its own has them in `VillageRecipe.Usual(settlement, shape)`, and has to be picked with `Shaped`.
+
 ## New styles
 
 A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and one in `RichAtlas` and perhaps a case in the mesher; `WallKind.Clay` is an example.
@@ -68,5 +70,6 @@ Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what
 
 - A new kind of wall is a value in `CityWall`, its measures in `Rampart`, its cases in `RampartMesher` and a material in `Atlas.MasonryOf`. The planner needs no change.
 - Stone and brick have a tile of their own in the atlas, only painted when a recipe has such a wall, so other atlases stay as they were.
+- A shape that comes with the line of its wall, like the gród, must be named in `Planner.Walled`, or a drawn copy of it differs from the original.
 - A drawn wall is `SketchKind.Wall`. `BuildDrawnWall` sends it through the same `Fit` before the plots are divided, and `Fit` then leaves gaps instead of giving up.
 - A castle would need rooms of its own; its curtain wall could be a second, smaller `Rampart`. Terrain, routes, `Occupancy`, models, export and the app can be reused as they are.

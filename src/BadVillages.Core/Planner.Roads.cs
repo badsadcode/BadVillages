@@ -27,6 +27,7 @@ public sealed partial class Planner
         if (_recipe.Sea && !drawn && streets.Count > 0 && sketch.Coast is null) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(230)).Coast(sketch, streets)).Fit(_recipe.Size);
         FindSea(sketch);
         if (_sea is not null) streets = [.. streets.SelectMany(OnLand)];
+        if (sketch.Of(SketchKind.Rows).Any()) streets = LayQuarters(sketch, streets);
         if (_recipe.Stream && !drawn && streets.Count > 0) sketch = sketch.With(new Sketcher(_recipe, _terrain, Stream(220)).Stream(sketch, streets, _sea)).Fit(_recipe.Size);
         return (sketch, streets);
     }
@@ -55,7 +56,8 @@ public sealed partial class Planner
     private void GradeRoads()
     {
         var done = new List<(Polyline Road, float Width)>();
-        foreach (var street in _plan.Streets) Grade(street, _recipe.StreetWidth);
+        // The ground of a quarter is level already.
+        foreach (var street in _plan.Streets.Where(s => !_inner.Contains(s))) Grade(street, _recipe.StreetWidth);
         foreach (var track in _plan.Tracks) Grade(track, _plan.LaneWidth);
 
         void Grade(Polyline road, float width)

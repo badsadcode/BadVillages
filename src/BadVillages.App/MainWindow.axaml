@@ -82,6 +82,7 @@
           <ComboBox x:Name="WallList" HorizontalAlignment="Stretch" ToolTip.Tip="Around everything but the mills, with gates for roads and streams">
             <ComboBoxItem Content="None" /><ComboBoxItem Content="Palisade of logs" /><ComboBoxItem Content="Fieldstone, round towers" />
             <ComboBoxItem Content="Dressed stone, battlements" /><ComboBoxItem Content="Brick, roofed walk" />
+            <ComboBoxItem Content="Timber and earth" ToolTip.Tip="Boxes of logs filled with earth, with blockhouses" />
           </ComboBox>
           <TextBlock Classes="group" Text="Fences" />
           <Grid ColumnDefinitions="58,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
@@ -97,12 +98,19 @@
             <ListBoxItem ToolTip.Tip="The road splits around a long green with a pond"><StackPanel><Path Data="M1,10 L5,10 C10,2 18,2 23,10 L27,10 M5,10 C10,18 18,18 23,10 M15,10 L18,10" /><TextBlock Text="Long green" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Streets that meet at a paved market square"><StackPanel><Path Data="M9,5 L19,5 L19,15 L9,15 Z M1,10 L9,10 M19,10 L27,10 M14,0 L14,5 M14,15 L14,20" /><TextBlock Text="Market" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="A fishing village along a bay, with a beach, piers and boats"><StackPanel><Path Data="M1,4 C8,2 20,2 27,4 M1,11 C5,9 7,14 10,12 C13,10 15,14 18,12 C21,10 23,13 27,11 M1,17 C5,15 7,20 10,18 C13,16 15,20 18,18 C21,16 23,19 27,17 M14,3 L14,9" /><TextBlock Text="Shore" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="A stronghold in a lake, like Biskupin: rows of equal houses behind a rampart of timber and earth"><StackPanel><Path Data="M14,2 A12,8 0 1 1 13.9,2 M7,7 L21,7 M5,10 L23,10 M7,13 L21,13" /><TextBlock Text="Gród" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Your own lines"><StackPanel><Path Data="M6,17 L8,12 L19,2 L22,5 L11,15 Z M15,17 L24,17" /><TextBlock Text="Drawn" /></StackPanel></ListBoxItem>
           </ListBox>
           <StackPanel Orientation="Horizontal" Spacing="18" Margin="2,4,0,0">
             <CheckBox x:Name="StreamBox" Content="Stream" ToolTip.ShowOnDisabled="True" />
             <CheckBox x:Name="SeaBox" Content="Sea" ToolTip.ShowOnDisabled="True" />
           </StackPanel>
+          <Grid ColumnDefinitions="58,*" Margin="0,6,0,0">
+            <TextBlock Text="Paving" VerticalAlignment="Center" />
+            <ComboBox x:Name="PavingList" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="What streets are covered with">
+              <ComboBoxItem Content="As usual here" ToolTip.Tip="Cobbles in a town, logs between rows of houses, earth elsewhere" /><ComboBoxItem Content="Earth" /><ComboBoxItem Content="Cobbles" /><ComboBoxItem Content="Logs" />
+            </ComboBox>
+          </Grid>
           <ToggleButton x:Name="DrawButton" Content="Draw on the land" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
                         ToolTip.Tip="Change this shape by hand: move its roads, add your own, lead a stream through, change the coast" />
           <TextBlock Classes="group" Text="Seed" />
@@ -147,6 +155,7 @@
             <ListBoxItem Content="Square" ToolTip.Tip="A paved market place with stalls and a well. The ground under it is levelled" />
             <ListBoxItem Content="City wall" ToolTip.Tip="Straight from corner to corner, and closed. Gates appear where roads and streams cross it, houses keep clear" />
             <ListBoxItem Content="Coast" ToolTip.Tip="From one side of the land to another: the sea fills the smaller part. Close the line to make an island" />
+            <ListBoxItem Content="Rows" ToolTip.Tip="An area full of equal houses, wall to wall, with streets of its own. Lead a road up to it" />
           </ListBox>
           <Button x:Name="TraceWallButton" Content="Edit the wall" ToolTip.Tip="Turns the wall that was built around the village into a line you can change" />
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />

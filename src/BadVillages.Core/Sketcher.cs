@@ -18,6 +18,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         VillageShape.LongGreen => LongGreen(),
         VillageShape.Market => Market(),
         VillageShape.Shore => Shore(),
+        VillageShape.Grod => Grod(),
         _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
     };
 
@@ -170,7 +171,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
     /// <param name="sea">Where it ends, if there is one.</param>
     public SketchShape Stream(Sketch village, IReadOnlyList<Polyline> streets, Sea? sea = null)
     {
-        var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Square)).Concat(village.Of(SketchKind.Pond)).Select(s => s.ToArea()).ToList();
+        var greens = village.Of(SketchKind.Green).Concat(village.Of(SketchKind.Square)).Concat(village.Of(SketchKind.Pond)).Concat(village.Of(SketchKind.Rows)).Select(s => s.ToArea()).ToList();
         var heart = greens.Count > 0 ? greens[0].Centre : streets[0].At(streets[0].Length / 2).Position;
         var (from, to) = Best(80, () =>
         {
@@ -303,6 +304,80 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         {
             var line = Beside(sea, first + behind * k);
             if (line.Count > 2) shapes.Add(new(SketchKind.Road, line));
+        }
+        return new Sketch(shapes);
+    }
+
+    /// <summary>
+    /// A headland in a lake with a rampart along its edge and nothing but rows of houses inside. The only way in is over
+    /// the neck of the headland; farms, chapel and trades lie along a road on the shore behind it.
+    /// </summary>
+    private Sketch Grod()
+    {
+        // The lake lies towards one side of the land, so that both arms of water reach the border.
+        float angle = Best(16, () => rng.Index(4) * MathF.PI / 2 + rng.Signed() * 0.14f, a => Bay(a, 0).Where(p => terrain.Inside(p, 0)).Select(terrain.HeightAt).DefaultIfEmpty(99).Average());
+        Vector2 lake = Direction(angle), across = new(-lake.Y, lake.X);
+        // From the edge of the houses' quarter to the middle of the rampart, and on to the water.
+        float wall = Rampart.Thickness(recipe.CityWall == CityWall.None ? CityWall.Palisade : recipe.CityWall) / 2 + 1.7f, shore = wall * 2 + 1.5f + MathF.Min(recipe.Beach, recipe.Size * 0.05f);
+        const float neck = 14, moat = 15, side = 15;
+        float beyond = Within(recipe.Size * 0.155f, 15, 34); // a pier needs 34
+        float mostB = MathF.Max(15, (recipe.Size - 62 - moat - beyond) / 2 - shore), mostA = MathF.Max(17, _half - side - shore), a, b;
+        var house = BuildingPlan.RowhouseHalf(recipe);
+        int trades = System.Numerics.BitOperations.PopCount((uint)recipe.Trades);
+        // Most people live inside. The rest farm outside.
+        int wanted = Math.Max(3, (int)MathF.Ceiling((recipe.Homes - trades) * 0.86f));
+        // The least that could hold them, if every corner were used.
+        b = MathF.Max(13, MathF.Sqrt(wanted * house.X * 2 * (house.Y * 2 + recipe.StreetWidth + 2.3f) / (1.3f * MathF.PI)));
+        List<Vector2> oval;
+        // The sea takes the smaller part of the land, so a lake around a small headland must not become the larger one.
+        float Water(float a, float b) => ((beyond + 2 * (b + shore) + moat) * recipe.Size - MathF.PI * (a + shore) * (b + shore)) / (recipe.Size * recipe.Size);
+        while (true)
+        {
+            a = MathF.Min(b * 1.3f, mostA);
+            while (a < mostA && Water(a, MathF.Min(b, mostB)) > 0.46f) a = MathF.Min(a + 1, mostA);
+            float turn = 0.25f * recipe.StreetBend;
+            (float half, float deep) = (a, MathF.Min(b, mostB));
+            oval = [.. Enumerable.Range(0, 16).Select(i => MathF.Tau * i / 16).Select(t => across * (MathF.Cos(t) * half) + lake * (MathF.Sin(t) * deep * (1 + turn * 0.3f * MathF.Cos(2 * t))))];
+            int room = RowQuarter.Lay(new SketchShape(SketchKind.Rows, oval).ToArea(), recipe.StreetWidth, house, -lake * 500)?.Plots.Count ?? 0;
+            b *= 1.03f;
+            if (room >= wanted || b > mostB && b * 1.3f > mostA) { (a, b) = (half, deep); break; }
+        }
+        var middle = lake * (_half - beyond - shore - b) + across * MathF.Max(0, _half - a - shore - side) * rng.Signed() * 0.4f;
+        Vector2 At(float t, float out_) => middle + across * (MathF.Cos(t) * (a + out_)) + lake * (MathF.Sin(t) * (b + out_));
+        Vector2 Off(float x, float y) => middle + across * x + lake * y;
+
+        var shapes = new List<SketchShape>();
+        // Along the shore behind, down one side of the neck, around the headland and back.
+        float mainland = -(b + shore + moat), start = MathF.Asin(Math.Clamp(neck / (a + shore), 0, 1));
+        int parts = Math.Max(10, (int)(MathF.Tau * (a + shore) / 16));
+        float Ripple(float most) => rng.Signed() * most;
+        float far = recipe.Size;
+        shapes.Add(new(SketchKind.Coast,
+        [
+            .. new[] { -far, -far * 0.6f, -MathF.Max(a * 0.8f, 46), -neck * 2.1f }.Select(x => Off(x, mainland + (x < -neck * 3 ? Ripple(5) : 0))), Off(-neck * 1.05f, mainland + moat * 0.3f),
+            .. Enumerable.Range(0, parts + 1).Select(i => -MathF.PI / 2 - start - (MathF.Tau - 2 * start) * i / parts).Select(t => At(t, shore + Ripple(1.2f))),
+            Off(neck * 1.05f, mainland + moat * 0.3f), .. new[] { neck * 2.1f, MathF.Max(a * 0.8f, 46), far * 0.6f, far }.Select(x => Off(x, mainland + (x > neck * 3 ? Ripple(5) : 0))),
+        ]));
+        shapes[0] = new(SketchKind.Coast, shapes[0].Points.Where(p => terrain.Inside(p, -recipe.Size * 0.2f)));
+
+        // The road on the shore, and the one that leaves it for the gate.
+        float bottom = -Vector2.Dot(Border(middle, -lake) - middle, lake);
+        var junction = Off(0, -(bottom + -mainland) / 2);
+        var line = shapes[0].ToLine();
+        float Wet(Vector2 p) => line.Closest(p).Distance < recipe.Beach + 12 ? 6 : 0;
+        List<Vector2> left = Way(junction - across * 16, Border(junction, -across), Wet), right = Way(junction + across * 16, Border(junction, across), Wet);
+        shapes.Add(new(SketchKind.Road, [.. Enumerable.Reverse(left), junction, .. right]));
+        float inside = b - recipe.StreetWidth / 2 - 0.3f;
+        shapes.Add(new(SketchKind.Road, [Off(0, -inside), Off(0, -b - shore), Off(0, mainland - 2), junction]));
+        // A small gate on the far side, where the boats are.
+        shapes.Add(new(SketchKind.Track, [Off(0, inside), Off(0, b + shore / 2), Off(0, b + shore - 2)]));
+        shapes.Add(new(SketchKind.Rows, oval.Select(p => p + middle)));
+        if (recipe.CityWall != CityWall.None)
+        {
+            // An even number of corners, turned so that both gates sit in the middle of a straight.
+            int corners = Math.Max(6, (int)MathF.Round(MathF.PI * (a + b) / 26)) * 2;
+            float sag = wall / MathF.Cos(MathF.PI / corners) + (a + wall) * (1 / MathF.Cos(MathF.PI / corners) - 1);
+            shapes.Add(new(SketchKind.Wall, Enumerable.Range(0, corners).Select(i => At(-MathF.PI / 2 + MathF.Tau * (i + 0.5f) / corners, sag))));
         }
         return new Sketch(shapes);
     }

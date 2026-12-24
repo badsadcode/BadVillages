@@ -24,7 +24,8 @@ public sealed partial class Planner
     /// <summary>Close to the end of the land a wall can run out of room. Then the plots move in a little.</summary>
     private static VillagePlan Walled(VillageRecipe recipe, Land? land)
     {
-        if (recipe.CityWall == CityWall.None || recipe.Shape == VillageShape.Drawn && recipe.Sketch?.Wall is not null) return Plan(recipe, land, true, 3);
+        // A gród comes with the line of its wall, like a sketch that has one.
+        if (recipe.CityWall == CityWall.None || recipe.Shape == VillageShape.Grod || recipe.Shape == VillageShape.Drawn && recipe.Sketch?.Wall is not null) return Plan(recipe, land, true, 3);
         VillagePlan? first = null;
         foreach (float room in (float[])[15, 24, 34])
         {
@@ -61,7 +62,7 @@ public sealed partial class Planner
         {
             Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Sketch = sketch, Streets = streets,
             Tracks = [.. sketch.Of(SketchKind.Track).Select(s => s.ToLine()).SelectMany(OnLand)], Greens = [.. sketch.Of(SketchKind.Green).Where(Dry).Select(s => s.ToArea())],
-            Squares = [.. sketch.Of(SketchKind.Square).Where(Dry).Select(s => s.ToArea())], Sea = _sea,
+            Squares = [.. sketch.Of(SketchKind.Square).Where(Dry).Select(s => s.ToArea())], Sea = _sea, Quarters = _quarters,
         };
     }
 
@@ -70,6 +71,8 @@ public sealed partial class Planner
         _plan.Notes.AddRange(_catalog.Notes);
         ShapeSea();
         ShapeStreams();
+        NoteQuarters();
+        LevelQuarters();
         GradeRoads();
         LevelSquares();
         BridgeStreams();
@@ -103,12 +106,15 @@ public sealed partial class Planner
         foreach (var plot in _plan.Plots.ToList()) FurnishPlot(plot);
         FurnishGreens();
         FurnishSquares();
+        FurnishQuarters();
         FurnishShore();
         PlantBanks();
         LayFields();
         Scatter();
         RemoveUnreachable();
         PlaceInstances();
+        LayLogs();
+        PlaceBreakwater();
         if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
         else if (_plan.Households < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Households} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
         return _plan;
@@ -138,17 +144,20 @@ public sealed partial class Planner
 
     private void DividePlots()
     {
-        if (_plan.Streets.Count == 0) return;
+        // Rows come first, because nothing else may stand in their quarters.
+        int inRows = _quarters.Count == 0 ? 0 : PlaceRows((int)_recipe.Homes - (_plan.Streets.Count == _inner.Count ? 0 : _catalog.Trades.Count));
+        var streets = _inner.Count == 0 ? _plan.Streets : [.. _plan.Streets.Where(s => !_inner.Contains(s))];
+        if (streets.Count == 0) return;
         var rng = Stream(300);
         var heart = Heart();
         float Start(Polyline street) => heart is { } h ? street.Closest(h).Along : street.Length / 2;
-        float first = Start(_plan.Streets[0]) + rng.Signed() * 8;
+        float first = Start(streets[0]) + rng.Signed() * 8;
         float verge = _recipe.StreetWidth / 2 + 1.1f;
         int chapelSide = rng.Chance(0.5f) ? 1 : -1;
         var rows = new List<Row>();
-        foreach (var street in _plan.Streets)
+        foreach (var street in streets)
             foreach (int side in (int[])[1, -1])
-                for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == _plan.Streets[0] ? first : Start(street)));
+                for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == streets[0] ? first : Start(street)));
         if (_recipe.Landmark is Landmark.Chapel or Landmark.Both)
         {
             var plan = _catalog.Models[_catalog.Chapel].Plan!;
@@ -167,14 +176,14 @@ public sealed partial class Planner
         // Along a shore level ground is rare, so the smithy looks for its spot before the homes as well.
         if (_sea is not null && smithy is not null)
         {
-            if (!_plan.Streets.Any(street => ((int[])[-chapelSide, chapelSide]).Any(side => Centre(PlotKind.Smithy, side, smithy.Half.X * 2 + 4, smithy.Half.Y * 2 + 10, street)))) _plan.Notes.Add("No level spot for the smithy beside the street.");
+            if (!streets.Any(street => ((int[])[-chapelSide, chapelSide]).Any(side => Centre(PlotKind.Smithy, side, smithy.Half.X * 2 + 4, smithy.Half.Y * 2 + 10, street)))) _plan.Notes.Add("No level spot for the smithy beside the street.");
             smithy = null;
         }
 
         // The smith and the innkeeper live where they work, so each takes the place of one home.
         bool town = _recipe.Settlement == Settlement.Town, hamlet = _recipe.Settlement == Settlement.Hamlet;
         int previous = -1;
-        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind is PlotKind.Tavern or PlotKind.Smithy), built = 0;
+        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind is PlotKind.Tavern or PlotKind.Smithy) - inRows, built = 0;
         while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
             row.Turns++;
@@ -222,12 +231,12 @@ public sealed partial class Planner
 
         // Where many streets meet, the next one may have what the first one lacks. Along a shore one side is mostly beach.
         bool Elsewhere(PlotKind kind, float width, float depth) => (_recipe.Settlement == Settlement.Town || _sea is not null) &&
-            _plan.Streets.Any(street => ((int[])[1, -1]).Any(side => Centre(kind, side, width, depth, street)));
+            streets.Any(street => ((int[])[1, -1]).Any(side => Centre(kind, side, width, depth, street)));
 
         bool Centre(PlotKind kind, int side, float width, float depth, Polyline? street = null)
         {
             float middle = street is null ? first : Start(street);
-            street ??= _plan.Streets[0];
+            street ??= streets[0];
             // The most level spot wins, with a small preference for the middle of the village.
             float? best = null;
             float lowest = float.MaxValue;
@@ -339,6 +348,7 @@ public sealed partial class Planner
             case PlotKind.Tavern: Add(plot, _catalog.Trades[Trades.Tavern], 0, a.Half.Y - 7.5f - Half(_catalog.Trades[Trades.Tavern]).Y, 0); return;
             case PlotKind.Green: return;
             case PlotKind.Hut: Add(plot, _chosen[plot.Id], 0, 0, 0); return;
+            case PlotKind.Rowhouse: Add(plot, _chosen[plot.Id], 0, a.Half.Y - RowQuarter.Front - Half(_chosen[plot.Id]).Y, 0); return;
             case PlotKind.Townhouse: Add(plot, _chosen[plot.Id], 0, a.Half.Y - rng.Range(1.15f, 1.5f) - Half(_chosen[plot.Id]).Y, 0); return;
         }
 
@@ -458,7 +468,7 @@ public sealed partial class Planner
     /// <summary>Gates are opposite the main door, as far as the plot allows.</summary>
     private static float GateFor(Plot plot, PlacedBuilding house)
     {
-        float limit = plot.Area.Half.X - (plot.Kind == PlotKind.Townhouse ? 0.6f : 2);
+        float limit = plot.Area.Half.X - (plot.Kind is PlotKind.Townhouse or PlotKind.Rowhouse ? 0.6f : 2);
         return Math.Clamp(plot.Area.ToLocal((house with { ApproachLength = 1 }).Foot).X, -limit, limit);
     }
 

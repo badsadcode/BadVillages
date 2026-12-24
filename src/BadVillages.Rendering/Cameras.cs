@@ -19,6 +19,7 @@ public static class Cameras
             case "overview": return (center + new Vector3(0.46f, 0.50f, 0.74f) * size, center);
             case "corner": return (center + new Vector3(-0.62f, 0.34f, 0.42f) * size, center);
             case "top": return (center + new Vector3(0, 1.5f, 0.02f) * size, center);
+            case "street" when plan.Quarters.Count > 0: return Along(plan.Quarters[0].Lanes[plan.Quarters[0].Lanes.Count / 2], 0.08f, 2.4f, 24);
             case "street" when plan.Streets.Count > 0: return Along(plan.Streets[0], 0.33f, 2.2f, 30);
             case "lane" when plan.Tracks.Count > 0: return Along(plan.Lane ?? plan.Tracks[0], 0.1f, 3, 30);
             case "lane" when plan.Streets.Count > 0: return Along(plan.Streets[^1], 0.6f, 2.2f, 30);

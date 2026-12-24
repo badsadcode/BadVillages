@@ -21,7 +21,7 @@ public sealed partial class Planner
     }
 
     /// <summary>Roads end on the beach.</summary>
-    private IEnumerable<Polyline> OnLand(Polyline road) => _sea is null ? [road] : _sea.OnLand(road, MathF.Max(3.5f, _recipe.Beach * 0.6f));
+    private IEnumerable<Polyline> OnLand(Polyline road) => _sea is null ? [road] : _sea.OnLand(road, MathF.Max(3.5f, _recipe.Beach * 0.6f), _quarters.Count > 0 ? 5 : 14); // from a gate of a stronghold it is not far to the water
     private bool Dry(SketchShape area) => _sea is null || area.ToArea().Points.All(p => _sea.Distance(p) > 2);
     /// <summary>Ponds that the sea has not swallowed.</summary>
     private IEnumerable<SketchShape> Pools() => _plan.Sketch.Of(SketchKind.Pond).Where(Dry);
@@ -80,6 +80,9 @@ public sealed partial class Planner
         if (wanted == 0) return;
         var heart = Heart() ?? _plan.Streets[0].At(_plan.Streets[0].Length / 2).Position;
         var ends = _plan.Streets.Where(s => !s.IsLoop).SelectMany(s => new[] { s.Points[0], s.Points[^1] }).Where(p => sea.Distance(p) < _recipe.Beach + 2).ToList();
+        // A stronghold has a small gate towards the water.
+        var gates = _quarters.Count == 0 ? [] : _plan.Tracks.SelectMany(t => new[] { t.Points[0], t.Points[^1] }).Where(p => sea.Distance(p) < _recipe.Beach + 2).ToList();
+        ends.AddRange(gates);
         var spots = new List<(float Cost, Vector2 At, Vector2 Out)>();
         for (float s = 2; s < sea.Coast.Length - 2; s += 3)
         {
@@ -87,12 +90,13 @@ public sealed partial class Planner
             var way = -Vector2.Normalize(sea.Inland(at) + sea.Inland(at + sea.Inland(at) * 5) + sea.Inland(at - sea.Inland(at) * 8));
             Vector2 root = at - way * 4, head = at + way * 22;
             if (!_terrain.Inside(root, 5) || !_terrain.Inside(head, 6) || sea.Distance(head) > -13 || sea.Distance(root) < 2) continue;
-            if (_plan.Watercourses.Any(w => w.Distance(at) < 9 || w.Distance(head) < 9) || _plan.Ponds.Any(w => w.Shore.Distance(root, 20) < 4) || AtWall(root, 5)) continue;
-            float street = _plan.Nearest(root).Distance;
-            if (street > 70) continue;
+            if (_plan.Watercourses.Any(w => w.Distance(at) < 9 || w.Distance(head) < 9) || _plan.Ponds.Any(w => w.Shore.Distance(root, 20) < 4) || AtWall(root, 5) && !gates.Any(g => Vector2.Distance(g, root) < 5)) continue;
+            var (nearest, street, _) = _plan.Nearest(root);
+            // Nobody carries a pier's track through a rampart.
+            if (street > 70 || _inner.Contains(nearest) && _plan.Rampart is not null && !gates.Any(g => Vector2.Distance(g, root) < 5)) continue;
             // Where a street runs down to the water, the pier goes on from there.
             float end = ends.Count == 0 ? 99 : ends.Min(e => Vector2.Distance(e, root));
-            spots.Add((street * 0.5f + Vector2.Distance(at, heart) * 0.3f - (end < 7 ? 40 - end * 3 : 0) + rng.Value() * 6, at, way));
+            spots.Add((street * 0.5f + Vector2.Distance(at, heart) * 0.3f - (end < 7 ? 40 - end * 3 : 0) - (gates.Any(g => Vector2.Distance(g, root) < 5) ? 80 : 0) + rng.Value() * 6, at, way));
         }
         foreach (var (_, at, way) in spots.OrderBy(s => s.Cost))
         {
@@ -104,7 +108,8 @@ public sealed partial class Planner
             var area = new Obb(root + way * length / 2, new Vector2(PierWidth / 2 + (main ? 0.3f : 0), length / 2), yaw);
             Obb? head = main ? new Obb(area.ToWorld(0, length / 2 + 1.4f), new Vector2(4.2f, 1.4f), yaw) : null;
             if (_plan.Piers.Any(p => p.Area.Grow(8).Overlaps(area.Grow(3)))) continue;
-            if (_plan.Nearest(root).Distance > _recipe.StreetWidth / 2 + 1)
+            if (gates.Count > 0 && gates.MinBy(g => Vector2.Distance(g, root)) is var gate && Vector2.Distance(gate, root) < 7) { if (Vector2.Distance(gate, root) > 0.5f) _plan.Tracks.Add(new Polyline([gate, (gate + root) / 2, root])); }
+            else if (_plan.Nearest(root).Distance > _recipe.StreetWidth / 2 + 1)
             {
                 if (LayLane(root, _ => root, _ => false) is not { } lane) continue;
                 GradeRoad(lane, _plan.LaneWidth, [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth))]);

@@ -305,7 +305,15 @@ public sealed partial class Planner
                 number++;
             }
         }
-        foreach (var joint in wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(), joint, _terrain.HeightAt(joint), 0);
+        // An earthwork is too thick for its corners to look the same from all sides, and its gates are solid enough to end at.
+        bool earthwork = wall.Kind == CityWall.Timber;
+        foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(), joint, _terrain.HeightAt(joint), earthwork ? Outwards(joint) : 0);
+        float Outwards(Vector2 corner)
+        {
+            var sum = Vector2.Zero;
+            foreach (var (from, to) in wall.Runs) if (Vector2.Distance(from, corner) < 0.1f || Vector2.Distance(to, corner) < 0.1f) sum += Rampart.Box(from, to, 1).AxisZ;
+            return MathF.Atan2(sum.X, sum.Y);
+        }
         foreach (var tower in wall.Towers)
         {
             var foot = tower.ToWorld(0, -Rampart.TowerOut(wall.Kind));

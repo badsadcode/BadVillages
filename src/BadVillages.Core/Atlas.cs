@@ -72,7 +72,7 @@ public static class Atlas
     /// <summary>Null if nothing in the atlas differs from the style's own.</summary>
     internal static string? OwnKey(BuildingStyle style, Materials? materials, CityWall wall)
     {
-        bool masonry = wall is not (CityWall.None or CityWall.Palisade);
+        bool masonry = Rampart.OfStone(wall);
         string key = (materials?.Key(Surface.Wall, Surface.Boards, Surface.Stone, Surface.Roof, Surface.Roof2, Surface.Timber) ?? "") + (masonry ? $"|{wall}{materials?.Key(Surface.Masonry)}" : "");
         return key.Trim('|') != "" ? style.Id + "|" + key : null;
     }
@@ -94,7 +94,7 @@ public static class Atlas
     /// <summary>Paints <see cref="Masonry"/>. Without a normal map the relief only shades the colour.</summary>
     internal static void PaintMasonry(CityWall wall, BuildingStyle style, Materials? own, int size, Image color, Image? normal)
     {
-        if (wall is CityWall.None or CityWall.Palisade) return;
+        if (!Rampart.OfStone(wall)) return;
         var material = own?.Usable(Surface.Masonry) ?? MasonryOf(wall, style);
         float scale = size / 1024f;
         int guard = (int)(MasonryGuard * scale), left = (int)(Masonry.X * scale), top = (int)(Masonry.Y * scale), w = (int)(Masonry.W * scale), h = (int)(Masonry.H * scale), across = w - 2 * guard, up = h - 2 * guard;

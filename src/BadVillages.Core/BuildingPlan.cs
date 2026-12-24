@@ -199,6 +199,26 @@ public sealed record BuildingPlan
         return new BuildingPlan { Name = name, Row = true, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = openings[0].Along, DoorWidth = 1, Clearance = 0.3f };
     }
 
+    /// <summary>Half the ground a house in a quarter of rows takes. All of them are equal, so rows can be laid out before anything is built.</summary>
+    public static Vector2 RowhouseHalf(VillageRecipe recipe) => new Vector2(RowWidth, RowDepth) * recipe.BuildingScale / 2 + new Vector2(PlinthMargin);
+    private const float RowWidth = 7.4f, RowDepth = 6.8f;
+
+    /// <summary>One of many equal houses in a row. Its roof ends flush with its walls, so that a row on even ground has one long roof.</summary>
+    public static BuildingPlan Rowhouse(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var look = style.House with { Length = [RowWidth, RowWidth], Depth = [RowDepth, RowDepth], Overhang = MathF.Min(style.House.Overhang, 0.45f), GableOverhang = PlinthMargin, Hip = [0, 0], Sag = [0, 0], Props = false, Prow = 0 };
+        var hall = RollHall(look, recipe, rng, recipe.BuildingScale);
+        int side = rng.Chance(0.5f) ? 1 : -1;
+        float door = side * hall.Width / 4;
+        var openings = new List<Opening> { new(Face.Front, 0, door, 0, 1.0f, 1.95f, OpeningKind.Door), new(Face.Front, 0, -side * hall.Width * 0.22f, 1.05f, 0.75f, 0.8f, OpeningKind.ShutteredWindow) };
+        if (rng.Chance(0.6f)) openings.Add(new(Face.Back, 0, side * hall.Width * 0.18f, 1.1f, 0.7f, 0.7f, OpeningKind.ShutteredWindow));
+        hall = hall with { BaysX = 3, BaysZ = 2, Openings = openings, ChimneyX = Chimney(hall, -side * hall.Width * 0.12f) };
+        // Nothing breaks the line of the roof.
+        hall = Facade.Dress(hall, style.Facade is { } facade ? facade with { Dormers = 0 } : null, recipe.Facades, seed, recipe.Look == Look.Rich);
+        return new BuildingPlan { Name = name, Row = true, Kind = BuildingKind.House, Hall = hall, Half = Foundation(hall), DoorX = door, DoorWidth = 1, Clearance = 0.3f };
+    }
+
     public static BuildingPlan Barn(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
     {
         var rng = new Rng(seed);

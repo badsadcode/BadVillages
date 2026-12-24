@@ -48,6 +48,7 @@ public sealed partial class Planner
 
         plot = plot with { GateX = GateFor(plot, buildings[0]) };
         _plan.Plots[_plan.Plots.FindIndex(p => p.Id == plot.Id)] = plot;
+        if (plot.Kind == PlotKind.Rowhouse) { FurnishRowhouse(buildings[0], rng); return; }
         if (plot.Kind == PlotKind.Townhouse)
         {
             // Out of the door and into the street.

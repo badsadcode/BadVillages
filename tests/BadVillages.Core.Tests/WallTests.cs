@@ -126,7 +126,7 @@ public class WallTests
                     for (int i = 1; i < m.Lods.Count; i++) Assert.True(m.Lods[i].Mesh.TriangleCount <= m.Lods[i - 1].Mesh.TriangleCount, $"{wall} {m.Name}: {string.Join(", ", m.Lods.Select(l => l.Mesh.TriangleCount))}");
                     Assert.True(m.Lods[2].Mesh.TriangleCount <= m.Lods[0].Mesh.TriangleCount * 0.7f, $"{wall} {m.Name} stays expensive far away");
                 }
-                Assert.InRange(catalog.Models[ids[0]].Lods[0].Mesh.TriangleCount, 20, 260);
+                Assert.InRange(catalog.Models[ids[0]].Lods[0].Mesh.TriangleCount, 20, (int)(260 * MathF.Max(height, 1))); // a higher wall takes more logs
                 Assert.InRange(catalog.Models[ids[0]].Lods[2].Mesh.TriangleCount, 4, 80);
                 Assert.InRange(catalog.Models[ids[4]].Lods[0].Mesh.TriangleCount, 200, 2200);
             }

@@ -20,6 +20,16 @@ public enum Settlement
     Town,
 }
 
+public enum StreetPaving
+{
+    /// <summary>Cobbles in a town, logs between rows of houses, earth everywhere else.</summary>
+    Usual,
+    Earth,
+    Cobbles,
+    /// <summary>Logs side by side, as far as somebody lives along the street.</summary>
+    Logs,
+}
+
 /// <summary>How surfaces are painted. It moves nothing and changes no shape, except that painted shutters get their battens from the texture.</summary>
 public enum Look
 {
@@ -32,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 13;
+    public const int CurrentVersion = 14;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -58,9 +68,11 @@ public sealed record VillageRecipe
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FenceKind? ChapelFence { get; init; }
     public VillageShape Shape { get; init; }
+    /// <summary>What streets are covered with.</summary>
+    public StreetPaving Paving { get; init; }
     /// <summary>Adds a stream to a ready-made shape. A drawn village has the streams somebody drew.</summary>
     public bool Stream { get; init; }
-    /// <summary>Puts a sea beside a ready-made shape. <see cref="VillageShape.Shore"/> always has one, and a drawn village has the coast somebody drew.</summary>
+    /// <summary>Puts a sea beside a ready-made shape. A shore and a gród always have one, and a drawn village has the coast somebody drew.</summary>
     public bool Sea { get; init; }
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -127,6 +139,29 @@ public sealed record VillageRecipe
     public float Fields { get; init; } = 0.8f;
     public float Trees { get; init; } = 0.6f;
 
+    /// <summary>What a settlement of some shape looks like before anybody turns a knob.</summary>
+    public static VillageRecipe Usual(Settlement settlement, VillageShape shape)
+    {
+        var r = Usual(settlement);
+        var (homes, size) = settlement switch { Settlement.Hamlet => (12, 170), Settlement.Town => (76, 280), _ => (38, 220) };
+        return shape != VillageShape.Grod ? r : r with
+        {
+            Shape = shape, CityWall = CityWall.Timber, StreetWidth = 3.5f, Beach = 3, Huts = 3, Piers = 2, Relief = MathF.Min(r.Relief, 8), Spacing = 2.5f, Farms = 0.6f,
+            Homes = homes, Size = size,
+        };
+    }
+
+    /// <summary>The recipe with another shape. Settings nobody has changed move to what is usual for it.</summary>
+    public VillageRecipe Shaped(VillageShape shape)
+    {
+        VillageRecipe from = Usual(Settlement, Shape), to = Usual(Settlement, shape);
+        var result = this with { Shape = shape, CityWall = CityWall == from.CityWall ? to.CityWall : CityWall };
+        // Somebody who starts to draw keeps everything as it is.
+        return shape == VillageShape.Drawn ? this with { Shape = shape } : Moved(result, from, to);
+    }
+
+    private VillageRecipe Moved(VillageRecipe result, VillageRecipe from, VillageRecipe to) => VillageParameters.All.Aggregate(result, (r, p) => p.Get(this) == p.Get(from) ? p.With(r, p.Get(to)) : r);
+
     /// <summary>What a settlement looks like before anybody turns a knob.</summary>
     public static VillageRecipe Usual(Settlement settlement) => settlement switch
     {
@@ -142,12 +177,12 @@ public sealed record VillageRecipe
     /// <summary>Turns this place into another kind of settlement. Settings somebody has changed stay as they are.</summary>
     public VillageRecipe As(Settlement settlement)
     {
-        VillageRecipe from = Usual(Settlement), to = Usual(settlement);
+        VillageRecipe from = Usual(Settlement, Shape), to = Usual(settlement, Shape);
         var result = this with
         {
             Settlement = settlement, Landmark = Landmark == from.Landmark ? to.Landmark : Landmark, Trades = Trades == from.Trades ? to.Trades : Trades, Shape = Shape == from.Shape ? to.Shape : Shape,
         };
-        return VillageParameters.All.Aggregate(result, (r, p) => p.Get(this) == p.Get(from) ? p.With(r, p.Get(to)) : r);
+        return Moved(result, from, to);
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
@@ -192,6 +227,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(CityWall)) throw new FormatException($"Unknown city wall '{CityWall}'.");
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
+        if (!Enum.IsDefined(Paving)) throw new FormatException($"Unknown paving '{Paving}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
         var sound = this with { Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };

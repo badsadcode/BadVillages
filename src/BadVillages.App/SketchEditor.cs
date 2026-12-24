@@ -7,7 +7,7 @@ using BadVillages.Core;
 
 namespace BadVillages.App;
 
-public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast }
+public enum SketchTool { Move, Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows }
 
 /// <summary>
 /// Draws the village's sketch over the 3D view and lets people change it. It never takes the mouse itself: the
@@ -19,7 +19,7 @@ public sealed class SketchEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
     private static readonly Dictionary<SketchKind, Color> Colors = new()
     {
-        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"),
+        [SketchKind.Road] = Color.Parse("#F0C15A"), [SketchKind.Track] = Color.Parse("#E39A5B"), [SketchKind.Green] = Color.Parse("#9BE05C"), [SketchKind.Pond] = Color.Parse("#62BDF2"), [SketchKind.Stream] = Color.Parse("#62BDF2"), [SketchKind.Square] = Color.Parse("#D9D2C4"), [SketchKind.Wall] = Color.Parse("#E5806F"), [SketchKind.Coast] = Color.Parse("#3FD0C9"), [SketchKind.Rows] = Color.Parse("#C79BE8"),
     };
 
     private readonly Dictionary<SketchShape, Vector2[]> _curves = [];
@@ -49,7 +49,7 @@ public sealed class SketchEditor : Control
 
     public bool Drafting => _draft.Count > 0;
     public bool HasSelection => _shape >= 0;
-    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square or SketchTool.Wall;
+    private bool Areas => _tool is SketchTool.Green or SketchTool.Pond or SketchTool.Square or SketchTool.Wall or SketchTool.Rows;
 
     public SketchTool Tool
     {
@@ -363,7 +363,7 @@ public sealed class SketchEditor : Control
 
     private void Line(DrawingContext context, Vector2[] curve, SketchKind kind, bool strong)
     {
-        bool area = kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square;
+        bool area = kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Rows;
         var color = Colors[kind];
         var geometry = new StreamGeometry();
         using (var g = geometry.Open())

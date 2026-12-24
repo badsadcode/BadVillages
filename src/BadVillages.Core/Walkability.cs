@@ -28,8 +28,11 @@ public sealed class Walkability
             Block(new Obb((f.From + f.To) / 2, new Vector2(d.Length() / 2, 0.08f), MathF.Atan2(-d.Y, d.X)));
         }
 
+        if (plan.Ponds.Count > 0)
+            for (int i = 0; i < blocked.Length; i++) blocked[i] |= plan.IsWet(Point(i));
+
         var queue = new Queue<int>();
-        foreach (var p in plan.Street.Points)
+        foreach (var p in plan.Streets.Concat(plan.Tracks).SelectMany(r => r.Points))
             if (t.Inside(p, 1) && Index(p) is var i && !blocked[i] && !_reached[i]) { _reached[i] = true; queue.Enqueue(i); }
         while (queue.TryDequeue(out int i))
         {

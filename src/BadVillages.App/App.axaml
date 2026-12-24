@@ -35,13 +35,24 @@
       <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter>
     </Style>
     <Style Selector="ListBox.segments ListBoxItem"><Setter Property="Padding" Value="9,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ListBox.shapes">
+      <Setter Property="Background" Value="{StaticResource Raised}" /><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="2" />
+      <Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></Setter>
+    </Style>
+    <Style Selector="ListBox.shapes ListBoxItem"><Setter Property="Padding" Value="2,6,2,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ListBox.shapes TextBlock"><Setter Property="FontSize" Value="11.5" /><Setter Property="HorizontalAlignment" Value="Center" /></Style>
+    <Style Selector="ListBox.shapes Path">
+      <Setter Property="Stroke" Value="{StaticResource Ink}" /><Setter Property="StrokeThickness" Value="2" /><Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="Width" Value="28" /><Setter Property="Height" Value="21" /><Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton:checked:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#EBBB60" /></Style>
     <Style Selector="ToggleButton.lock">
       <Setter Property="Background" Value="Transparent" /><Setter Property="Padding" Value="3" /><Setter Property="Opacity" Value="0.35" />
       <Setter Property="Width" Value="22" /><Setter Property="Height" Value="22" />
     </Style>
     <Style Selector="ToggleButton.lock:pointerover"><Setter Property="Opacity" Value="0.8" /></Style>
     <Style Selector="ToggleButton.lock:checked"><Setter Property="Opacity" Value="1" /></Style>
-    <Style Selector="ToggleButton.lock:checked /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="ToggleButton.lock:checked /template/ ContentPresenter, ToggleButton.lock:checked:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /></Style>
     <Style Selector="ToggleButton.lock PathIcon"><Setter Property="Width" Value="11" /><Setter Property="Height" Value="13" /></Style>
     <Style Selector="ToggleButton.lock:checked PathIcon"><Setter Property="Foreground" Value="{StaticResource Straw}" /></Style>
   </Application.Styles>

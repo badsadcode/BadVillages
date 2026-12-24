@@ -5,14 +5,14 @@ namespace BadVillages.Rendering;
 
 /// <summary>What the renderer shows: a village on its slab of land, or one model on a lawn.</summary>
 public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instance> Instances, IReadOnlyList<MeshData> Ground, Image GroundTexture, Image Atlas,
-    MeshData Skirt, Vector3 Center, float Radius, int SpinningModel, Func<Vector2, float> HeightAt)
+    MeshData? Water, MeshData Skirt, Vector3 Center, float Radius, int SpinningModel, Func<Vector2, float> HeightAt, float LandSize = 0)
 {
     public static ViewScene Of(Village village)
     {
         var t = village.Plan.Terrain;
         float half = t.Size / 2, middle = t.HeightAt(Vector2.Zero);
-        return new ViewScene(village.Models, village.Instances, village.Ground, village.GroundTexture, village.Atlas, Edge(t), new Vector3(0, middle, 0), half * 1.35f,
-            village.Plan.Catalog["WindmillSails"], p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))));
+        return new ViewScene(village.Models, village.Instances, village.Ground, village.GroundTexture, village.Atlas, village.Water.TriangleCount > 0 ? village.Water : null, Edge(t), new Vector3(0, middle, 0), half * 1.35f,
+            village.Plan.Catalog["WindmillSails"], p => t.HeightAt(Vector2.Clamp(p, new(-half), new(half))), t.Size);
     }
 
     public static ViewScene Of(Village village, int model)
@@ -28,7 +28,7 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
         var b = new MeshBuilder();
         b.Lathe([new(size * 1.1f, ground - size * 0.05f), new(size * 1.12f, ground)], 48, Core.Atlas.Stone);
         Disc(b, size * 1.12f, ground);
-        return new ViewScene(village.Models, instances, [], village.GroundTexture, village.Atlas, b.Build(), new Vector3(0, (ground + max.Y) / 2, 0), size * 0.62f, sails, _ => ground);
+        return new ViewScene(village.Models, instances, [], village.GroundTexture, village.Atlas, null, b.Build(), new Vector3(0, (ground + max.Y) / 2, 0), size * 0.62f, sails, _ => ground);
     }
 
     private static void Disc(MeshBuilder b, float r, float y)

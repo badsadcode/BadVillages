@@ -69,12 +69,29 @@ public sealed partial class MainWindow : Window
 
         StyleList.SelectionChanged += (_, _) => { if (!_updating && StyleList.SelectedIndex >= 0) _session.Edit("style", r => r with { Style = BuildingStyle.All[StyleList.SelectedIndex].Id }); };
         LandmarkList.SelectionChanged += (_, _) => { if (!_updating && LandmarkList.SelectedIndex >= 0) _session.Edit("landmark", r => r with { Landmark = (Landmark)LandmarkList.SelectedIndex }); };
+        ShapeList.SelectionChanged += (_, _) => { if (!_updating && ShapeList.SelectedIndex >= 0) PickShape((VillageShape)ShapeList.SelectedIndex); };
+        Viewport.Editor = Sketcher;
+        Viewport.Moved += Sketcher.InvalidateVisual;
+        Sketcher.Viewport = Viewport;
+        // A ready-made shape is only known once its village is built.
+        Sketcher.Ready = () => _session.Recipe.Shape == VillageShape.Drawn || !_session.Busy;
+        Sketcher.Changed += sketch => _session.Replace(_session.Recipe with { Shape = VillageShape.Drawn, Sketch = sketch });
+        Sketcher.Refused += Status;
+        Sketcher.StateChanged += ShowDrawing;
+        DrawButton.IsCheckedChanged += (_, _) => Draw(DrawButton.IsChecked == true);
+        DoneButton.Click += (_, _) => DrawButton.IsChecked = false;
+        ToolList.SelectedIndex = 0;
+        ToolList.SelectionChanged += (_, _) => { if (ToolList.SelectedIndex >= 0) Sketcher.Tool = (SketchTool)ToolList.SelectedIndex; Viewport.Focus(); };
+        FinishButton.Click += (_, _) => { Sketcher.Finish(); Viewport.Focus(); };
+        DeleteButton.Click += (_, _) => { Sketcher.DeleteSelected(); Viewport.Focus(); };
+        ClearButton.Click += (_, _) => { Sketcher.Reset(); _session.Replace(_session.Recipe with { Shape = VillageShape.Drawn, Sketch = Sketch.Empty }); ToolList.SelectedIndex = (int)SketchTool.Road; };
         ModeList.SelectionChanged += (_, _) => Viewport.Mode = (ViewMode)Math.Max(ModeList.SelectedIndex, 0);
         LevelList.SelectionChanged += (_, _) => { Viewport.Level = Math.Max(LevelList.SelectedIndex, 0) - 1; ShowCost(); };
         ShownBox.SelectionChanged += (_, _) =>
         {
             if (_updating || ShownBox.SelectedItem is not string name) return;
             _shown = ShownBox.SelectedIndex == 0 ? "" : name;
+            if (_shown != "") DrawButton.IsChecked = false;
             ShowScene(true);
         };
         AnimateBox.IsCheckedChanged += (_, _) => Viewport.Animate = AnimateBox.IsChecked == true;
@@ -84,7 +101,7 @@ public sealed partial class MainWindow : Window
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style });
+        ResetButton.Click += (_, _) => _session.Replace(new VillageRecipe { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Sketch = _session.Recipe.Sketch });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -106,6 +123,46 @@ public sealed partial class MainWindow : Window
         else _session.Replace(_session.Recipe with { Seed = _session.NewSeed(_session.Recipe) });
     }
 
+    // ---------------------------------------------------------------- shape
+
+    private void PickShape(VillageShape shape) => _session.Edit("shape", r => r with
+    {
+        Shape = shape,
+        // Somebody who has not drawn anything yet starts from what is on the screen.
+        Sketch = shape == VillageShape.Drawn ? r.Sketch ?? _session.Village?.Plan.Sketch : r.Sketch,
+    });
+
+    private void Draw(bool on)
+    {
+        if (on && _shown != "") ShownBox.SelectedIndex = 0;
+        Sketcher.Reset();
+        Sketcher.IsVisible = DrawBar.IsVisible = on;
+        ShowDrawing();
+        if (!on || _session.Village is not { } village) return;
+        ShowSketch();
+        // From above, but not so far that the roads become threads.
+        var (eye, target) = Cameras.Get(village, "top");
+        Viewport.Look(eye, target);
+        Viewport.Focus();
+    }
+
+    private void ShowSketch()
+    {
+        var r = _session.Recipe;
+        if (r.Shape == VillageShape.Drawn) Sketcher.Show(r.Sketch ?? Sketch.Empty);
+        else if (_session.Village is { } village) Sketcher.Show(village.Plan.Sketch);
+    }
+
+    private void ShowDrawing()
+    {
+        FinishButton.IsEnabled = Sketcher.Drafting;
+        DeleteButton.IsEnabled = Sketcher.HasSelection;
+        HintText.Text = !Sketcher.IsVisible ? "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame"
+            : Sketcher.Tool == SketchTool.Move ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes. Right-drag moves the view, scroll zooms"
+            : Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line"
+            : "Click point by point, or hold the button and draw in one stroke. Right-drag moves the view, scroll zooms";
+    }
+
     // ---------------------------------------------------------------- display
 
     private void ShowRecipe()
@@ -115,6 +172,8 @@ public sealed partial class MainWindow : Window
         if (NameBox.Text != r.Name) NameBox.Text = r.Name;
         StyleList.SelectedIndex = BuildingStyle.All.ToList().FindIndex(s => s.Id == r.Style);
         LandmarkList.SelectedIndex = (int)r.Landmark;
+        ShapeList.SelectedIndex = (int)r.Shape;
+        if (r.Shape == VillageShape.Drawn) ShowSketch();
         SeedBox.Value = r.Seed;
         UndoButton.IsEnabled = _session.CanUndo;
         RedoButton.IsEnabled = _session.CanRedo;
@@ -130,6 +189,7 @@ public sealed partial class MainWindow : Window
         BusyText.IsVisible = _session.Busy;
         if (_session.Village is not { } village || village == _onScreen) return;
         _onScreen = village;
+        ShowSketch();
         _updating = true;
         var names = new List<string> { "Whole village" };
         names.AddRange(village.Models.Select(m => m.Name));
@@ -165,7 +225,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         var cost = village.Cost(level);
-        CostText.Text = $"LOD{level} everywhere: {cost.Triangles:N0} triangles, {cost.GroundTriangles:N0} of them ground  ·  {cost.Batches} draw calls if the engine batches copies, {cost.Objects:N0} if not  ·  2 materials  ·  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings";
+        CostText.Text = $"LOD{level} everywhere: {cost.Triangles:N0} triangles, {cost.GroundTriangles:N0} of them ground  ·  {cost.Batches} draw calls if the engine batches copies, {cost.Objects:N0} if not  ·  {(village.Water.TriangleCount > 0 ? 3 : 2)} materials  ·  {village.Plan.Homes} homes, {village.Plan.Buildings.Count} buildings";
     }
 
     /// <summary>Little maps of what other seeds give with the current settings.</summary>

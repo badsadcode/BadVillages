@@ -26,6 +26,17 @@ public sealed class GlbBuilder
         return _materials.Count - 1;
     }
 
+    /// <summary>Still water: dark, smooth and a little see-through.</summary>
+    public int Water(string name)
+    {
+        _materials.Add(new JsonObject
+        {
+            ["name"] = name, ["alphaMode"] = "BLEND",
+            ["pbrMetallicRoughness"] = new JsonObject { ["baseColorFactor"] = new JsonArray(0.035f, 0.075f, 0.08f, 0.86f), ["metallicFactor"] = 0, ["roughnessFactor"] = 0.08f },
+        });
+        return _materials.Count - 1;
+    }
+
     public int Mesh(string name, MeshData mesh, int material)
     {
         int count = mesh.Vertices.Length;

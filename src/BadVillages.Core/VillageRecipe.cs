@@ -8,7 +8,7 @@ public enum Landmark { None, Chapel, Windmill, Both }
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -20,6 +20,10 @@ public sealed record VillageRecipe
     public ulong Seed { get; init; } = 1;
     public string Style { get; init; } = "slavic";
     public Landmark Landmark { get; init; } = Landmark.Both;
+    public VillageShape Shape { get; init; }
+    /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Sketch? Sketch { get; init; }
 
     public float Size { get; init; } = 200;
     public float Relief { get; init; } = 14;
@@ -52,7 +56,7 @@ public sealed record VillageRecipe
     {
         var recipe = JsonSerializer.Deserialize<VillageRecipe>(json, Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
-        return recipe.Checked();
+        return recipe.Checked() with { Version = CurrentVersion };
     }
 
     /// <summary>The recipe with every number in range. Throws if the style does not exist.</summary>
@@ -60,6 +64,7 @@ public sealed record VillageRecipe
     {
         _ = BuildingStyle.Find(Style);
         if (!Enum.IsDefined(Landmark)) throw new FormatException($"Unknown landmark '{Landmark}'.");
+        if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         return VillageParameters.All.Aggregate(this, (r, p) => p.With(r, p.Get(r)));
     }
 }
@@ -86,7 +91,7 @@ public static class VillageParameters
         new("hills", "Land", "Hill size", "Metres from one hill to the next. Small values make steep land", 50, 200, 5, r => r.HillSize, (r, v) => r with { HillSize = v }),
         new("roughness", "Land", "Roughness", "Small bumps, in metres", 0, 1.5f, 0.05f, r => r.Roughness, (r, v) => r with { Roughness = v }),
         new("street", "Street", "Width", "Metres", 3, 9, 0.25f, r => r.StreetWidth, (r, v) => r with { StreetWidth = v }),
-        new("bend", "Street", "Bend", "How far the street wanders from a straight line", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
+        new("bend", "Street", "Bend", "How far roads wander from a straight line and rings from a circle. Drawn roads stay as drawn", 0, 1, 0.05f, r => r.StreetBend, (r, v) => r with { StreetBend = v }),
         new("homes", "Plots", "Homes", "How many to build, if they fit", 2, 30, 1, r => r.Homes, (r, v) => r with { Homes = v }),
         new("plotwidth", "Plots", "Plot width", "Metres along the street", 16, 32, 0.5f, r => r.PlotWidth, (r, v) => r with { PlotWidth = v }),
         new("plotdepth", "Plots", "Plot depth", "Metres back from the street", 22, 46, 0.5f, r => r.PlotDepth, (r, v) => r with { PlotDepth = v }),

@@ -32,6 +32,11 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     public int Level { get => _level; set { _level = value; RequestNextFrameRendering(); } }
     public bool Animate { get => _animate; set { _animate = value; RequestNextFrameRendering(); } }
 
+    /// <summary>Gets every mouse and key event first.</summary>
+    public SketchEditor? Editor { get; set; }
+
+    /// <summary>The camera moved or the land changed.</summary>
+    public event Action? Moved;
     public event Action<FrameStats>? FrameRendered;
     public event Action<string>? Failed;
 
@@ -45,7 +50,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         _upload = true;
         if (frame) Frame();
         else LiftTarget();
-        RequestNextFrameRendering();
+        Redraw();
     }
 
     public void Frame()
@@ -62,7 +67,52 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         _yaw = MathF.Atan2(back.X, back.Z);
         _pitch = MathF.Asin(Math.Clamp(back.Y / _distance, -1, 1));
         _target = target;
+        Redraw();
+    }
+
+    private void Redraw()
+    {
         RequestNextFrameRendering();
+        Moved?.Invoke();
+    }
+
+    private Vector3 Eye
+    {
+        get
+        {
+            var eye = _target + new Vector3(MathF.Sin(_yaw) * MathF.Cos(_pitch), MathF.Sin(_pitch), MathF.Cos(_yaw) * MathF.Cos(_pitch)) * _distance;
+            // Never under the hill.
+            if (_scene is not null) eye.Y = MathF.Max(eye.Y, _scene.HeightAt(new Vector2(eye.X, eye.Z)) + 0.5f);
+            return eye;
+        }
+    }
+
+    // ---------------------------------------------------------------- between the screen and the land
+
+    /// <summary>Where a place on the land is on the screen, or null if it is behind the camera.</summary>
+    public Point? Project(Vector2 place)
+    {
+        if (_scene is null || Bounds.Height < 1) return null;
+        var view = Vector3.Transform(new Vector3(place.X, _scene.HeightAt(place) + 0.1f, place.Y), Matrix4x4.CreateLookAt(Eye, _target, Vector3.UnitY));
+        if (view.Z > -0.1f) return null;
+        double scale = Bounds.Height / 2 / MathF.Tan(View.FieldOfView / 2) / -view.Z;
+        return new Point(Bounds.Width / 2 + view.X * scale, Bounds.Height / 2 - view.Y * scale);
+    }
+
+    /// <summary>The place on the land under a point of the screen. Beside the land, the closest place on its border.</summary>
+    public Vector2 Pick(Point point)
+    {
+        if (_scene is null || Bounds.Height < 1) return Vector2.Zero;
+        var eye = Eye;
+        float tan = MathF.Tan(View.FieldOfView / 2) / (float)(Bounds.Height / 2);
+        Matrix4x4.Invert(Matrix4x4.CreateLookAt(eye, _target, Vector3.UnitY), out var camera);
+        var ray = Vector3.Normalize(Vector3.TransformNormal(new Vector3((float)(point.X - Bounds.Width / 2) * tan, (float)(Bounds.Height / 2 - point.Y) * tan, -1), camera));
+        float half = _scene.LandSize / 2, near = 0, far = 0, end = _distance + _scene.Radius * 4;
+        bool Below(float t) => eye.Y + ray.Y * t < _scene.HeightAt(new Vector2(eye.X + ray.X * t, eye.Z + ray.Z * t));
+        while (far < end && !Below(far)) (near, far) = (far, far + 1);
+        for (int i = 0; i < 12; i++)
+            if (Below((near + far) / 2)) far = (near + far) / 2; else near = (near + far) / 2;
+        return Vector2.Clamp(new Vector2(eye.X + ray.X * far, eye.Z + ray.Z * far), new Vector2(-half), new Vector2(half));
     }
 
     protected override void OnOpenGlInit(GlInterface gl)
@@ -89,9 +139,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         try
         {
             if (_upload) { _renderer.Upload(_scene); _upload = false; }
-            var eye = _target + new Vector3(MathF.Sin(_yaw) * MathF.Cos(_pitch), MathF.Sin(_pitch), MathF.Cos(_yaw) * MathF.Cos(_pitch)) * _distance;
-            // Never under the hill.
-            eye.Y = MathF.Max(eye.Y, _scene.HeightAt(new Vector2(eye.X, eye.Z)) + 0.5f);
+            var eye = Eye;
             var stats = _renderer.Render(new View((uint)framebuffer, width, height, eye, _target, _mode, _level, _animate ? (float)now.TotalSeconds : 0));
             if (now - _lastReport > TimeSpan.FromMilliseconds(250))
             {
@@ -115,7 +163,9 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         if (_keys.Contains(Key.S) || _keys.Contains(Key.Down)) move -= Ahead;
         if (_keys.Contains(Key.D) || _keys.Contains(Key.Right)) move += Right;
         if (_keys.Contains(Key.A) || _keys.Contains(Key.Left)) move -= Right;
-        if (move != Vector3.Zero) MoveTarget(Vector3.Normalize(move) * seconds * MathF.Max(5, _distance * 0.7f));
+        if (move == Vector3.Zero) return;
+        MoveTarget(Vector3.Normalize(move) * seconds * MathF.Max(5, _distance * 0.7f));
+        Dispatcher.UIThread.Post(() => Moved?.Invoke());
     }
 
     private void MoveTarget(Vector3 by)
@@ -136,7 +186,9 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         Focus();
         _lastPointer = e.GetPosition(this);
         e.Pointer.Capture(this);
-        if (e.ClickCount == 2) Frame();
+        bool left = e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed;
+        if (left && Editor?.Press(_lastPointer, e.ClickCount) == true) return;
+        if (left && e.ClickCount == 2) Frame();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -144,6 +196,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
         var p = e.GetCurrentPoint(this);
         var delta = p.Position - _lastPointer;
         _lastPointer = p.Position;
+        if (Editor?.Move(p.Position, p.Properties.IsLeftButtonPressed) == true) return;
         if (p.Properties.IsLeftButtonPressed)
         {
             _yaw -= (float)delta.X * 0.007f;
@@ -156,20 +209,25 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
             MoveTarget((Right * (float)-delta.X + Ahead * (float)delta.Y * (1 + 0.6f * (1 - MathF.Sin(MathF.Max(_pitch, 0))))) * scale);
         }
         else return;
-        RequestNextFrameRendering();
+        Redraw();
     }
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e) => e.Pointer.Capture(null);
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        e.Pointer.Capture(null);
+        if (e.InitialPressMouseButton == MouseButton.Left) Editor?.Release(e.GetPosition(this));
+    }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         _distance = Math.Clamp(_distance * MathF.Pow(0.88f, (float)e.Delta.Y), 1.5f, 900);
         e.Handled = true;
-        RequestNextFrameRendering();
+        Redraw();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        if (Editor?.Press(e.Key, e.KeyModifiers) == true) { e.Handled = true; return; }
         if (e.KeyModifiers == KeyModifiers.None && e.Key is Key.W or Key.A or Key.S or Key.D or Key.Up or Key.Down or Key.Left or Key.Right)
         {
             if (e.KeyModifiers != KeyModifiers.None) return;

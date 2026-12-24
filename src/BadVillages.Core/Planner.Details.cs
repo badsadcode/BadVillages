@@ -8,8 +8,9 @@ public sealed partial class Planner
 
     private void MarkRoads()
     {
-        _occupied.Take(_plan.Street, _recipe.StreetWidth / 2 + 0.4f);
-        if (_plan.Lane is { } lane) _occupied.Take(lane, _plan.LaneWidth / 2 + 0.3f);
+        foreach (var street in _plan.Streets) _occupied.Take(street, _recipe.StreetWidth / 2 + 0.4f);
+        foreach (var track in _plan.Tracks) _occupied.Take(track, _plan.LaneWidth / 2 + 0.3f);
+        foreach (var pond in _plan.Ponds) _occupied.Take(pond.Shore, 0.5f);
         foreach (var b in _plan.Buildings)
         {
             _occupied.Take(b.Footprint.Grow(0.35f));
@@ -45,8 +46,8 @@ public sealed partial class Planner
         }
         buildings = [.. _plan.Buildings.Where(b => b.Plot == plot.Id)];
         // The way from the gate to the road.
-        var (_, along) = _plan.Street.Closest(plot.Gate);
-        var out_ = new Polyline([plot.Gate, _plan.Street.At(along).Position]);
+        var (street, _, along) = _plan.Nearest(plot.Gate);
+        var out_ = new Polyline([plot.Gate, street.At(along).Position]);
         _plan.Paths.Add(out_);
         _occupied.Take(out_, 0.7f);
 
@@ -148,8 +149,8 @@ public sealed partial class Planner
     private void FurnishGreen(Plot plot, Rng rng)
     {
         var well = plot.Area.ToWorld(rng.Signed() * 2, 0.5f);
-        var (_, along) = _plan.Street.Closest(well);
-        var path = new Polyline([_plan.Street.At(along).Position, well]);
+        var (street, _, along) = _plan.Nearest(well);
+        var path = new Polyline([street.At(along).Position, well]);
         _plan.Paths.Add(path);
         Prop("Well", well, plot.Area.Yaw, new Vector2(1.3f, 1.2f), 1, new Vector2(1.1f, 0.95f));
         _occupied.Take(path, 0.8f);
@@ -197,10 +198,13 @@ public sealed partial class Planner
     {
         var rng = Stream(500);
         foreach (var plot in _plan.Plots) _occupied.Take(plot.Area.Grow(1.5f));
-        if (_style.Shrine)
+        // A shrine greets whoever comes in from outside.
+        bool AtBorder(Vector2 p) => !_terrain.Inside(p, _recipe.Size * 0.1f);
+        if (_style.Shrine && _plan.Streets.FirstOrDefault(s => !s.IsLoop && (AtBorder(s.Points[0]) || AtBorder(s.Points[^1]))) is { } street)
             foreach (float at in (float[])[14, -14, 20, -20, 26, -26, 34, -34])
             {
-                var (p, t) = _plan.Street.At(at < 0 ? _plan.Street.Length + at : at);
+                if (!AtBorder(at < 0 ? street.Points[^1] : street.Points[0])) continue;
+                var (p, t) = street.At(at < 0 ? street.Length + at : at);
                 var away = new Vector2(-t.Y, t.X) * (at < 0 ? -1 : 1);
                 if (Prop("Shrine", p + away * (_recipe.StreetWidth / 2 + 1.6f), MathF.Atan2(-away.X, -away.Y), new Vector2(0.6f), 1)) break;
             }

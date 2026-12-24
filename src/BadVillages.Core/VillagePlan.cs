@@ -38,6 +38,9 @@ public sealed record PlacedBuilding(int Plot, int Model, BuildingPlan Plan, Obb 
 /// <param name="Gap">The opening of a gate rather than a panel.</param>
 public readonly record struct FenceRun(Vector2 From, Vector2 To, FenceKind Kind, bool Gap = false);
 
+/// <param name="Level">World height of the water.</param>
+public sealed record Pond(Polygon Shore, float Level);
+
 public sealed record Field(Obb Area, ulong Seed);
 
 public readonly record struct Instance(int Model, Vector3 Position, Quaternion Rotation, Vector3 Scale)
@@ -52,7 +55,14 @@ public sealed class VillagePlan
     public required BuildingStyle Style { get; init; }
     public required Catalog Catalog { get; init; }
     public required Terrain Terrain { get; init; }
-    public required Polyline Street { get; init; }
+    /// <summary>What the village was built from. Drawing this by hand gives practically the same village.</summary>
+    public required Sketch Sketch { get; init; }
+    /// <summary>Roads with plots along them. None if nobody has drawn one yet.</summary>
+    public required IReadOnlyList<Polyline> Streets { get; init; }
+    /// <summary>Narrow ways without plots, the one to the windmill included.</summary>
+    public required List<Polyline> Tracks { get; init; }
+    public required IReadOnlyList<Polygon> Greens { get; init; }
+    public List<Pond> Ponds { get; } = [];
     /// <summary>The track to the windmill.</summary>
     public Polyline? Lane { get; set; }
     public List<Plot> Plots { get; } = [];
@@ -69,5 +79,34 @@ public sealed class VillagePlan
     public List<string> Notes { get; } = [];
 
     public int Homes => Plots.Count(p => p.Kind is PlotKind.Home or PlotKind.Farm);
+    /// <summary>The closest street, how far away its middle is, and how far along it.</summary>
+    public (Polyline Street, float Distance, float Along) Nearest(Vector2 p)
+    {
+        (Polyline, float, float)? best = null;
+        foreach (var street in Streets)
+            if (street.Closest(p) is var (distance, along) && !(best?.Item2 <= distance)) best = (street, distance, along);
+        return best ?? throw new InvalidOperationException("This village has no streets.");
+    }
+
+    /// <summary>Metres to the nearest shore, negative in the water. Beyond 20 m only roughly right.</summary>
+    public float ToWater(Vector2 p) => Ponds.Count == 0 ? 1000 : Ponds.Min(w => w.Shore.Distance(p, 20));
+
+    /// <summary>Whether water covers this spot. A dam through a pond is dry.</summary>
+    public bool IsWet(Vector2 p) => Ponds.Any(w => w.Shore.Contains(p) && Terrain.HeightAt(p) < w.Level);
+
+    /// <summary>One flat mesh for all ponds. It reaches a little under the banks, which hide its edge.</summary>
+    public MeshData BuildWater()
+    {
+        var vertices = new List<Vertex>();
+        var indices = new List<int>();
+        foreach (var pond in Ponds)
+        {
+            int first = vertices.Count;
+            vertices.AddRange(pond.Shore.Points.Select(p => new Vertex(new Vector3(p.X, pond.Level, p.Y), Vector3.UnitY, p / 4, 0xFFFFFFFF)));
+            indices.AddRange(pond.Shore.Triangulate().Select(i => i + first));
+        }
+        return new MeshData([.. vertices], [.. indices]);
+    }
+
     public float LaneWidth => MathF.Min(2.6f, Recipe.StreetWidth);
 }

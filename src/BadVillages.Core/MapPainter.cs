@@ -16,6 +16,7 @@ public static class MapPainter
             for (int x = 0; x < big.Width; x++)
             {
                 var p = t.PointAt(0, 0) + new Vector2(x + 0.5f, y + 0.5f) * pixel;
+                if (plan.IsWet(p)) { big.Set(x, y, new Vector3(0.10f, 0.19f, 0.24f)); continue; }
                 var slope = new Vector2(t.HeightAt(p + new Vector2(1.5f, 0)) - t.HeightAt(p - new Vector2(1.5f, 0)), t.HeightAt(p + new Vector2(0, 1.5f)) - t.HeightAt(p - new Vector2(0, 1.5f))) / 3;
                 big.Set(x, y, big.Get(x, y) * Math.Clamp(1.05f - (slope.X + slope.Y) * 0.9f, 0.5f, 1.4f));
             }

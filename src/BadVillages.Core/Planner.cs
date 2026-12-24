@@ -27,12 +27,18 @@ public sealed partial class Planner
         _style = BuildingStyle.Find(recipe.Style);
         _catalog = new Catalog(recipe, _style);
         _terrain = Terrain.Create(recipe, land);
-        _plan = new VillagePlan { Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Street = LayStreet() };
+        var (sketch, streets) = ReadSketch();
+        _plan = new VillagePlan
+        {
+            Recipe = recipe, Style = _style, Catalog = _catalog, Terrain = _terrain, Sketch = sketch, Streets = streets,
+            Tracks = [.. sketch.Of(SketchKind.Track).Select(s => s.ToLine())], Greens = [.. sketch.Of(SketchKind.Green).Select(s => s.ToArea())],
+        };
     }
 
     private VillagePlan Run()
     {
-        GradeRoad(_plan.Street, _recipe.StreetWidth);
+        GradeRoads();
+        DigPonds();
         DividePlots();
         if (_recipe.Landmark is Landmark.Windmill or Landmark.Both) PlaceWindmill();
         foreach (var plot in _plan.Plots.ToList()) PlaceBuildings(plot);
@@ -41,139 +47,118 @@ public sealed partial class Planner
         LevelGround();
         foreach (var plot in _plan.Plots.Where(p => p.Kind is not (PlotKind.Green or PlotKind.Windmill))) EaseEntrance(plot);
         _terrain.SnapToLand();
+        SettlePonds();
         SetFloors();
         _occupied = new Occupancy(_terrain);
         MarkRoads();
         foreach (var plot in _plan.Plots.ToList()) FurnishPlot(plot);
+        FurnishGreens();
         LayFields();
         Scatter();
         RemoveUnreachable();
         PlaceInstances();
-        if (_plan.Homes < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Homes} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
+        if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
+        else if (_plan.Homes < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Homes} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
         return _plan;
     }
 
     private Rng Stream(int salt) => new(Rng.Key(_seed, salt));
 
-    // ---------------------------------------------------------------- street
-
-    private Polyline LayStreet()
-    {
-        var rng = Stream(200);
-        float angle = rng.Range(-0.6f, 0.6f) + (rng.Chance(0.5f) ? MathF.PI / 2 : 0), half = _recipe.Size / 2;
-        var along = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-        var across = new Vector2(-along.Y, along.X);
-        float reach = half / MathF.Max(MathF.Abs(along.X), MathF.Abs(along.Y));
-        float Bend(float share) => rng.Signed() * _recipe.StreetBend * half * share;
-        Vector2 Inside(Vector2 p) => Vector2.Clamp(p, new Vector2(-half), new Vector2(half));
-        Vector2 start = Inside(-along * reach + across * Bend(0.3f)), end = Inside(along * reach + across * Bend(0.3f));
-        var middle = across * Bend(0.45f);
-        float border = half * 0.25f;
-        float Penalty(Vector2 p) => 2.5f * Curve.Smooth(border, 0, half - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y))) * Curve.Smooth(10, 40, MathF.Min(Vector2.Distance(p, start), Vector2.Distance(p, end)));
-        // A straight street ignores the hills; a bent one looks for the easy way around them.
-        float aversion = 160 * _recipe.StreetBend;
-        var route = PathFinder.Route(_terrain, start, middle, 4, aversion, Penalty)!;
-        route.AddRange(PathFinder.Route(_terrain, middle, end, 4, aversion, Penalty)!.Skip(1));
-        return PathFinder.Soften(route, 22, 2);
-    }
-
-    /// <summary>Flattens the ground across a road and evens it out along it.</summary>
-    private void GradeRoad(Polyline road, float width)
-    {
-        const float step = 2;
-        int n = (int)(road.Length / step) + 1;
-        var raw = Enumerable.Range(0, n + 1).Select(i => _terrain.HeightAt(road.At(i * step).Position)).ToArray();
-        var even = new float[raw.Length];
-        for (int i = 0; i < raw.Length; i++)
-        {
-            float sum = 0, weights = 0;
-            for (int k = -8; k <= 8; k++)
-            {
-                float w = MathF.Exp(-k * k / 24f);
-                sum += w * raw[Math.Clamp(i + k, 0, raw.Length - 1)];
-                weights += w;
-            }
-            even[i] = sum / weights;
-        }
-        float core = width / 2 + 0.6f, fade = 7;
-        _terrain.Edit((p, h) =>
-        {
-            var (distance, along) = road.Closest(p);
-            if (distance > core + fade) return h;
-            float at = along / step; int i = Math.Min((int)at, even.Length - 2);
-            float target = even[i] + (even[i + 1] - even[i]) * (at - i);
-            return h + (target - h) * Curve.Smooth(core + fade, core, distance);
-        });
-    }
-
     // ---------------------------------------------------------------- plots
+
+    /// <summary>One side of a street in one direction, being filled plot by plot from the heart of the village outwards.</summary>
+    private sealed class Row(Polyline street, int side, int way, float start)
+    {
+        private readonly float _start = start;
+
+        public Polyline Street => street;
+        public int Side => side;
+        public int Way => way;
+        /// <summary>How far along the street this side is taken.</summary>
+        public float Taken { get; set; } = start;
+        public int Turns { get; set; }
+        public bool Full { get; set; }
+        /// <summary>Whether this point is past the end of the road, or halfway around a ring, where the other way takes over.</summary>
+        public bool Past(float at, float width) => street.IsLoop ? MathF.Abs(at - _start) > street.Length / 2 : way == 0 ? at > street.Length - width / 2 - 5 : at < width / 2 + 5;
+        /// <summary>Whether it is too close to the end the row starts from.</summary>
+        public bool Before(float at, float width) => !street.IsLoop && (way == 0 ? at < width / 2 + 5 : at > street.Length - width / 2 - 5);
+    }
 
     private void DividePlots()
     {
+        if (_plan.Streets.Count == 0) return;
         var rng = Stream(300);
-        float middle = _plan.Street.Length / 2 + rng.Signed() * 8;
+        var heart = Heart();
+        float Start(Polyline street) => heart is { } h ? street.Closest(h).Along : street.Length / 2;
+        float middle = Start(_plan.Streets[0]) + rng.Signed() * 8;
         float verge = _recipe.StreetWidth / 2 + 1.1f;
         int chapelSide = rng.Chance(0.5f) ? 1 : -1;
-        // How far each side of the street is taken, towards its end [0] and its start [1].
-        float[] left = [middle, middle], right = [middle, middle];
+        var rows = new List<Row>();
+        foreach (var street in _plan.Streets)
+            foreach (int side in (int[])[1, -1])
+                for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == _plan.Streets[0] ? middle : Start(street)));
         if (_recipe.Landmark is Landmark.Chapel or Landmark.Both)
         {
             var plan = _catalog.Models[_catalog.Chapel].Plan!;
-            if (!Centre(PlotKind.Chapel, chapelSide, plan.Half.X * 2 + 11, plan.Half.Y * 2 + 10)) _plan.Notes.Add("No level spot for the chapel beside the street.");
+            float width = plan.Half.X * 2 + 11, depth = plan.Half.Y * 2 + 10;
+            if (!ChapelOnGreen(width, depth) && !Centre(PlotKind.Chapel, chapelSide, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
         }
-        Centre(PlotKind.Green, -chapelSide, 15, 13);
+        if (_plan.Greens.Count == 0) Centre(PlotKind.Green, -chapelSide, 15, 13);
 
         int homes = (int)_recipe.Homes, built = 0;
-        bool[] full = new bool[4];
-        for (int turn = 0; built < homes && !full.All(f => f); turn++)
+        while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
-            int q = turn % 4, side = q < 2 ? 1 : -1, way = q % 2;
-            if (full[q]) continue;
-            var cursors = side > 0 ? left : right;
-            float sign = way == 0 ? 1 : -1, width = _recipe.PlotWidth * rng.Range(0.88f, 1.15f), depth = _recipe.PlotDepth * rng.Range(0.88f, 1.1f);
+            row.Turns++;
+            float sign = row.Way == 0 ? 1 : -1, width = _recipe.PlotWidth * rng.Range(0.88f, 1.15f), depth = _recipe.PlotDepth * rng.Range(0.88f, 1.1f);
             var kind = rng.Chance(_recipe.Farms) ? PlotKind.Farm : PlotKind.Home;
             if (kind == PlotKind.Home) depth *= 0.82f;
             float gap = _recipe.Spacing * rng.Range(0.6f, 1.4f);
             bool placed = false;
             while (!placed)
             {
-                float at = cursors[way] + sign * (gap + width / 2);
-                if (at < width / 2 + 5 || at > _plan.Street.Length - width / 2 - 5) break;
-                foreach (float shrink in (float[])[1, 0.85f, 0.72f])
-                    if (TryPlot(kind, side, at, width, depth * shrink)) { placed = true; break; }
-                cursors[way] += sign * (placed ? gap + width : 3);
+                float at = row.Taken + sign * (gap + width / 2);
+                if (row.Past(at, width)) break;
+                if (!row.Before(at, width)) foreach (float shrink in (float[])[1, 0.85f, 0.72f])
+                    if (TryPlot(row.Street, kind, row.Side, at, width, depth * shrink)) { placed = true; break; }
+                row.Taken += sign * (placed ? gap + width : 3);
             }
-            if (placed) built++; else full[q] = true;
+            if (placed) built++; else row.Full = true;
         }
+
+        // A single street grows evenly to all sides. Several fill up from the heart of the village.
+        float Rank(Row row) => heart is { } h ? Vector2.Distance(At(row.Street, row.Taken).Position, h) : row.Turns;
+
+        static (Vector2 Position, Vector2 Tangent) At(Polyline street, float at) => street.At(street.IsLoop ? (at % street.Length + street.Length) % street.Length : at);
 
         bool Centre(PlotKind kind, int side, float width, float depth)
         {
-            var cursors = side > 0 ? left : right;
+            var street = _plan.Streets[0];
             // The most level spot wins, with a small preference for the middle of the village.
             float? best = null;
             float lowest = float.MaxValue;
             for (float shift = -40; shift <= 40; shift += 5)
             {
-                if (!TryPlot(kind, side, middle + shift, width, depth)) continue;
+                if (!TryPlot(street, kind, side, middle + shift, width, depth)) continue;
                 var (min, max) = _terrain.RangeIn(_plan.Plots[^1].Area);
                 _plan.Plots.RemoveAt(_plan.Plots.Count - 1);
                 if (max - min + MathF.Abs(shift) * 0.03f < lowest) (best, lowest) = (shift, max - min + MathF.Abs(shift) * 0.03f);
             }
-            if (best is not { } chosen || !TryPlot(kind, side, middle + chosen, width, depth)) return false;
-            cursors[0] = middle + chosen + width / 2;
-            cursors[1] = middle + chosen - width / 2;
+            if (best is not { } chosen || !TryPlot(street, kind, side, middle + chosen, width, depth)) return false;
+            foreach (var row in rows.Where(r => r.Street == street && r.Side == side)) row.Taken = middle + chosen + (row.Way == 0 ? width : -width) / 2;
             return true;
         }
 
-        bool TryPlot(PlotKind kind, int side, float at, float width, float depth)
+        bool TryPlot(Polyline street, PlotKind kind, int side, float at, float width, float depth)
         {
-            var (position, tangent) = _plan.Street.At(at);
+            var (position, tangent) = At(street, at);
             var away = new Vector2(-tangent.Y, tangent.X) * side;
             // Local +Z points back at the street.
             var area = new Obb(position + away * (verge + depth / 2), new Vector2(width, depth) / 2, MathF.Atan2(-away.X, -away.Y));
             if (area.Corners().Any(c => !_terrain.Inside(c, 3))) return false;
             if (_plan.Plots.Any(p => p.Area.Grow(0.25f).Overlaps(area))) return false;
-            if (_plan.Street.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f)) return false;
+            if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.4f))) return false;
+            if (_plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) return false;
+            if (_plan.Greens.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f))) return false;
             float front = _terrain.HeightAt(area.ToWorld(0, depth / 2)), back = _terrain.HeightAt(area.ToWorld(0, -depth / 2));
             float left_ = _terrain.HeightAt(area.ToWorld(-width / 2, 0)), right_ = _terrain.HeightAt(area.ToWorld(width / 2, 0));
             if (MathF.Abs(front - back) / depth > 0.42f || MathF.Abs(left_ - right_) / width > 0.36f) return false;
@@ -185,6 +170,7 @@ public sealed partial class Planner
     /// <summary>Mills want wind: the highest free spot not too far from the street, with a track leading up.</summary>
     private void PlaceWindmill()
     {
+        if (_plan.Streets.Count == 0) return;
         float half = 7.5f;
         Vector2? best = null;
         float bestScore = float.MinValue;
@@ -192,29 +178,31 @@ public sealed partial class Planner
             for (float x = -_recipe.Size / 2 + 20; x <= _recipe.Size / 2 - 20; x += 4)
             {
                 var p = new Vector2(x, z);
-                float street = _plan.Street.Closest(p).Distance;
+                float street = _plan.Nearest(p).Distance;
                 if (street < 20 || _plan.Plots.Any(q => q.Area.Distance(p) < half * 1.5f)) continue;
+                if (_plan.ToWater(p) < half * 1.6f || _plan.Greens.Any(g => g.Distance(p, 20) < half * 1.5f) || _plan.Tracks.Any(t => t.Closest(p).Distance < half * 1.6f)) continue;
                 float score = _terrain.HeightAt(p) - street * 0.035f - _terrain.SlopeAt(p) * 8;
                 if (score > bestScore) (best, bestScore) = (p, score);
             }
         if (best is not { } spot) { _plan.Notes.Add("No free hill for the windmill."); return; }
 
-        var (_, along) = _plan.Street.Closest(spot);
+        var (nearest, _, along) = _plan.Nearest(spot);
         List<Vector2>? route = null;
         foreach (float shift in (float[])[0, 15, -15, 30, -30, 50, -50, 75, -75, 100, -100])
         {
-            var start = _plan.Street.At(along + shift).Position;
+            var start = nearest.At(along + shift).Position;
             var toMill = Vector2.Normalize(spot - start);
             route = PathFinder.Route(_terrain, start, spot - toMill * (half + 0.5f), 2, 60, p =>
-                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || Vector2.Distance(p, spot) < half - 1 ? float.PositiveInfinity : 0);
+                !_terrain.Inside(p, 3) || _plan.Plots.Any(q => q.Area.Distance(p) < 1.9f) || Vector2.Distance(p, spot) < half - 1 || _plan.ToWater(p) < 2.5f ? float.PositiveInfinity : 0);
             if (route is not null) break;
         }
         if (route is null) { _plan.Notes.Add("The windmill's hill cannot be reached from the street."); return; }
         var lane = PathFinder.Soften(route, 9, 1.5f);
         // Smoothing may cut a corner across a plot; then keep the exact route.
-        if (lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f))) lane = new Polyline(route);
+        if (lane.Points.Any(p => _plan.Plots.Any(q => q.Area.Distance(p) < 1.4f) || _plan.ToWater(p) < 1.8f)) lane = new Polyline(route);
+        GradeRoad(lane, _plan.LaneWidth, []);
         _plan.Lane = lane;
-        GradeRoad(lane, _plan.LaneWidth);
+        _plan.Tracks.Add(lane);
         var facing = Vector2.Normalize(lane.Points[^1] - spot);
         var plot = new Plot(_plan.Plots.Count, PlotKind.Windmill, new Obb(spot, new Vector2(half), MathF.Atan2(facing.X, facing.Y)));
         _plan.Plots.Add(plot);
@@ -320,7 +308,7 @@ public sealed partial class Planner
             {
                 float distance = pad.Distance(p);
                 if (distance >= fade) return h;
-                float weight = Curve.Smooth(fade, 0, distance) * Curve.Smooth(edge, edge + 2.5f, _plan.Street.Closest(p).Distance);
+                float weight = Curve.Smooth(fade, 0, distance) * Curve.Smooth(edge, edge + 2.5f, _plan.Nearest(p).Distance) * Curve.Smooth(0.5f, 3, _plan.ToWater(p));
                 return h + ((h - middle) * keep + middle - h) * weight;
             });
         }
@@ -332,7 +320,8 @@ public sealed partial class Planner
         if (_plan.Buildings.FirstOrDefault(b => b.Plot == plot.Id) is not { } house) return;
         float x = GateFor(plot, house), inside = MathF.Max(1.5f, MathF.Min(5, plot.Area.Half.Y - plot.Area.ToLocal(house.Door).Y));
         Vector2 gate = plot.Area.ToWorld(x, plot.Area.Half.Y), end = plot.Area.ToWorld(x, plot.Area.Half.Y - inside);
-        var middle = _plan.Street.At(_plan.Street.Closest(gate).Along).Position;
+        var road = _plan.Nearest(gate);
+        var middle = road.Street.At(road.Along).Position;
         var start = middle + Vector2.Normalize(gate - middle) * (_recipe.StreetWidth / 2 + 0.2f);
         var line = new Polyline([start, end]);
         float from = _terrain.HeightAt(start), to = _terrain.HeightAt(end), edge = _recipe.StreetWidth / 2;
@@ -340,7 +329,7 @@ public sealed partial class Planner
         {
             var (distance, along) = line.Closest(p);
             if (distance > 5) return h;
-            float weight = Curve.Smooth(5, 1.1f, distance) * Curve.Smooth(edge, edge + 0.8f, _plan.Street.Closest(p).Distance);
+            float weight = Curve.Smooth(5, 1.1f, distance) * Curve.Smooth(edge, edge + 0.8f, _plan.Nearest(p).Distance) * Curve.Smooth(0.5f, 3, _plan.ToWater(p));
             return h + (from + (to - from) * along / line.Length - h) * weight;
         });
     }

@@ -54,6 +54,16 @@
           <ListBox x:Name="LandmarkList" Classes="segments" HorizontalAlignment="Left">
             <ListBoxItem Content="None" /><ListBoxItem Content="Chapel" /><ListBoxItem Content="Mill" /><ListBoxItem Content="Both" />
           </ListBox>
+          <TextBlock Classes="group" Text="Village shape" />
+          <ListBox x:Name="ShapeList" Classes="shapes">
+            <ListBoxItem ToolTip.Tip="One street with houses on both sides"><StackPanel><Path Data="M2,13 C9,5 19,17 26,8" /><TextBlock Text="Street" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="Two roads meeting in the middle"><StackPanel><Path Data="M2,12 C10,8 18,14 26,9 M12,1 C15,8 11,13 15,19" /><TextBlock Text="Crossroads" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="Houses all around a green"><StackPanel><Path Data="M14,4 A8,6 0 1 1 13.9,4 M22,10 L27,8 M6,11 L1,14" /><TextBlock Text="Ring" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="The road splits around a long green with a pond"><StackPanel><Path Data="M1,10 L5,10 C10,2 18,2 23,10 L27,10 M5,10 C10,18 18,18 23,10 M15,10 L18,10" /><TextBlock Text="Long green" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="Your own lines"><StackPanel><Path Data="M6,17 L8,12 L19,2 L22,5 L11,15 Z M15,17 L24,17" /><TextBlock Text="Drawn" /></StackPanel></ListBoxItem>
+          </ListBox>
+          <ToggleButton x:Name="DrawButton" Content="Draw on the land" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
+                        ToolTip.Tip="Change this shape by hand: move its roads, add your own, dig a pond" />
           <TextBlock Classes="group" Text="Seed" />
           <Grid ColumnDefinitions="*,Auto,Auto">
             <NumericUpDown x:Name="SeedBox" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" />
@@ -69,7 +79,7 @@
       </ScrollViewer>
     </Border>
 
-    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
       <WrapPanel Margin="10,8" ItemSpacing="10" LineSpacing="6">
         <ComboBox x:Name="ShownBox" MinWidth="130" ToolTip.Tip="The whole village or one of its models" />
         <ListBox x:Name="ModeList" Classes="segments">
@@ -82,12 +92,25 @@
         <StackPanel x:Name="ViewButtons" Orientation="Horizontal" Spacing="4" />
         <CheckBox x:Name="AnimateBox" Content="Turn the mill" IsChecked="True" />
       </WrapPanel>
-      <app:VillageViewport x:Name="Viewport" Grid.Row="1" />
-      <Border Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
+      <Border x:Name="DrawBar" Grid.Row="1" IsVisible="False" Background="{StaticResource Panel}" BorderBrush="{StaticResource Straw}" BorderThickness="0,1" Padding="10,6">
+        <WrapPanel ItemSpacing="10" LineSpacing="6">
+          <ListBox x:Name="ToolList" Classes="segments">
+            <ListBoxItem Content="Move" /><ListBoxItem Content="Road" ToolTip.Tip="Houses line up along it" /><ListBoxItem Content="Track" ToolTip.Tip="A narrow way without houses" />
+            <ListBoxItem Content="Green" ToolTip.Tip="Open grass. The chapel moves here if there is room" /><ListBoxItem Content="Pond" />
+          </ListBox>
+          <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />
+          <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected point, or the whole line" />
+          <Button x:Name="ClearButton" Content="Clear all" ToolTip.Tip="Start from empty land. Undo brings it back" />
+          <Button x:Name="DoneButton" Classes="primary" Content="Done" />
+        </WrapPanel>
+      </Border>
+      <app:VillageViewport x:Name="Viewport" Grid.Row="2" />
+      <app:SketchEditor x:Name="Sketcher" Grid.Row="2" />
+      <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
         <StackPanel Spacing="4">
           <TextBlock x:Name="CostText" TextWrapping="Wrap" />
           <TextBlock x:Name="FrameText" Classes="muted" />
-          <TextBlock Classes="muted" Text="Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame" />
+          <TextBlock x:Name="HintText" Classes="muted" TextWrapping="Wrap" Text="Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame" />
           <TextBlock x:Name="NoteText" Foreground="{StaticResource Straw}" TextWrapping="Wrap" IsVisible="False" />
           <TextBlock x:Name="StatusText" Foreground="{StaticResource Straw}" TextWrapping="Wrap" IsVisible="False" />
         </StackPanel>

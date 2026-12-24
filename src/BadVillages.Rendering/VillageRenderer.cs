@@ -33,7 +33,7 @@ public sealed unsafe class VillageRenderer : IDisposable
     private ViewScene? _scene;
     private GpuMesh[][] _models = [];
     private GpuMesh[] _ground = [];
-    private GpuMesh? _skirt;
+    private GpuMesh? _skirt, _water;
     private uint _atlas, _groundTexture;
     private uint _msaa, _msaaColor, _msaaDepth;
     private (int Width, int Height) _size;
@@ -76,6 +76,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         _models = [.. scene.Models.Select((m, i) => used.Contains(i) ? m.Lods.Select(l => Create(l.Mesh)).ToArray() : [])];
         _ground = [.. scene.Ground.Select(Create)];
         _skirt = Create(scene.Skirt);
+        _water = scene.Water is { } water ? Create(water) : null;
         _atlas = Texture(scene.Atlas, true);
         _groundTexture = Texture(scene.GroundTexture, false);
     }
@@ -146,6 +147,7 @@ public sealed unsafe class VillageRenderer : IDisposable
         _gl.Uniform1(At("uShadow"), 1);
         _gl.Uniform1(At("uTexel"), reach * 2 / ShadowSize);
         _gl.Uniform1(At("uFog"), scene.Ground.Count > 0 ? scene.Radius * 4.5f : 0);
+        _gl.Uniform1(At("uTime"), v.Time);
         _gl.Uniform1(At("uFlat"), v.Mode == ViewMode.Wireframe ? 1 : 0);
         _gl.ActiveTexture(TextureUnit.Texture1);
         _gl.BindTexture(TextureTarget.Texture2D, _shadowMap);
@@ -190,6 +192,21 @@ public sealed unsafe class VillageRenderer : IDisposable
                 }
                 Mesh(_ground[level], [Matrix4x4.Identity], wire);
                 triangles += _ground[level].Count / 3;
+                calls++;
+            }
+            // Last, so the ground shows through.
+            if (_water is { } water && color)
+            {
+                if (wire || mode == ViewMode.Levels) Tint(new Vector3(0.2f, 0.45f, 0.65f));
+                else
+                {
+                    _gl.Uniform1(At("uFlat"), 2);
+                    _gl.Enable(EnableCap.Blend);
+                    _gl.BlendFuncSeparate(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha, BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
+                }
+                Mesh(water, [Matrix4x4.Identity], wire);
+                _gl.Disable(EnableCap.Blend);
+                triangles += water.Count / 3;
                 calls++;
             }
             return new FrameStats(triangles, calls, 0);

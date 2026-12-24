@@ -3,7 +3,8 @@ using System.Numerics;
 namespace BadVillages.Core;
 
 /// <summary>What one level of detail of the whole village costs.</summary>
-/// <param name="Batches">Draw calls when the engine draws copies of a mesh together: one per different mesh, plus the ground.</param>
+/// <param name="GroundTriangles">Ground and water.</param>
+/// <param name="Batches">Draw calls when the engine draws copies of a mesh together: one per different mesh, plus the ground and the water.</param>
 /// <param name="Objects">Draw calls when it does not.</param>
 public readonly record struct LevelCost(int Triangles, int GroundTriangles, int Batches, int Objects);
 
@@ -15,6 +16,8 @@ public sealed class Village
 
     public required VillagePlan Plan { get; init; }
     public required IReadOnlyList<MeshData> Ground { get; init; }
+    /// <summary>The surface of all ponds; empty if there are none.</summary>
+    public required MeshData Water { get; init; }
     public required Image GroundTexture { get; init; }
     public required Image Atlas { get; init; }
 
@@ -31,7 +34,7 @@ public sealed class Village
             () => atlas = Core.Atlas.Get(plan.Style, textureSize),
             () => painted = GroundPainter.Paint(plan, textureSize * 2),
             () => Parallel.For(0, ground.Length, i => ground[i] = plan.Terrain.BuildMesh(GroundErrors[i])));
-        return new Village { Plan = plan, Ground = ground, GroundTexture = painted!, Atlas = atlas! };
+        return new Village { Plan = plan, Ground = ground, Water = plan.BuildWater(), GroundTexture = painted!, Atlas = atlas! };
     }
 
     /// <summary>The mesh of a model at a level, or null when it is left out that far away.</summary>
@@ -39,10 +42,10 @@ public sealed class Village
 
     public LevelCost Cost(int level)
     {
-        int triangles = Ground[level].TriangleCount, objects = 1;
+        int ground = Ground[level].TriangleCount + Water.TriangleCount, triangles = ground, surfaces = Water.TriangleCount > 0 ? 2 : 1, objects = surfaces;
         var used = new HashSet<int>();
         foreach (var i in Instances)
             if (MeshAt(Models[i.Model], level) is { } mesh) { triangles += mesh.TriangleCount; objects++; used.Add(i.Model); }
-        return new LevelCost(triangles, Ground[level].TriangleCount, used.Count + 1, objects);
+        return new LevelCost(triangles, ground, used.Count + surfaces, objects);
     }
 }

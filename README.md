@@ -8,6 +8,7 @@ Makes small, game-ready villages from a recipe and a seed. The same recipe alway
 |---|---|
 | ![Slavic](docs/images/slavic.jpg) | ![Medieval](docs/images/medieval.jpg) |
 | ![Slavic street](docs/images/slavic-street.jpg) | ![Medieval yard](docs/images/medieval-yard.jpg) |
+| ![Medieval ring](docs/images/ring.jpg) | ![A pond on a long green](docs/images/pond.jpg) |
 
 ## Run it
 
@@ -20,10 +21,22 @@ dotnet run -c Release --project src/BadVillages.App
 Every setting is a slider on the right; the lock beside it protects it from "Surprise me". The little maps on the left show what other seeds give.
 Ctrl+Z / Ctrl+Y undo and redo, Ctrl+R shuffles the seed, Ctrl+S saves the recipe, Ctrl+E exports.
 
+### Shapes, and drawing your own
+
+![Drawing on the land](docs/images/draw.jpg)
+
+A village is a *street*, a *crossroads*, a *ring* around a green, or a *long green* with a pond, picked on the left. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+
+- **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
+- **Road, Track, Green, Pond**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet.
+- Right-drag and scroll still move the camera, and you can draw from any angle.
+
+Houses line up along roads, starting near the largest green or the junction. Tracks stay empty. A chapel moves onto a green if there is room, and a road drawn through a pond crosses it on a dam. The drawing is saved in the recipe.
+
 The command line does the same without a window:
 
 ```powershell
-dotnet run -c Release --project src/BadVillages.Cli -- export --style medieval --seed 7 --out out
+dotnet run -c Release --project src/BadVillages.Cli -- export --style medieval --shape ring --seed 7 --out out
 dotnet run -c Release --project src/BadVillages.Cli -- help
 ```
 
@@ -35,12 +48,12 @@ dotnet test -c Release
 
 ## What you get
 
-A 200 m square of hilly land with a street that follows it, fenced plots, houses, barns, a chapel, a windmill on a hill, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
+A 200 m square of hilly land with roads that follow it, fenced plots, houses, barns, a chapel, a windmill on a hill, a well, gardens, fields and clutter, in a Slavic or a medieval European style.
 
 An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
-- `<name>.layout.json`: where every object stands, plus the street, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens and ponds, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share one `<style>_atlas.png`; **keep it beside them**.
 
@@ -69,7 +82,7 @@ The [BadVeggies demo](https://github.com/badsadcode/BadVeggies/tree/main/demo) d
 
 ## What it costs
 
-Seed 767765, default settings, one atlas material and one ground material:
+Seed 767765, default settings, one atlas material and one ground material (ponds add a third, and one draw call):
 
 | | Slavic | Medieval |
 |---|---|---|
@@ -84,12 +97,13 @@ Shadows add their own draw calls. A house is about 320 to 900 triangles at LOD0.
 
 - Trees are simple stand-ins, meant to be replaced.
 - The whole ground shares one 2048 px picture, so it is blurry at your feet.
+- Ponds are still water only; there are no streams or bridges yet.
 - On steep or crowded land not every home fits; the app says how many did.
 - Buildings are closed shells, with no interiors yet. No collision shapes are exported.
 
 ## Where things are
 
-- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Planner.cs` lays out the village, `BuildingMesher.cs` builds the houses. Styles are data in `Styles/*.json`.
+- `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
 - [docs/growing.md](docs/growing.md): how interiors, decay and new styles would fit.

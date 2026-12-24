@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "yard"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "yard"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -19,8 +19,18 @@ public static class Cameras
             case "overview": return (center + new Vector3(0.46f, 0.50f, 0.74f) * size, center);
             case "corner": return (center + new Vector3(-0.62f, 0.34f, 0.42f) * size, center);
             case "top": return (center + new Vector3(0, 1.5f, 0.02f) * size, center);
-            case "street": return Along(plan.Street, 0.33f, 2.2f, 30);
-            case "lane": return plan.Lane is { } lane ? Along(lane, 0.1f, 3, 30) : Along(plan.Street, 0.6f, 2.2f, 30);
+            case "street" when plan.Streets.Count > 0: return Along(plan.Streets[0], 0.33f, 2.2f, 30);
+            case "lane" when plan.Tracks.Count > 0: return Along(plan.Lane ?? plan.Tracks[0], 0.1f, 3, 30);
+            case "lane" when plan.Streets.Count > 0: return Along(plan.Streets[^1], 0.6f, 2.2f, 30);
+            case "street" or "lane": goto case "overview";
+            case "green":
+                // Over the pond if there is one, else over the grass.
+                var area = plan.Ponds.Select(w => w.Shore).Concat(plan.Greens).FirstOrDefault();
+                if (area is null && plan.Plots.All(p => p.Kind != PlotKind.Green)) goto case "overview";
+                var heart = area?.Centre ?? plan.Plots.First(p => p.Kind == PlotKind.Green).Area.Center;
+                var from = heart + Vector2.Normalize(plan.Greens.Count > 0 && Vector2.Distance(plan.Greens[0].Centre, heart) > 3 ? heart - plan.Greens[0].Centre : new Vector2(0.6f, 1)) * (area is null ? 22 : MathF.Sqrt(area.Area) * 0.5f + 20);
+                from = Vector2.Clamp(from, new Vector2(-size / 2), new Vector2(size / 2));
+                return (t.On(from) + Vector3.UnitY * 7.5f, t.On(heart) + Vector3.UnitY);
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";

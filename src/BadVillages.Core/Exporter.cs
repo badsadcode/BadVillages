@@ -132,6 +132,7 @@ public static class Exporter
     {
         int material = glb.Material("Ground", village.GroundTexture, false);
         glb.Node("Ground", root, glb.Mesh("Ground", village.Ground[level], material));
+        if (village.Water.TriangleCount > 0) glb.Node("Water", root, glb.Mesh("Water", village.Water, glb.Water("Water")));
     }
 
     private static JsonObject Describe(Model model)
@@ -162,11 +163,16 @@ public static class Exporter
         var root = new JsonObject
         {
             ["units"] = "metres, +Y up, right-handed", ["walls"] = "centre x z, half width and depth, turn around +Y in radians", ["at"] = "position xyz, rotation quaternion xyzw, scale xyz",
-            ["size"] = plan.Terrain.Size, ["street"] = Line(plan.Street), ["lane"] = plan.Lane is { } lane ? Line(lane) : null, ["buildings"] = buildings, ["objects"] = objects,
+            ["size"] = plan.Terrain.Size, ["street"] = plan.Streets.Count > 0 ? Line(plan.Streets[0]) : null, ["lane"] = plan.Lane is { } lane ? Line(lane) : null,
+            ["streets"] = Lines(plan.Streets), ["tracks"] = Lines(plan.Tracks), ["greens"] = new JsonArray([.. plan.Greens.Select(g => (JsonNode)Area(g))]),
+            ["ponds"] = new JsonArray([.. plan.Ponds.Select(w => (JsonNode)new JsonObject { ["level"] = MathF.Round(w.Level, 4), ["shore"] = Area(w.Shore) })]),
+            ["buildings"] = buildings, ["objects"] = objects,
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 
         JsonArray Point(Vector2 p) => Numbers(p.X, plan.Terrain.HeightAt(p), p.Y);
+        JsonArray Area(Polygon area) => new([.. area.Points.Select(p => (JsonNode)Numbers(p.X, p.Y))]);
+        JsonArray Lines(IEnumerable<Polyline> lines) => new([.. lines.Select(l => (JsonNode)Line(l))]);
         JsonArray Line(Polyline line) => new([.. line.Points.Select(p => (JsonNode)Point(p))]);
     }
 

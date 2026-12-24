@@ -20,6 +20,14 @@ internal sealed class Occupancy(Terrain terrain)
         }
     }
 
+    public void Take(Polygon area, float margin)
+    {
+        Vector2 min = area.Points.Aggregate(Vector2.Min) - new Vector2(margin), max = area.Points.Aggregate(Vector2.Max) + new Vector2(margin);
+        for (float z = min.Y; z <= max.Y; z += Cell)
+            for (float x = min.X; x <= max.X; x += Cell)
+                if (area.Distance(new(x, z), margin + 1) <= margin) Take(new Obb(new(x, z), new Vector2(0.01f), 0));
+    }
+
     /// <summary>False if anything is in the way or part of the area is off the map.</summary>
     public bool Free(in Obb area)
     {

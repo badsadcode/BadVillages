@@ -1,0 +1,160 @@
+using System.Numerics;
+
+namespace BadVillages.Core;
+
+/// <summary>Draws the sketch for each village shape, looking for level ground and easy ways across the land.</summary>
+internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
+{
+    /// <summary>Metres between the points of a road. Enough to follow the land, few enough to edit by hand.</summary>
+    private const float Spacing = 22;
+
+    private readonly float _half = recipe.Size / 2, _verge = recipe.StreetWidth / 2 + 0.9f;
+    private float Aversion => 160 * recipe.StreetBend;
+
+    public Sketch Draw() => recipe.Shape switch
+    {
+        VillageShape.Crossroads => Crossroads(),
+        VillageShape.Ring => Ring(),
+        VillageShape.LongGreen => LongGreen(),
+        _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
+    };
+
+    /// <summary>A sketch that gives the same road back, apart from a hand's width here and there.</summary>
+    public static SketchShape Trace(Polyline road)
+    {
+        int n = Math.Max(2, (int)MathF.Round(road.Length / (Spacing * 0.6f)));
+        return new SketchShape(SketchKind.Road, Enumerable.Range(0, n + 1).Select(i => road.At(road.Length * i / n).Position));
+    }
+
+    /// <summary>Two roads meeting in the middle. Sometimes the second one ends there.</summary>
+    private Sketch Crossroads()
+    {
+        bool through = rng.Chance(0.7f);
+        var (middle, angle, other) = Best(40, () =>
+        {
+            float a = rng.Range(0, MathF.PI);
+            return (Off(0.12f), a, a + MathF.PI / 2 + rng.Signed() * 0.4f * recipe.StreetBend);
+        }, t => Climb([.. from a in new[] { t.Item2, t.Item3, t.Item2 + MathF.PI, t.Item3 + MathF.PI } from d in new[] { 15f, 35, 55 } select t.Item1 + Direction(a) * d]));
+
+        var arms = new List<List<Vector2>>();
+        foreach (float a in new[] { angle, angle + MathF.PI, other, other + MathF.PI })
+        {
+            var start = middle + Direction(a) * 16;
+            // Arms leave in their own direction and keep away from each other.
+            var route = Way(start, Border(middle, Direction(a)), p => arms.Any(arm => arm.Any(q => Vector2.Distance(p, q) < 24)) ? 4 : 0);
+            arms.Add([middle, .. route]);
+        }
+        var roads = new List<SketchShape> { new(SketchKind.Road, [.. Enumerable.Reverse(arms[1]), .. arms[0].Skip(1)]) };
+        roads.Add(new(SketchKind.Road, through ? [.. Enumerable.Reverse(arms[3]), .. arms[2].Skip(1)] : arms[2]));
+        return new Sketch(roads);
+    }
+
+    /// <summary>Houses all around a green, their fields spreading out behind them like a fan.</summary>
+    private Sketch Ring()
+    {
+        // About two thirds of the homes should find room on the ring itself.
+        float radius = Within(0.68f * recipe.Homes * (recipe.PlotWidth + recipe.Spacing) / MathF.Tau - _verge, 19, recipe.Size * 0.17f);
+        const int n = 10;
+        float turn = rng.Range(0, MathF.Tau), stretch = 1 + 0.35f * recipe.StreetBend * rng.Value();
+        var bulge = Enumerable.Range(0, n).Select(_ => 1 + rng.Signed() * 0.13f * recipe.StreetBend).ToArray();
+        Vector2 At(Vector2 centre, int i)
+        {
+            var d = Direction(MathF.Tau * i / n) * radius * bulge[i % n];
+            return centre + Rotate(new Vector2(d.X * stretch, d.Y / stretch), turn);
+        }
+        var middle = Best(40, () => Off(0.14f), c => Climb([c, .. Enumerable.Range(0, n).Select(i => At(c, i)), .. Enumerable.Range(0, n).Select(i => c + (At(c, i) - c) * 1.8f)]));
+        var ring = Enumerable.Range(0, n + 1).Select(i => At(middle, i % n)).ToList();
+        var loop = new SketchShape(SketchKind.Road, ring);
+        var shapes = new List<SketchShape> { loop };
+        var inside = loop.ToLine();
+
+        int first = rng.Index(n), ways = rng.Chance(0.5f) ? 3 : 2;
+        foreach (int i in new[] { first, first + 4 + rng.Index(3), first + (rng.Chance(0.5f) ? 2 : 8) }.Take(ways))
+        {
+            var start = ring[i % n];
+            var away = Vector2.Normalize(start - middle);
+            var gate = start + away * 14;
+            shapes.Add(new(SketchKind.Road, [start, .. Way(gate, Border(middle, away), p => inside.Closest(p).Distance < 16 || Vector2.Distance(p, middle) < radius ? 8 : 0)]));
+        }
+        float inset = (radius - _verge) / radius;
+        shapes.Add(new(SketchKind.Green, ring.Take(n).Select(p => middle + (p - middle) * inset)));
+        return new Sketch(shapes);
+    }
+
+    /// <summary>The road splits around a long green with a pond and joins again. Chapels like to stand in the middle of it.</summary>
+    private Sketch LongGreen()
+    {
+        float length = Within(0.44f * recipe.Homes * (recipe.PlotWidth + recipe.Spacing), 74, recipe.Size * 0.56f) / 2;
+        // Wide enough for the chapel, if there is one and the land is large enough.
+        float wide = Within(recipe.Landmark is Landmark.Chapel or Landmark.Both ? 23 : 17, 12, recipe.Size * 0.115f);
+        float bow = rng.Signed() * 0.16f * recipe.StreetBend * length;
+        var (middle, along) = Best(48, () => (Off(0.12f), Direction(rng.Range(0, MathF.Tau))), t =>
+        {
+            var side = new Vector2(-t.Item2.Y, t.Item2.X);
+            return Climb([.. from a in new[] { -1f, -0.5f, 0, 0.5f, 1 } from b in new[] { -1f, 0, 1 } select t.Item1 + t.Item2 * a * length * 1.2f + side * b * (wide + 18)]);
+        });
+        var across = new Vector2(-along.Y, along.X);
+        // t runs from -1 to 1 along the green, s from -1 to 1 across it.
+        Vector2 At(float t, float s, float width, float reach) => middle + along * t * reach + across * (bow * (1 - t * t) + s * width * MathF.Pow(MathF.Max(MathF.Cos(t * MathF.PI / 2), 0), 0.75f));
+        float[] steps = [-0.88f, -0.62f, -0.32f, 0, 0.32f, 0.62f, 0.88f];
+        Vector2 west = At(-1, 0, 0, length), east = At(1, 0, 0, length);
+        float Away(Vector2 p) => MathF.Abs(Vector2.Dot(p - middle, along)) < length ? 6 : 0;
+        var arriving = Way(west - along * 12, Border(middle, -along), Away);
+        var leaving = Way(east + along * 12, Border(middle, along), Away);
+        var shapes = new List<SketchShape>
+        {
+            new(SketchKind.Road, [.. Enumerable.Reverse(arriving), west, .. steps.Select(t => At(t, 1, wide, length)), east, .. leaving]),
+            new(SketchKind.Road, [west, .. steps.Select(t => At(t, -1, wide, length)), east]),
+        };
+        float inner = wide - _verge, reach = length - _verge * 2.6f;
+        shapes.Add(new(SketchKind.Green, [At(-1, 0, 0, reach), .. steps.Select(t => At(t, 1, inner, reach)), At(1, 0, 0, reach), .. steps.Reverse().Select(t => At(t, -1, inner, reach))]));
+
+        // The pond takes one end and leaves a strip of grass all around.
+        float end = rng.Chance(0.5f) ? 1 : -1, half = MathF.Min(length * 0.23f, 17), deep = MathF.Min(inner * 0.86f - 3.2f, 11);
+        var pond = At(end * 0.5f, 0, 0, length);
+        shapes.Add(new(SketchKind.Pond, Enumerable.Range(0, 9).Select(i => pond + (along * MathF.Cos(MathF.Tau * i / 9) * half + across * MathF.Sin(MathF.Tau * i / 9) * deep) * rng.Range(0.86f, 1.06f))));
+        return new Sketch(shapes);
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /// <summary>At least the minimum, unless the land is too small for it.</summary>
+    private static float Within(float value, float min, float max) => MathF.Min(MathF.Max(value, min), max);
+    private Vector2 Off(float share) => new Vector2(rng.Signed(), rng.Signed()) * recipe.Size * share;
+    private static Vector2 Direction(float angle) => new(MathF.Cos(angle), MathF.Sin(angle));
+    private static Vector2 Rotate(Vector2 p, float angle) => new(p.X * MathF.Cos(angle) - p.Y * MathF.Sin(angle), p.X * MathF.Sin(angle) + p.Y * MathF.Cos(angle));
+
+    /// <summary>Of a few random tries, the one with the lowest cost.</summary>
+    private static T Best<T>(int tries, Func<T> make, Func<T, float> cost)
+    {
+        var all = Enumerable.Range(0, tries).Select(_ => make()).ToList();
+        return all.MinBy(cost)!;
+    }
+
+    /// <summary>How uneven some spots are together.</summary>
+    private float Climb(IReadOnlyList<Vector2> spots)
+    {
+        var heights = spots.Select(terrain.HeightAt).ToList();
+        float mean = heights.Average();
+        return heights.Sum(h => (h - mean) * (h - mean));
+    }
+
+    /// <summary>Where a ray leaves the land.</summary>
+    private Vector2 Border(Vector2 from, Vector2 direction)
+    {
+        float reach = float.MaxValue;
+        if (MathF.Abs(direction.X) > 1e-4f) reach = MathF.Min(reach, ((direction.X > 0 ? _half : -_half) - from.X) / direction.X);
+        if (MathF.Abs(direction.Y) > 1e-4f) reach = MathF.Min(reach, ((direction.Y > 0 ? _half : -_half) - from.Y) / direction.Y);
+        return Vector2.Clamp(from + direction * reach, new Vector2(-_half), new Vector2(_half));
+    }
+
+    /// <summary>The easy way across the land, as the points of a road.</summary>
+    private List<Vector2> Way(Vector2 from, Vector2 to, Func<Vector2, float> penalty)
+    {
+        if (Vector2.Distance(from, to) < 12 || !terrain.Inside(from, 0)) return [to];
+        float Edge(Vector2 p) => 2.5f * Curve.Smooth(_half * 0.2f, 0, _half - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y))) * Curve.Smooth(10, 40, Vector2.Distance(p, to));
+        var road = PathFinder.Soften(PathFinder.Route(terrain, from, to, 4, Aversion, p => penalty(p) + Edge(p))!, Spacing, 2);
+        int n = Math.Max(1, (int)MathF.Round(road.Length / Spacing));
+        return [.. Enumerable.Range(0, n + 1).Select(i => road.At(road.Length * i / n).Position)];
+    }
+}

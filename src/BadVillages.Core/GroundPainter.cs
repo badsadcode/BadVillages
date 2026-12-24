@@ -15,8 +15,10 @@ public static class GroundPainter
         ulong seed = plan.Recipe.Seed + 9000;
 
         // Distances are kept on the terrain's grid; they are smooth enough to read between its points.
-        var street = Distances(t, [plan.Street]);
-        var lane = Distances(t, plan.Lane is { } l ? [l] : []);
+        var street = Distances(t, plan.Streets);
+        var lane = Distances(t, plan.Tracks);
+        var greens = Distances(t, plan.Greens);
+        var water = Distances(t, [.. plan.Ponds.Select(w => w.Shore)]);
         var paths = Distances(t, plan.Paths, 5);
         var walls = new float[Terrain.Side * Terrain.Side];
         var yards = new float[walls.Length];
@@ -50,6 +52,10 @@ public static class GroundPainter
                     covered += (1 - covered) * share;
                 }
 
+                // Geese and goats keep a green short and even.
+                float lawn = Curve.Smooth(0.5f, -0.7f, t.Sample(greens, p) + fine * 0.6f);
+                if (lawn > 0) Cover(Vector3.Lerp(grass, dry, 0.18f + 0.2f * broad) * (1.06f + 0.09f * fine), lawn * (overlay ? 0.5f : 0.8f));
+
                 foreach (var f in plan.Fields)
                 {
                     var q = f.Area.ToLocal(p);
@@ -69,6 +75,13 @@ public static class GroundPainter
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
                 bare = MathF.Max(bare, Track(t.Sample(street, p), width) * (overlay ? Curve.Smooth(0, 22, border + wobble * 6) : 1)); // out there the road runs into a meadow
                 Cover(dirt * (0.95f + 0.14f * fine + 0.06f * broad), bare);
+                // Mud along the water, dark silt below it.
+                float shore = t.Sample(water, p);
+                if (shore < 3)
+                {
+                    Cover(dirt * (0.72f + 0.1f * fine), 0.8f * Curve.Smooth(0.9f, 0.1f, shore + wobble * 0.6f) * (1 - bare));
+                    Cover(soil * 0.45f, Curve.Smooth(0, -2.2f, shore) * (1 - bare));
+                }
                 if (overlay) color = added / covered;
                 // Grain at the size of the pixels keeps the ground from looking blurred up close.
                 color *= 0.955f + 0.09f * Noise.Hash(x, y, seed) + 0.05f * Noise.Value(p.X * 4.2f, p.Y * 4.2f, seed + 30);
@@ -95,8 +108,10 @@ public static class GroundPainter
     {
         const float clearing = 26;
         var t = plan.Terrain;
-        var street = Distances(t, [plan.Street]);
-        var lane = Distances(t, plan.Lane is { } l ? [l] : []);
+        var street = Distances(t, plan.Streets);
+        var lane = Distances(t, plan.Tracks);
+        var greens = Distances(t, plan.Greens);
+        var water = Distances(t, [.. plan.Ponds.Select(w => w.Shore)]);
         var image = new Image(Terrain.Side, Terrain.Side);
         Parallel.For(0, Terrain.Side, z =>
         {
@@ -105,6 +120,7 @@ public static class GroundPainter
                 var p = t.PointAt(x, z);
                 int i = z * Terrain.Side + x;
                 float distance = MathF.Min(street[i] - plan.Recipe.StreetWidth / 2, (lane[i] - plan.LaneWidth / 2) * 2.5f);
+                distance = MathF.Min(distance, MathF.Min(greens[i], water[i]));
                 foreach (var plot in plan.Plots) distance = MathF.Min(distance, plot.Area.Distance(p));
                 foreach (var field in plan.Fields) distance = MathF.Min(distance, field.Area.Distance(p));
                 float border = t.Size / 2 - MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y));
@@ -129,6 +145,17 @@ public static class GroundPainter
         };
         if (across is < 0.05f or > 0.95f) color = grass * 0.92f;
         return color * (0.96f + 0.12f * fine);
+    }
+
+    /// <summary>Metres to the nearest area, negative inside.</summary>
+    private static float[] Distances(Terrain t, IReadOnlyList<Polygon> areas)
+    {
+        var map = new float[Terrain.Side * Terrain.Side];
+        Parallel.For(0, Terrain.Side, z =>
+        {
+            for (int x = 0; x < Terrain.Side; x++) map[z * Terrain.Side + x] = areas.Count == 0 ? 99 : areas.Min(a => a.Distance(t.PointAt(x, z), 30));
+        });
+        return map;
     }
 
     private static float[] Distances(Terrain t, IReadOnlyList<Polyline> lines, float reach = 99)

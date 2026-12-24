@@ -17,7 +17,7 @@ internal static class Shaders
     public const string ObjectFragment = """
         in vec3 vWorld; in vec3 vNormal; in vec2 vUv; in vec3 vColor;
         uniform sampler2D uTexture; uniform highp sampler2DShadow uShadow;
-        uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uEye; uniform vec3 uTint; uniform float uFog; uniform int uFlat; uniform float uTexel;
+        uniform mat4 uLight; uniform vec3 uSun; uniform vec3 uEye; uniform vec3 uTint; uniform float uFog; uniform int uFlat; uniform float uTexel; uniform float uTime;
         out vec4 oColor;
         float shadow(vec3 n) {
             vec4 p = uLight * vec4(vWorld + n * uTexel * 2.2, 1.0);
@@ -28,18 +28,35 @@ internal static class Shaders
             for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += texture(uShadow, vec3(s.xy + vec2(x, y) * step * 1.2, s.z - 0.0004));
             return sum / 9.0;
         }
+        vec3 finish(vec3 color) {
+            float fog = uFog <= 0.0 ? 0.0 : 1.0 - exp(-pow(distance(vWorld, uEye) / uFog, 2.0));
+            color = mix(color, vec3(0.42, 0.50, 0.56), fog * 0.55);
+            color = color * (1.0 + color * 0.12) / (1.0 + color * 0.42);
+            return pow(color * 1.2, vec3(1.0 / 2.2));
+        }
+        void water() {
+            vec2 p = vWorld.xz;
+            vec2 slope = vec2(cos(p.x * 2.1 + p.y * 0.8 + uTime * 0.9) + 0.6 * cos(p.x * 4.7 - p.y * 2.9 - uTime * 1.3), cos(p.y * 2.4 - p.x * 1.1 + uTime * 0.7) + 0.6 * cos(p.y * 5.1 + p.x * 3.3 + uTime * 1.6));
+            vec3 toEye = normalize(uEye - vWorld);
+            // Ripples melt together far away instead of glittering.
+            vec3 n = normalize(vec3(slope.x, 1.0 / (0.022 * exp(-distance(vWorld, uEye) / 90.0) + 0.002), slope.y));
+            float mirror = 0.03 + 0.97 * pow(1.0 - max(dot(n, toEye), 0.0), 5.0), lit = shadow(vec3(0.0, 1.0, 0.0));
+            vec3 up = reflect(-toEye, n);
+            vec3 sky = mix(vec3(0.62, 0.68, 0.70), vec3(0.30, 0.42, 0.55), clamp(up.y, 0.0, 1.0));
+            vec3 color = mix(vec3(0.030, 0.075, 0.080) * (0.5 + 0.9 * lit), sky, clamp(mirror * 1.3 + 0.07, 0.0, 1.0));
+            color += vec3(1.0, 0.9, 0.7) * pow(max(dot(up, uSun), 0.0), 260.0) * 2.0 * lit;
+            oColor = vec4(finish(color), mix(0.80, 0.97, mirror));
+        }
         void main() {
             if (uFlat == 1) { oColor = vec4(uTint, 1.0); return; }
+            if (uFlat == 2) { water(); return; }
             vec3 n = normalize(vNormal);
             vec3 albedo = texture(uTexture, vUv).rgb * vColor * uTint;
             float sun = max(dot(n, uSun), 0.0);
             if (sun > 0.0) sun *= shadow(n);
             vec3 sky = mix(vec3(0.30, 0.27, 0.22), vec3(0.50, 0.60, 0.74), n.y * 0.5 + 0.5);
             vec3 color = albedo * (sky * 0.95 + vec3(1.0, 0.90, 0.74) * sun * 2.05);
-            float fog = uFog <= 0.0 ? 0.0 : 1.0 - exp(-pow(distance(vWorld, uEye) / uFog, 2.0));
-            color = mix(color, vec3(0.42, 0.50, 0.56), fog * 0.55);
-            color = color * (1.0 + color * 0.12) / (1.0 + color * 0.42);
-            oColor = vec4(pow(color * 1.2, vec3(1.0 / 2.2)), 1.0);
+            oColor = vec4(finish(color), 1.0);
         }
         """;
 

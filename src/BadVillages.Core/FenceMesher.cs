@@ -123,14 +123,14 @@ internal static class FenceMesher
             case FenceKind.Thorns:
             {
                 // Branches thrown on a heap, every other one leaning the other way.
-                int count = lod == 0 ? 22 : lod == 1 ? 12 : 6;
+                int count = lod == 0 ? 12 : lod == 1 ? 8 : 5;
                 for (int i = 0; i < count; i++)
                 {
                     float x = -Half + PropMesher.PanelLength * (i + 0.5f) / count, lean = (i % 2 == 0 ? 0.6f : -0.6f) * (0.5f + Noise.Hash(i, 1, 29)), top = 0.65f + 0.55f * Noise.Hash(i, 2, 29), deep = 0.3f * (Noise.Hash(i, 3, 29) - 0.5f);
                     using var _ = b.Shade(0.55f + 0.45f * Noise.Hash(i, 4, 29));
                     Vector3 from = new(Math.Clamp(x - lean / 2, -Half, Half), -0.1f, -deep), to = new(Math.Clamp(x + lean / 2, -Half, Half), top, deep);
-                    b.Beam(from, to, Z, lod == 2 ? 0.16f : 0.06f, lod == 2 ? 0.16f : 0.05f, false);
-                    if (lod == 0) b.Beam(Vector3.Lerp(from, to, 0.55f), Vector3.Lerp(from, to, 0.55f) + new Vector3(-lean * 0.45f, 0.3f, 0.12f - deep), Z, 0.035f, 0.035f, false);
+                    b.Beam(from, to, Z, lod == 2 ? 0.16f : 0.08f, lod == 2 ? 0.16f : 0.07f, false);
+                    if (lod == 0 && i % 2 == 0) b.Beam(Vector3.Lerp(from, to, 0.55f), Vector3.Lerp(from, to, 0.55f) + new Vector3(-lean * 0.45f, 0.3f, 0.12f - deep), Z, 0.035f, 0.035f, false);
                 }
                 using (b.Shade(0.6f)) b.Box(Atlas.Wattle, new(-Half, -Buried, -0.12f), new(Half, 0.42f, 0.12f), Sides.Front | Sides.Back | Sides.Top);
                 break;

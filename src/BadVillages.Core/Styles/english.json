@@ -9,7 +9,7 @@
   },
   "barn": {
     "walls": "boards", "gable": "boards", "roof": 0,
-    "length": [11, 13.5], "depth": [6.4, 7.2], "wallHeight": [2.7, 3], "pitch": [48, 52],
+    "length": [11, 13.5], "depth": [6.4, 7.2], "wallHeight": [3, 3.3], "pitch": [48, 52],
     "overhang": 0.55, "gableOverhang": 0.4, "roofThickness": 0.38, "sag": [0.15, 0.35], "hip": [0.4, 0.8]
   },
   "chapel": {

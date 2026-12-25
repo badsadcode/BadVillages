@@ -366,7 +366,8 @@ public sealed class InteriorPlanner
         Rect Half(int s) => s > 0 ? inside with { MinX = 1.25f } : inside with { MaxX = -1.25f };
         Against(0, Half(side), "HayPile", corner: true);
         Against(0, Half(side), "HayPile", corner: true);
-        Against(0, Half(side), "Ladder");
+        // Under a flat roof there is no loft to climb to.
+        if (!_hall.Style.Flat) Against(0, Half(side), "Ladder");
         int stalls = (int)((inside.Depth - 0.9f) / 1.9f);
         for (int i = 0; i < stalls; i++)
         {

@@ -66,7 +66,7 @@ internal static class LandmarkMesher
 
             case SteepleKind.Minaret:
             {
-                int sides = 8;
+                int sides = lod == 2 ? 5 : 8;
                 float r = half * 0.86f, y = height;
                 b.Box(Atlas.Stone, new(-half - 0.12f, y - 0.12f, -half - 0.12f), new(half + 0.12f, y + 0.18f, half + 0.12f), Sides.All);
                 b.Lathe([new(r, y + 0.18f), new(r * 0.92f, y + 3.6f)], sides, Atlas.Wall, MathF.PI / 8);
@@ -75,7 +75,7 @@ internal static class LandmarkMesher
                 if (lod < 2)
                     for (int i = 0; i < 4; i++)
                         using (b.Push(Matrix4x4.CreateRotationY(MathF.PI / 2 * i))) b.Picture(Atlas.Dark, new(-0.18f, y + 1.3f, r * 0.94f), X * 0.36f, Y * 1.1f);
-                b.Lathe([new(r * 0.72f, y + 5.95f), new(r * 0.74f, y + 6.15f), new(r * 0.6f, y + 6.2f)], sides, Atlas.Stone, MathF.PI / 8);
+                if (lod < 2) b.Lathe([new(r * 0.72f, y + 5.95f), new(r * 0.74f, y + 6.15f), new(r * 0.6f, y + 6.2f)], sides, Atlas.Stone, MathF.PI / 8);
                 float dome = r * 0.62f;
                 using (b.Round()) b.Lathe([new(dome * 0.9f, y + 6.15f), new(dome * 1.12f, y + 6.5f), new(dome * 0.95f, y + 7), new(dome * 0.4f, y + 7.5f), new(0, y + 7.95f)], lod == 0 ? 10 : 6, Atlas.Lime);
                 if (lod < 2) using (b.Push(Matrix4x4.CreateTranslation(0, y + 7.85f, 0))) Crescent(b, 0.7f, lod);
@@ -118,7 +118,7 @@ internal static class LandmarkMesher
     public static void Tier(MeshBuilder b, Strip s, float inner, float outer, float low, float high, float lift, int lod)
     {
         const float thick = 0.1f;
-        int n = lod == 0 ? 6 : lod == 1 ? 4 : 2;
+        int n = lod == 0 ? 6 : lod == 1 ? 3 : 2;
         float[] cuts = lod == 2 ? [0, 1] : [0, 0.45f, 1];
         float length = new Vector2(outer - inner, high - low).Length();
         for (int side = 0; side < 4; side++)

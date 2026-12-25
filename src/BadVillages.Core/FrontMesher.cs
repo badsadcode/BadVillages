@@ -29,7 +29,7 @@ internal static class FrontMesher
         if (h.Style.Skirt && h.Storeys > 1) Skirt(b, h, lod);
         if (h.Balcony) Balcony(b, h, lod);
         if (h.FalseFront) FalseFront(b, h, lod);
-        if (h.Style.RoofStones && lod < 2) RoofStones(b, h, roof, lod);
+        if (h.Style.RoofStones && lod == 0) RoofStones(b, h, roof, lod);
     }
 
     /// <summary>Where lower roofs meet the front wall.</summary>
@@ -47,7 +47,7 @@ internal static class FrontMesher
         using (b.Shade(h.Facade.Roof))
         {
             b.Quad(a + up, c + up, d + up, e + up, strip.Uv(-half, 0), strip.Uv(half, 0), strip.Uv(half, reach), strip.Uv(-half, reach));
-            if (lod < 2)
+            if (lod == 0)
                 using (b.Shade(0.75f))
                 {
                     b.Quad(a, c, c + up, a + up, strip.Uv(-half, 0), strip.Uv(half, 0), strip.Uv(half, 0.05f), strip.Uv(-half, 0.05f));
@@ -55,7 +55,7 @@ internal static class FrontMesher
                     b.Quad(e, a, a + up, e + up, strip.Uv(0, 0.02f), strip.Uv(2, 0.02f), strip.Uv(2, 0.07f), strip.Uv(0, 0.07f));
                 }
         }
-        using (b.Shade(0.6f)) b.Quad(c, a, e, d, Atlas.Boards.Uv(half, 0), Atlas.Boards.Uv(-half, 0), Atlas.Boards.Uv(-half, 0.6f), Atlas.Boards.Uv(half, 0.6f));
+        if (lod == 0) using (b.Shade(0.6f)) b.Quad(c, a, e, d, Atlas.Boards.Uv(half, 0), Atlas.Boards.Uv(-half, 0), Atlas.Boards.Uv(-half, 0.6f), Atlas.Boards.Uv(half, 0.6f));
 
         // Posts along the edge, none of them in front of the door.
         float line = h.Depth / 2 + h.Veranda - 0.08f, beam = At(line) - 0.07f, last = h.Width / 2 - 0.02f, door = h.Openings.Count > 0 ? h.Openings[0].Along : 0;
@@ -91,10 +91,10 @@ internal static class FrontMesher
             using (b.Shade(h.Facade.Roof))
             {
                 b.Quad(a + up, c + up, d + up, e + up, strip.Uv(-half - deep, 0), strip.Uv(half + deep, 0), strip.Uv(half, 0.24f), strip.Uv(-half, 0.24f));
-                if (lod == 2) continue;
+                if (lod > 0) continue;
                 using (b.Shade(0.75f)) b.Quad(a, c, c + up, a + up, strip.Uv(-half - deep, 0), strip.Uv(half + deep, 0), strip.Uv(half + deep, 0.05f), strip.Uv(-half - deep, 0.05f));
             }
-            using (b.Shade(0.55f)) b.Quad(c, a, e, d, Atlas.Boards.Uv(half, 0), Atlas.Boards.Uv(-half, 0), Atlas.Boards.Uv(-half, 0.35f), Atlas.Boards.Uv(half, 0.35f));
+            if (lod == 0) using (b.Shade(0.55f)) b.Quad(c, a, e, d, Atlas.Boards.Uv(half, 0), Atlas.Boards.Uv(-half, 0), Atlas.Boards.Uv(-half, 0.35f), Atlas.Boards.Uv(half, 0.35f));
         }
     }
 
@@ -112,7 +112,7 @@ internal static class FrontMesher
             if (lod < 2) b.Beam(new(x, y + rail + 0.03f, wall), new(x, y + rail + 0.03f, front), X, 0.12f, 0.07f, false);
             b.Beam(new(x, y, front - 0.05f), new(x, h.TopHeight - MathF.Min(deep, h.Style.Overhang) * h.Pitch - 0.02f, front - 0.05f), X, 0.12f, 0.12f, false);
         }
-        if (lod == 2) return;
+        if (lod > 0) return;
         b.Beam(new(-half - 0.05f, y + rail + 0.03f, front - 0.03f), new(half + 0.05f, y + rail + 0.03f, front - 0.03f), Z, 0.13f, 0.07f);
         int brackets = Math.Max(2, (int)(half * 2 / 1.7f));
         for (int i = 0; i <= brackets; i++)
@@ -120,7 +120,7 @@ internal static class FrontMesher
             float x = -half + 0.1f + (half * 2 - 0.2f) * i / brackets;
             b.Beam(new(x, y - 0.75f, h.Depth / 2), new(x, y - 0.16f, front - 0.2f), X, 0.12f, 0.13f, false);
         }
-        if (lod > 0 || !h.Facade.FlowerBoxes) return;
+        if (!h.Facade.FlowerBoxes) return;
         // Geraniums, all along.
         int boxes = (int)(half * 2 / 1.3f);
         for (int i = 0; i < boxes; i++)
@@ -243,7 +243,7 @@ internal static class FrontMesher
 
     private static void Dome(MeshBuilder b, float r, float top, int lod)
     {
-        int sides = lod == 0 ? 14 : lod == 1 ? 10 : 7, rings = lod == 0 ? 6 : lod == 1 ? 4 : 3;
+        int sides = lod == 0 ? 14 : lod == 1 ? 10 : 6, rings = lod == 0 ? 6 : lod == 1 ? 4 : 2;
         using var _ = b.Push(Matrix4x4.CreateTranslation(0, top, 0));
         b.Lathe([new(r * 1.06f, 0), new(r * 1.06f, 0.75f), new(r, 0.8f)], lod == 2 ? 6 : 8, Atlas.Stone);
         var profile = Enumerable.Range(0, rings + 1).Select(i => MathF.PI / 2 * i / rings).Select(a => new Vector2(MathF.Cos(a) * r, 0.75f + MathF.Pow(MathF.Sin(a), 0.92f) * r * 1.05f)).ToArray();

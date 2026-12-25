@@ -4,18 +4,18 @@
   "house": {
     "walls": "plaster", "gable": "plaster", "roof": 0,
     "length": [9.4, 12.4], "depth": [5.4, 6.2], "wallHeight": [2.8, 2.95], "pitch": [32, 37],
-    "overhang": 0.45, "gableOverhang": 0.35, "roofThickness": 0.17, "sag": [-0.06, 0.02], "hip": [0, 0],
+    "overhang": 0.45, "gableOverhang": 0.35, "roofThickness": 0.17, "sag": [0, 0.05], "hip": [0, 0],
     "veranda": 1.6, "flue": "vent", "flare": 0.12
   },
   "barn": {
     "walls": "boards", "gable": "boards", "roof": 1,
-    "length": [7.6, 9.6], "depth": [5.2, 6], "wallHeight": [2.7, 3], "pitch": [38, 43],
+    "length": [7.6, 9.6], "depth": [5.2, 6], "wallHeight": [2.9, 3.15], "pitch": [38, 43],
     "overhang": 0.6, "gableOverhang": 0.45, "roofThickness": 0.3, "sag": [0.05, 0.15], "hip": [0, 0.4]
   },
   "chapel": {
     "walls": "plaster", "gable": "plaster", "roof": 0,
     "length": [9.5, 10.5], "depth": [6.4, 7.2], "wallHeight": [3.2, 3.4], "pitch": [36, 40],
-    "overhang": 0.9, "gableOverhang": 0.6, "roofThickness": 0.2, "sag": [-0.15, -0.1], "flare": 0.45, "plasteredTower": true
+    "overhang": 0.9, "gableOverhang": 0.6, "roofThickness": 0.2, "flare": 0.45, "plasteredTower": true
   },
   "steeple": "pavilion",
   "mill": "lookout",

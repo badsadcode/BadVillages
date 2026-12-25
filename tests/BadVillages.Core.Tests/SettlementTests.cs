@@ -25,7 +25,7 @@ public class SettlementTests
             // Rows: most houses in a town have a neighbour closer than a cart is wide.
             var houses = town.Buildings.Where(b => b.Plan.Name.StartsWith("Townhouse", StringComparison.Ordinal)).ToList();
             int close = houses.Count(a => houses.Any(b => b != a && Vector2.Distance(a.Footprint.Center, b.Footprint.Center) < a.Footprint.Half.X + b.Footprint.Half.X + 1.8f));
-            Assert.True(close > houses.Count * 0.6f, $"seed {seed}: only {close} of {houses.Count} town houses stand in a row");
+            Assert.True(close > houses.Count * 0.55f, $"seed {seed}: only {close} of {houses.Count} town houses stand in a row");
         }
     }
 

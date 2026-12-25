@@ -8,7 +8,7 @@ namespace BadVillages.Core;
 /// <see cref="Rampart.PanelLength"/> long; everything reaches far enough into the ground for the next one to stand lower.
 /// </summary>
 /// <param name="machicolated">Parapets stand out from the wall on corbels, so that the foot of the wall can be reached from above. Only on walls with a walk of stone.</param>
-internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle style, bool machicolated = false)
+internal sealed partial class RampartMesher(CityWall kind, float height, BuildingStyle style, bool machicolated = false)
 {
     private const float Deep = 2.2f, Parapet = 0.45f;
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
@@ -610,7 +610,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     }
 
     /// <summary>The part of a shape on one side of a line; <paramref name="axis"/> 0 is an upright line.</summary>
-    private static List<Vector2> Clip(List<Vector2> shape, int axis, float at, int side)
+    internal static List<Vector2> Clip(List<Vector2> shape, int axis, float at, int side)
     {
         var kept = new List<Vector2>();
         for (int i = 0; i < shape.Count; i++)

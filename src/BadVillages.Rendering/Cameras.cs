@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle", "garrison", "entrance"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle", "garrison", "entrance", "ruin", "ancient"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -109,6 +109,15 @@ public static class Cameras
                 var middle = new Vector3(b.Footprint.Center.X, b.Floor + 1.5f, b.Footprint.Center.Y);
                 var side = b.Footprint.ToWorld(7, 15);
                 return (new Vector3(side.X, MathF.Max(b.Floor, t.HeightAt(side)) + 4.5f, side.Y), middle);
+            case "ruin":
+                // The one furthest gone.
+                var ruin = plan.Buildings.Where(x => x.Plan.Decay != Decay.None).MaxBy(x => (int)x.Plan.Decay * 100 + x.Footprint.Half.Length());
+                if (ruin is null) goto case "overview";
+                return Clear(ruin.Footprint.Center, ruin.Floor + 1.2f, from x in new[] { 9f, -9, 5, -5 } select ruin.Footprint.ToWorld(x, ruin.Footprint.Half.Y + 9));
+            case "ancient":
+                if (plan.Ancients.Count == 0) goto case "overview";
+                var site = plan.Ancients[0].Area;
+                return Clear(site.Center, t.RangeIn(site).Max + 2.4f, from x in new[] { 8f, -8 } from far in new[] { 13f, 10 } select site.ToWorld(x, site.Half.Y + far));
             default: throw new ArgumentException($"Unknown view '{name}'. Available: {string.Join(", ", Names)}.");
         }
 

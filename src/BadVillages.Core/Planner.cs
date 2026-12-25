@@ -127,6 +127,8 @@ public sealed partial class Planner
         BuildQuay();
         LayLogs();
         PlaceBreakwater();
+        FallIntoRuin();
+        PlaceAncients();
         if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
         else if (_plan.Households < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Households} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
         return _plan;

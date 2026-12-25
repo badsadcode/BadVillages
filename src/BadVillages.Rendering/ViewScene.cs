@@ -30,7 +30,7 @@ public sealed record ViewScene(IReadOnlyList<Model> Models, IReadOnlyList<Instan
         var instances = new List<Instance> { new(model, Vector3.Zero, Quaternion.Identity, Vector3.One) };
         int sails = village.Plan.Catalog["WindmillSails"];
         if (m.Plan is { HasSails: true } plan) instances.Add(new(sails, BuildingMesher.SailHub(plan), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.35f), Vector3.One));
-        if (m.Plan is { Kind: BuildingKind.WaterMill } mill && village.Plan.Catalog.Find("WaterWheel") is { } wheel)
+        if (m.Plan is { Kind: BuildingKind.WaterMill, Decay: <= Decay.Worn } mill && village.Plan.Catalog.Find("WaterWheel") is { } wheel)
             instances.Add(new(wheel, new Vector3(0, 0.8f, -mill.Half.Y - 1.9f), village.Instances.First(i => i.Model == wheel).Rotation is var hung && village.Instances.First(i => i.Model == model).Rotation is var stands
                 ? Quaternion.Concatenate(hung, Quaternion.Inverse(stands)) : Quaternion.Identity, Vector3.One));
         var (min, max) = m.Lods[0].Mesh.Bounds;

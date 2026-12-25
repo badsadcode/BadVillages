@@ -280,6 +280,29 @@ public sealed class Catalog
     public int Bartizan(bool castle) => Rampart(castle, "Bartizan", (b, m, lod) => m.Bartizan(b, lod));
     public int WallTower(bool castle = false) => Rampart(castle, "WallTower", (b, m, lod) => m.Tower(b, lod));
     public int WallGate(GateKind kind, float passage, bool castle = false) => Rampart(castle, kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
+    // Ruins. They are made when something falls, so a sound village has none.
+
+    private Vector3 Ivy => PropMesher.LeafTint(Image.Color(_style.Colors["leaf"]), 0.62f, -0.04f);
+
+    /// <summary>What is left of a building.</summary>
+    public int Ruin(int building, Decay stage)
+    {
+        var plan = _models[building].Plan!;
+        stage = RuinMesher.StageOf(plan, stage);
+        string name = plan.Name + stage;
+        if (Find(name) is { } known) return known;
+        plan = plan with { Name = name, Decay = stage };
+        return Register(new Model(name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, _style, lod), d))], plan));
+    }
+
+    public int RuinedPanel(int left, int right, bool castle) => Rampart(castle, $"WallRuin{left}{right}", (b, m, lod) => m.RuinedPanel(b, left, right, Ivy, lod));
+    public int RuinedJoint(int step, bool castle) => Rampart(castle, $"WallJointRuin{step}", (b, m, lod) => m.RuinedJoint(b, step, lod));
+    public int RuinedTower(Decay stage, bool castle) => Rampart(castle, "WallTower" + stage, (b, m, lod) => m.RuinedTower(b, stage, Ivy, lod));
+    public int RuinedGate(GateKind kind, float passage, Decay stage, bool castle) => Rampart(castle, (kind == GateKind.Street ? "WallGate" : "WallPostern") + stage, (b, m, lod) => m.RuinedGate(b, kind, passage, stage, Ivy, lod));
+    /// <summary>A heap of stones beside a ruin.</summary>
+    public int Rubble() => Find("Rubble") ?? Register(new Model("Rubble", ModelKind.Prop, [new(PropMesher.Make(b => RuinMesher.Heap(b, Atlas.Stone, Vector3.Zero, 1, 0.45f, 97, 0)), 28), new(PropMesher.Make(b => RuinMesher.Heap(b, Atlas.Stone, Vector3.Zero, 1, 0.45f, 97, 1)), 130)]));
+    public int Ancient(Ancient kind) => Find("Ancient" + kind) ?? Three("Ancient" + kind, ModelKind.Part, 55, 150, (b, lod) => AncientMesher.Build(b, kind, Ivy, lod));
+
     /// <param name="water">How far the water is below the banks.</param>
     public int WaterGate(float passage, float water, bool castle = false) => Rampart(castle, $"WaterGate{(int)MathF.Round(passage * 100)}_{(int)MathF.Round(water * 100)}", (b, m, lod) => m.WaterGate(b, passage, water, lod));
 

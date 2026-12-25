@@ -88,7 +88,7 @@ public sealed class InteriorPlan
     }
 
     /// <summary>Windmills have no rooms yet.</summary>
-    public static bool Fits(BuildingPlan building) => !building.OnMillHill;
+    public static bool Fits(BuildingPlan building) => !building.OnMillHill && building.Decay == Decay.None;
 
     /// <summary>Openings to walk through between rooms, as deep as the walls they go through.</summary>
     public IEnumerable<(int Storey, Rect Area)> Doorways()

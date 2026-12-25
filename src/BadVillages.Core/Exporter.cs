@@ -265,6 +265,7 @@ public static class Exporter
         var extras = new JsonObject { ["kind"] = model.Plan is { } plan ? plan.Kind.ToString() : model.Kind.ToString() };
         if (model.Plan is { } p)
         {
+            if (p.Decay != Decay.None) extras["decay"] = p.Decay.ToString();
             extras["door"] = Numbers(p.DoorX, 0, p.DoorZ);
             extras["footprint"] = Numbers(p.Half.X * 2, p.Half.Y * 2);
             // Centre x z, width and depth of every part.
@@ -307,6 +308,7 @@ public static class Exporter
                 ["top"] = MathF.Round(quay.Top, 4), ["edge"] = Line(quay.Edge), ["blocks"] = new JsonArray([.. quay.Pieces.Select(p => (JsonNode)Box(p))]),
                 ["mole"] = quay.Mole is { } mole ? new JsonObject { ["area"] = Box(mole.Area), ["head"] = Numbers(mole.Head.X, mole.Head.Y, Mole.HeadRadius) } : null,
             };
+        if (plan.Ancients.Count > 0) root["ancients"] = new JsonArray([.. plan.Ancients.Select(a => (JsonNode)new JsonObject { ["kind"] = a.Kind.ToString(), ["area"] = Box(a.Area) })]);
         if (plan.Rampart is { } city) root["cityWall"] = Wall(city);
         if (plan.Garrisons.Count > 0) root["garrisons"] = new JsonArray([.. plan.Garrisons.Select(g => (JsonNode)Area(g))]);
         if (plan.Castle is { } castle) root["castle"] = new JsonObject { ["level"] = MathF.Round(castle.Level, 4), ["area"] = Area(castle.Area), ["wall"] = castle.Wall is { } own ? WithButtresses(Wall(own), own) : null };

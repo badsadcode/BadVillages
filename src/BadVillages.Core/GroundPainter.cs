@@ -79,7 +79,7 @@ public static class GroundPainter
                     var q = f.Area.ToLocal(p);
                     var inside = f.Area.Half - Vector2.Abs(q);
                     float edge = MathF.Min(inside.X, inside.Y);
-                    if (edge > 0) Cover(paddies ? PaddyColor(f, q, crop, grass, leaf, fine) : FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f), 0.45f);
+                    if (edge > 0) Cover(paddies ? PaddyColor(f, q, crop, grass, leaf, fine) : FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f) * (f.Fallow ? 0.22f : 1), 0.45f);
                 }
                 foreach (var g in plan.Gardens)
                     if (g.Contains(p)) Cover(soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));

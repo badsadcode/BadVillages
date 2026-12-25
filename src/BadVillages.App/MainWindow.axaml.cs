@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
         StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
         FurnitureBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("furniture", r => r with { StyleFurniture = FurnitureBox.IsChecked == true }); };
         LightBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("lighthouse", r => r with { Lighthouse = LightBox.IsChecked == true }); };
+        RuinList.SelectionChanged += (_, _) => { if (!_updating && RuinList.SelectedIndex >= 0) _session.Edit("ruinsin", r => r with { RuinsIn = (RuinPlace)RuinList.SelectedIndex }); };
         MoatBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("moat", r => r with { Moat = MoatBox.IsChecked == true }); };
         CorbelBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("machicolations", r => r with { Machicolations = CorbelBox.IsChecked == true }); };
         SeaBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("sea", r => r with { Sea = SeaBox.IsChecked == true }); };
@@ -268,6 +269,7 @@ public sealed partial class MainWindow : Window
         LandmarkList.SelectedIndex = (int)r.Landmark;
         RichBox.IsChecked = r.Look == Look.Rich;
         FurnitureBox.IsChecked = r.StyleFurniture;
+        RuinList.SelectedIndex = (int)r.RuinsIn;
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;

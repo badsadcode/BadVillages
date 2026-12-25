@@ -1,0 +1,123 @@
+using System.Numerics;
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace BadVillages.Core.Tests;
+
+public class RuinTests
+{
+    public static TheoryData<string> Styles => [.. BuildingStyle.All.Select(s => s.Id)];
+
+    [Theory, MemberData(nameof(Styles))]
+    public void EveryRuinIsSoundAndAffordable(string style)
+    {
+        foreach (float decay in new[] { 0, 0.5f, 1 })
+        {
+            var village = Village.Generate(new VillageRecipe { Seed = 3, Style = style, Ruins = 1, Decay = decay, Landmark = Landmark.Both, Stream = decay == 1, Trades = Trades.All, Detail = decay == 0.5f ? HouseDetail.Wonky : default }, 512);
+            Assert.All(village.Plan.Buildings, b => Assert.True(b.Plan.Decay != Decay.None || b.Plan.Kind is BuildingKind.WindPump or BuildingKind.Lookout));
+            Check(village);
+        }
+    }
+
+    [Theory]
+    [InlineData(CityWall.Palisade), InlineData(CityWall.Fieldstone), InlineData(CityWall.Ashlar), InlineData(CityWall.Brick), InlineData(CityWall.Timber)]
+    public void WallsFallDownWithoutOpeningSeams(CityWall kind)
+    {
+        foreach (float decay in new[] { 0.3f, 1 })
+        {
+            var village = Village.Generate(new VillageRecipe { Seed = 2, Shape = VillageShape.Castle, CastleWall = kind, CityWall = kind, Ruins = 0.7f, Decay = decay }, 512);
+            Check(village);
+            Assert.Contains(village.Models, m => m.Name.StartsWith("CastleWallRuin"));
+        }
+    }
+
+    [Theory, InlineData(Ancient.Temple), InlineData(Ancient.Rotunda), InlineData(Ancient.StoneCircle), InlineData(Ancient.Pyramid)]
+    public void AncientPlacesAreSoundInEveryStyle(Ancient kind)
+    {
+        foreach (var style in BuildingStyle.All)
+        {
+            var meshes = Enumerable.Range(0, 3).Select(lod => PropMesher.Make(b => AncientMesher.Build(b, kind, Vector3.One * 0.5f, lod))).ToList();
+            Assert.All(meshes, m => VillageTests.CheckMesh(kind + " " + style.Id, m));
+            Assert.InRange(meshes[0].TriangleCount, 100, 8000);
+            Assert.InRange(meshes[2].TriangleCount, 20, 1500);
+            var half = AncientMesher.Half(kind);
+            Assert.All(meshes[0].Vertices, v => Assert.True(MathF.Abs(v.Position.X) <= half.X + 0.05f && MathF.Abs(v.Position.Z) <= half.Y + 0.05f, $"{kind} reaches {v.Position}"));
+        }
+    }
+
+    [Fact]
+    public void RuinsMoveNothingElse()
+    {
+        var recipe = new VillageRecipe { Seed = 11, Shape = VillageShape.Castle, CityWall = CityWall.Fieldstone };
+        var sound = Planner.Plan(recipe);
+        foreach (var place in Enum.GetValues<RuinPlace>())
+        {
+            var fallen = Planner.Plan(recipe with { Ruins = 0.6f, RuinsIn = place });
+            Assert.Equal(sound.Plots.Select(p => p.Area), fallen.Plots.Select(p => p.Area));
+            Assert.Equal(sound.Buildings.Select(b => (b.Footprint, b.Floor)), fallen.Buildings.Select(b => (b.Footprint, b.Floor)));
+            Assert.Contains(fallen.Buildings, b => b.Plan.Decay != Decay.None);
+            var owners = fallen.Plots.ToDictionary(p => p.Id, p => p.Kind is PlotKind.Castle or PlotKind.Garrison);
+            if (place != RuinPlace.Everywhere) Assert.All(fallen.Buildings.Where(b => b.Plan.Decay != Decay.None), b => Assert.Equal(place == RuinPlace.Castle, owners.GetValueOrDefault(b.Plot)));
+        }
+    }
+
+    [Fact]
+    public void AskingForAnotherDecayWithoutRuinsChangesNothing()
+    {
+        VillagePlan a = Planner.Plan(new VillageRecipe { Seed = 4 }), b = Planner.Plan(new VillageRecipe { Seed = 4, Decay = 1, RuinsIn = RuinPlace.Village });
+        Assert.Equal(a.Instances, b.Instances);
+    }
+
+    [Fact]
+    public void AncientRuinsKeepClearOfTheVillage()
+    {
+        int found = 0;
+        foreach (var shape in new[] { VillageShape.Street, VillageShape.Shore, VillageShape.Castle, VillageShape.Fortress })
+            for (ulong seed = 1; seed <= 4; seed++)
+            {
+                var recipe = VillageRecipe.Usual(Settlement.Village, shape) with { Seed = seed, Ancient = 3 };
+                var plan = Planner.Plan(recipe);
+                found += plan.Ancients.Count;
+                foreach (var (kind, area) in plan.Ancients)
+                {
+                    Assert.DoesNotContain(plan.Buildings, b => b.Footprint.Overlaps(area));
+                    Assert.DoesNotContain(plan.Plots, p => p.Area.Overlaps(area));
+                    Assert.All(area.Samples(1.5f), p => Assert.False(plan.IsWet(p)));
+                    var (low, high) = plan.Terrain.RangeIn(area);
+                    Assert.True(high - low < 1.7f, $"{kind} floats");
+                }
+                if (plan.Ancients.Count < 3) Assert.Contains(plan.Notes, n => n.Contains("ancient"));
+            }
+        Assert.True(found > 24, $"only {found} of 48 fit");
+    }
+
+    [Fact]
+    public void FilesSayWhatIsRuined()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "badvillages-" + Guid.NewGuid());
+        try
+        {
+            var recipe = VillageRecipe.FromJson(new VillageRecipe { Seed = 6, Ruins = 1, Decay = 0.5f, Ancient = 2, RuinsIn = RuinPlace.Village }.ToJson());
+            Assert.Equal((1, 2, RuinPlace.Village), (recipe.Ruins, recipe.Ancient, recipe.RuinsIn));
+            var village = Village.Generate(recipe, 512);
+            var files = Exporter.WriteVillage(village, folder, "gone", VillageLayout.Instanced);
+            var layout = JsonNode.Parse(File.ReadAllText(files.Single(f => f.EndsWith("layout.json"))))!;
+            Assert.Equal(village.Plan.Ancients.Count, layout["ancients"]!.AsArray().Count);
+            Assert.Contains(layout["buildings"]!.AsArray(), b => (string?)b!["model"] is { } name && (name.EndsWith("Broken") || name.EndsWith("Ruined")));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static void Check(Village village)
+    {
+        foreach (var m in village.Models)
+        {
+            Assert.All(m.Lods, l => VillageTests.CheckMesh(m.Name, l.Mesh));
+            bool ruin = m.Plan is { Decay: not Decay.None } || m.Name.Contains("Ruin") || m.Name.EndsWith("Broken");
+            if (!ruin) continue;
+            for (int i = 1; i < m.Lods.Count; i++) Assert.True(m.Lods[i].Mesh.TriangleCount <= m.Lods[i - 1].Mesh.TriangleCount, $"{m.Name} LOD{i} is no cheaper");
+            Assert.InRange(m.Lods[0].Mesh.TriangleCount, 2, village.Recipe.Detail == HouseDetail.Wonky ? 14_000 : 5500);
+            Assert.InRange(m.Lods[^1].Mesh.TriangleCount, 2, 1500);
+        }
+    }
+}

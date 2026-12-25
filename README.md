@@ -206,6 +206,18 @@ Barracks have two rows of beds, a fire to sit at and a rack for weapons. The arm
 
 **Machicolations** are battlements that stand out from the wall on brackets, open to the ground in between, with small turrets hanging on the walls. A fortress has them, and any castle or city wall of dressed stone or brick can.
 
+### Ruins
+
+![A ruined castle in the Highlands, what is left of a chapel, an ancient temple and a stepped pyramid](docs/images/ruins.jpg)
+
+Any village, castle or city wall can fall into ruin, in every style. **Ruins** is the share of buildings and walls that nobody looks after, and **Decay** is how far gone they are: first holes in the roof with the rafters showing, then no roof and walls that have begun to fall, and last a few low walls, a chimney, and a tree in what was the best room. Every wall falls the way it was built: stone by stone, log by log, or washed out by the rain. Fences go, fields turn back to grass, and people take their carts and market stalls with them. **Ruins in** (`--ruinsin castle`) picks which part it is, so a ruined castle can look down on a living village.
+
+Ruins only swap models. Plots, streets and ground stay those of the sound village, so the same seed gives the place before and after. Ruins are open and hollow: walk in through the door or over the wall. They have no separate interior.
+
+**Ancient ruins** are something else: places much older than the village, on free land around it. There are a temple with half its columns standing, a round one with an altar, a circle of standing stones, and a stepped pyramid with a shrine on top. The layout file lists where they are, under `ancients`.
+
+    badvillages export --shape castle --ruins 0.75 --decay 0.55 --ruinsin castle --ancient 2 --style highland --seed 4 --out ruins
+
 ### A gród
 
 ![A gród from above, a street of logs between its rows of houses, the gate, and the landing on the lake](docs/images/grod.jpg)
@@ -310,7 +322,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A port village is about 210,000 triangles and a port town 250,000, both in under 90 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A ruin is open on both sides, so it has more: usually 800 to 3,000, and up to 5,500 for a large tavern. Ruins of wonky houses take up to 14,000. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A port village is about 210,000 triangles and a port town 250,000, both in under 90 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 
@@ -324,6 +336,7 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 - By the sea there is less room beside the streets, so usually one to three of twelve homes do not fit.
 - A gród lies on a headland, not on an island with a long bridge: there is only one coast at a time.
 - On steep or crowded land not every home fits; the app says how many did.
+- Ruins are not furnished, and rooms made by hand do not show in them. Wind pumps, lookouts, boats and quays do not decay, and neither does a gate over water.
 - Windmills have no interior, lofts are closed off, and interiors have one level of detail. Fires and candles are models without light.
 - No collision shapes are exported.
 

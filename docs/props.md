@@ -68,7 +68,7 @@ A `wall_fireplace`, in keeps, has no `connect`. Its smoke goes up inside the wal
 
 **Fires:** `fire_pit`, `fireplace`, `forge`, `stove`.
 
-**Outdoors:** `anchor`, `anvil`, `archery_target`, `awning`, `barrel`, `barrel_stack`, `beehives`, `bench`, `cart`, `clay_jars`, `crate_stack`, `drying_rack`, `fish_crates`, `fish_rack`, `granary`, `grave_marker`, `haystack`, `hitching_rail`, `lobster_pots`, `market_stall`, `mortar`, `net_pile`, `net_rack`, `rune_stone`, `sack_stack`, `shrine`, `stone_lantern`, `table_set`, `timber_stack`, `training_dummy`, `wagon_wheel`, `water_tower`, `water_trough`, `well`, `woodpile`.
+**Outdoors:** `anchor`, `anvil`, `archery_target`, `awning`, `barrel`, `barrel_stack`, `beehives`, `bench`, `cart`, `clay_jars`, `crate_stack`, `drying_rack`, `fish_crates`, `fish_rack`, `granary`, `grave_marker`, `haystack`, `hitching_rail`, `lobster_pots`, `market_stall`, `mortar`, `net_pile`, `net_rack`, `rubble`, `rune_stone`, `sack_stack`, `shrine`, `stone_lantern`, `table_set`, `timber_stack`, `training_dummy`, `wagon_wheel`, `water_tower`, `water_trough`, `well`, `woodpile`.
 
 Several pieces can have one type, and `tags` say how they differ:
 

@@ -27,13 +27,14 @@ What a facade can have is listed per style in the `facade` block of its JSON: ti
 
 ## Decay
 
-One value per building, 0 to 1, stored in the plan:
+`BuildingPlan.Decay` has three stages, not a sliding scale: copies share a mesh, so each stage of a house is another model and another draw call.
 
-- Low: tints, more roof sag, missing shutters and fence panels. This only changes numbers and lists that already exist.
-- Medium: patches missing from the roof, with rafters below. Needs holes in `RoofMesher` and an inside to look at, so it comes after the inner walls.
-- High: a wall cut down to a ragged height, rubble, and no roof. A separate way of meshing the same plan.
+- `Planner.Ruins.cs` runs last. It picks what falls, with dice of its own, and only swaps, adds and removes instances, so ruins never move anything. `Catalog.Ruin` makes the model of a stage when it is first needed.
+- `Collapse` says how high the walls still stand at any place of a building. `RuinWall` cuts one wall down to that: upright strips with a height each, so holes, broken edges and ends are all the same thing. `Crumble` is how a material breaks, and `Skin` is what covers a face.
+- `RuinMesher` builds what is left from the same plan as `BuildingMesher`. A new kind of building works by itself if it is a `HallPlan`; anything else needs a branch in `Build`, or has to be left out in `Fits`.
+- City walls are in `RampartRuins.cs`. Each end of a panel stands at one of three heights, and `Planner.Fallen` gives the same answer to both panels that meet there.
 
-Copies share a mesh, so each decay stage of a house is another model and another draw call. Use a few stages, not a sliding scale.
+Ancient places have no sound version. Add one to `Ancient` and to `AncientMesher`: `Half` is the ground it covers, and its foundation has to reach 2.2 m down for slopes.
 
 ## New shapes
 

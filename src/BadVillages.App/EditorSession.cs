@@ -66,7 +66,7 @@ public sealed class EditorSession
         var next = Recipe with { Seed = NewSeed(Recipe) };
         foreach (var p in VillageParameters.All)
         {
-            if (Locked.Contains(p.Key)) continue;
+            if (Locked.Contains(p.Key) || VillageParameters.OnlyByHand(p)) continue;
             float usual = p.Get(VillageRecipe.Usual(Recipe.Settlement, Recipe.Shape)), roll = (random.NextSingle() + random.NextSingle()) - 1; // small changes are likelier
             next = p.With(next, usual + roll * (roll > 0 ? (p.Key == "homes" ? MathF.Min(p.Max, usual * 1.6f) : p.Max) - usual : usual - p.Min) * 0.8f);
         }

@@ -71,6 +71,11 @@ public readonly partial record struct RoofShape(float Width, float Depth, float 
         if (HalfLength - from > 0.01f) yield return (from, HalfLength);
     }
 
+    /// <summary>A point of the roof: <paramref name="t"/> runs from the eaves to the ridge, and <paramref name="lift"/> 0 is its underside.</summary>
+    internal Vector3 Place(float x, float t, int side, float lift) => At(x, t, side, lift);
+    /// <summary>How far up there is a slope at x, 1 being the ridge.</summary>
+    internal float UpTo(float x) => MathF.Max(0, Top(x));
+
     private Vector3 At(float x, float t, int side, float lift)
     {
         float l = HalfLength, bend = 1 - x * x / (l * l);

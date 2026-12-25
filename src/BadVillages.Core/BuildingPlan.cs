@@ -110,6 +110,8 @@ public sealed record BuildingPlan
     public Detailing? Detail { get; init; }
     /// <summary>What bends the finished building, if anything does.</summary>
     public Warp? Warp { get; init; }
+    /// <summary>How far gone it is. Anything but None is a ruin: open, empty and with a mesher of its own.</summary>
+    public Decay Decay { get; init; }
     /// <summary>Whether it stands wall to wall with others.</summary>
     public bool Row { get; init; }
     /// <summary>What a keep is built of, like the walls of its castle; None for all other buildings.</summary>
@@ -121,9 +123,10 @@ public sealed record BuildingPlan
 
     /// <summary>What a chapel has inside: pews and an altar, mats before an offering table, or only mats.</summary>
     public Worship Worship { get; init; }
-    public bool HasSails => Kind is BuildingKind.PostMill or BuildingKind.TowerMill or BuildingKind.WindPump;
+    /// <summary>Whether sails turn on it. They are the first to go when a mill falls into ruin.</summary>
+    public bool HasSails => Decay <= Decay.Worn && Kind is BuildingKind.PostMill or BuildingKind.TowerMill or BuildingKind.WindPump;
     /// <summary>Stands on the hill outside, and nobody can go in.</summary>
-    public bool OnMillHill => HasSails || Kind == BuildingKind.Lookout;
+    public bool OnMillHill => Kind is BuildingKind.PostMill or BuildingKind.TowerMill or BuildingKind.WindPump or BuildingKind.Lookout;
 
     /// <summary>Verandas, balconies, false fronts and flat roofs, for the styles that have them. Other buildings stay as they are.</summary>
     internal BuildingPlan Finish(ulong seed)

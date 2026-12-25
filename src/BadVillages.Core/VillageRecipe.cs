@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 20;
+    public const int CurrentVersion = 21;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -163,6 +163,15 @@ public sealed record VillageRecipe
     /// <summary>Only where there is a garrison.</summary>
     public float Barracks { get; init; } = 6;
 
+    /// <summary>Which part of the place falls into ruin, if <see cref="Ruins"/> is not 0.</summary>
+    public RuinPlace RuinsIn { get; init; }
+    /// <summary>How much of it: share of buildings and of the length of walls.</summary>
+    public float Ruins { get; init; }
+    /// <summary>How far gone the ruins are: from holes in the roof to a few low walls.</summary>
+    public float Decay { get; init; } = 0.6f;
+    /// <summary>Temples and stone circles that are much older than the village.</summary>
+    public float Ancient { get; init; }
+
     public float Fences { get; init; } = 0.85f;
     public float FenceVariety { get; init; } = 0.5f;
     public float Props { get; init; } = 0.7f;
@@ -282,6 +291,7 @@ public sealed record VillageRecipe
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         if (!Enum.IsDefined(Paving)) throw new FormatException($"Unknown paving '{Paving}'.");
+        if (!Enum.IsDefined(RuinsIn)) throw new FormatException($"Unknown place of ruins '{RuinsIn}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
         var sound = this with { Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
@@ -303,6 +313,10 @@ public sealed record VillageParameter(string Key, string Group, string Label, st
 
 public static class VillageParameters
 {
+    private const string RuinShare = "ruins";
+    /// <summary>Settings that nobody wants to find changed by a surprise.</summary>
+    public static bool OnlyByHand(VillageParameter p) => p.Group == "Ruins";
+
     /// <summary>A new row here is a new slider, command line option and shuffle target.</summary>
     public static readonly IReadOnlyList<VillageParameter> All =
     [
@@ -336,6 +350,9 @@ public static class VillageParameters
         new("castleheight", "Castle", "Wall height", "Relative to what is usual for the kind of wall", 0.8f, 1.6f, 0.05f, r => r.CastleHeight, (r, v) => r with { CastleHeight = v }),
         new("buttresses", "Castle", "Buttresses", "How many lean against 10 metres of the castle's walls. Walls of logs get slanted props instead", 0, 3, 0.25f, r => r.Buttresses, (r, v) => r with { Buttresses = v }),
         new("barracks", "Castle", "Barracks", "Houses for soldiers, where there is a garrison", 1, 16, 1, r => r.Barracks, (r, v) => r with { Barracks = v }),
+        new(RuinShare, "Ruins", "Ruins", "Share of buildings and walls that nobody looks after any more", 0, 1, 0.05f, r => r.Ruins, (r, v) => r with { Ruins = v }),
+        new("decay", "Ruins", "Decay", "How far gone they are: holes in the roof, then no roof, then low walls with trees between them", 0, 1, 0.05f, r => r.Decay, (r, v) => r with { Decay = v }),
+        new("ancient", "Ruins", "Ancient ruins", "Temples, stone circles and pyramids on free land, much older than the village", 0, 6, 1, r => r.Ancient, (r, v) => r with { Ancient = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("fencevariety", "Details", "Fence variety", "How often a neighbour has another kind of fence, where the style decides", 0, 1, 0.05f, r => r.FenceVariety, (r, v) => r with { FenceVariety = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),

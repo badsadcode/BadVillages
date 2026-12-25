@@ -14,6 +14,7 @@ public static class BuildingMesher
 
     public static MeshData Build(BuildingPlan plan, BuildingStyle style, int lod)
     {
+        if (plan.Decay != Decay.None) return RuinMesher.Build(plan, style, lod);
         var b = new MeshBuilder { Detail = lod == 0 ? plan.Detail : null };
         switch (plan.Kind)
         {
@@ -503,10 +504,9 @@ public static class BuildingMesher
         }
     }
 
-    private static void PostMill(MeshBuilder b, BuildingPlan plan, int lod)
+    internal static void Trestle(MeshBuilder b, BuildingPlan plan, int lod)
     {
-        const float lift = 2.1f; // floor of the body above the trestle's foundation
-        var h = plan.Hall;
+        const float lift = MillLift;
         if (lod < 2)
         {
             // Four stone piers, crossed sills, the great post and its braces.
@@ -520,10 +520,26 @@ public static class BuildingMesher
         }
         else b.Box(Atlas.Stone, new(-1.6f, -BuildingPlan.FoundationDepth, -1.6f), new(1.6f, 0.3f, 1.6f));
         b.Beam(new(0, 0.3f, 0), new(0, lift, 0), Vector3.UnitX, 0.6f, 0.6f, false);
+    }
 
-        using (b.Push(Matrix4x4.CreateRotationY(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, lift, 0)))
+    /// <summary>Floor of the body above the trestle's foundation.</summary>
+    private const float MillLift = 2.1f;
+
+    /// <summary>The turning body on the trestle, and where it stands.</summary>
+    internal static Matrix4x4 MillBody(BuildingPlan plan, out HallPlan body)
+    {
+        var h = plan.Hall;
+        body = h with { Width = h.Depth, Depth = h.Width, Openings = [new(Face.Left, 0, 0, 0.05f, 1, 1.95f, OpeningKind.Door), new(Face.Front, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window), new(Face.Back, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window)] };
+        return Matrix4x4.CreateRotationY(MathF.PI / 2) * Matrix4x4.CreateTranslation(0, MillLift, 0);
+    }
+
+    private static void PostMill(MeshBuilder b, BuildingPlan plan, int lod)
+    {
+        const float lift = MillLift;
+        var h = plan.Hall;
+        Trestle(b, plan, lod);
+        using (b.Push(MillBody(plan, out var body)))
         {
-            var body = h with { Width = h.Depth, Depth = h.Width, Openings = [new(Face.Left, 0, 0, 0.05f, 1, 1.95f, OpeningKind.Door), new(Face.Front, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window), new(Face.Back, 0, 0, 2.4f, 0.7f, 0.7f, OpeningKind.Window)] };
             Hall(b, body, lod);
             using (b.Shade(0.45f)) b.Panel(Atlas.Boards, new(-body.Width / 2, 0, -body.Depth / 2), Vector3.UnitX, Vector3.UnitZ, body.Width, body.Depth);
         }

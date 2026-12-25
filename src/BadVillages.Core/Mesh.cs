@@ -74,7 +74,7 @@ public sealed class MeshBuilder
     }
 
     /// <summary>Whether the two halves of a quad look in such different directions that they cannot share a normal.</summary>
-    private static bool Twisted(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+    internal static bool Twisted(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
     {
         Vector3 one = Vector3.Cross(b - a, c - a), two = Vector3.Cross(c - a, d - a), both = one + two;
         return Vector3.Dot(one, both) <= 0.3f * one.Length() * both.Length() || Vector3.Dot(two, both) <= 0.3f * two.Length() * both.Length();

@@ -129,6 +129,12 @@
           </Grid>
           <ToggleButton x:Name="DrawButton" Content="Draw on the land" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
                         ToolTip.Tip="Change this shape by hand: move its roads, add your own, lead a stream through, change the coast" />
+          <Grid ColumnDefinitions="58,*" Margin="0,6,0,0">
+            <TextBlock Text="Ruins in" VerticalAlignment="Center" />
+            <ComboBox x:Name="RuinList" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Which part of the place falls into ruin. How much of it is a slider under Ruins">
+              <ComboBoxItem Content="The whole place" /><ComboBoxItem Content="Only the castle" /><ComboBoxItem Content="All but the castle" />
+            </ComboBox>
+          </Grid>
           <TextBlock Classes="group" Text="Seed" />
           <Grid ColumnDefinitions="*,Auto,Auto">
             <NumericUpDown x:Name="SeedBox" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" />

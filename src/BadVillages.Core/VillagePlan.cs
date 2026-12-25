@@ -45,7 +45,8 @@ public readonly record struct FenceRun(Vector2 From, Vector2 To, FenceKind Kind,
 /// <param name="Level">World height of the water.</param>
 public sealed record Pond(Polygon Shore, float Level);
 
-public sealed record Field(Obb Area, ulong Seed);
+/// <param name="Fallow">Nobody has ploughed it for years, and the grass is coming back.</param>
+public sealed record Field(Obb Area, ulong Seed, bool Fallow = false);
 
 public readonly record struct Instance(int Model, Vector3 Position, Quaternion Rotation, Vector3 Scale)
 {
@@ -103,6 +104,8 @@ public sealed class VillagePlan
     public List<FenceRun> Fences { get; } = [];
     public List<Obb> Gardens { get; } = [];
     public List<Field> Fields { get; } = [];
+    /// <summary>Temples and stone circles from long before the village. Local +Z is their front.</summary>
+    public List<(Ancient Kind, Obb Area)> Ancients { get; } = [];
     /// <summary>Ground covered by solid props.</summary>
     public List<Obb> Obstacles { get; } = [];
     public List<Instance> Instances { get; } = [];

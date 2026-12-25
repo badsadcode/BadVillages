@@ -126,7 +126,7 @@ public static class Props
     /// <summary>By model name. What is missing belongs to the land, the walls or the water, or was made to measure.</summary>
     private static readonly Dictionary<string, PropInfo> Outdoors = new()
     {
-        ["Well"] = new("well", ["stone", "wood", "water"]), ["Haystack"] = new("haystack", ["hay"]), ["Shrine"] = new("shrine", ["stone", "worship"]), ["Cart"] = new("cart", ["wood", "hay"]),
+        ["Rubble"] = new("rubble", ["stone", "ruin"]), ["Well"] = new("well", ["stone", "wood", "water"]), ["Haystack"] = new("haystack", ["hay"]), ["Shrine"] = new("shrine", ["stone", "worship"]), ["Cart"] = new("cart", ["wood", "hay"]),
         ["Woodpile"] = new("woodpile", ["wood"]), ["Barrel"] = new("barrel", ["wood"], Open(0.88f, 0)), ["Trough"] = new("water_trough", ["wood", "water"]),
         ["Bench"] = new("bench", ["wood"], Sit(-0.4f, 0.5f), Sit(0.4f, 0.5f)), ["Grave"] = new("grave_marker", ["worship"]), ["Anvil"] = Anvil, ["TavernTable"] = TableSet,
         ["StallA"] = new("market_stall", ["wood", "cloth"]), ["StallB"] = new("market_stall", ["wood", "cloth"]), ["StallC"] = new("market_stall", ["wood", "cloth"]),

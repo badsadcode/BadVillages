@@ -8,7 +8,7 @@ namespace BadVillages.Core;
 /// <summary>The inside of a round hut: one room under an open roof, with a fire in the middle.</summary>
 internal sealed partial class InteriorMesher
 {
-    private void RoundRoom(MeshBuilder b)
+    private void RoundRoom(MeshBuilder b, bool hearth)
     {
         var h = _hall;
         float outer = h.Width / 2, inner = outer - T, top = Under(h, inner);
@@ -25,7 +25,12 @@ internal sealed partial class InteriorMesher
             Band(b, Atlas.Wood, i, new(outer, h.WallHeight), new(inner, top), 0, 1);
             b.Triangle(within.At(within.Width / 2, Lift), within.At(-within.Width / 2, Lift), new(0, Lift, 0), Atlas.Soil.Uv(0, 0), Atlas.Soil.Uv(1, 0), Atlas.Soil.Uv(0.5f, 1));
         }
-        // Stones around the ashes, and a pot on three poles.
+        if (hearth) RoundFire(b);
+    }
+
+    /// <summary>Stones around the ashes, and a pot on three poles.</summary>
+    private static void RoundFire(MeshBuilder b)
+    {
         b.Lathe([new(0.44f, Lift), new(0.40f, 0.17f), new(0.29f, 0.18f), new(0.26f, 0.05f)], 9, Atlas.Stone);
         b.Lathe([new(0.27f, 0.05f), new(0, 0.06f)], 9, Atlas.Dark);
         Furniture.Fire(b, new(0, 0.05f, 0), 0.85f);

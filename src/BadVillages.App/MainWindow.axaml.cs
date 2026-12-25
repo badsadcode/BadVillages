@@ -487,7 +487,7 @@ public sealed partial class MainWindow : Window
     {
         bool modelsOnly = ModelsOnlyOption.IsChecked == true, ground = GroundBox.IsChecked == true;
         int which = ModelsBox.SelectedIndex;
-        bool inside = InteriorsBox.IsChecked == true;
+        bool inside = InteriorsBox.IsChecked == true, slots = SlotsBox.IsChecked == true;
         if (modelsOnly && which == 0 && !inside) which = 1;
         if (which == 3 && _shown == "") { Status("Pick a model above the 3D view first, then export \"The one shown\"."); return; }
         var layout = MergedOption.IsChecked == true ? VillageLayout.Merged : VillageLayout.Instanced;
@@ -505,7 +505,7 @@ public sealed partial class MainWindow : Window
             var models = Enumerable.Range(0, village.Models.Count).Where(i => which == 2 || (which == 1 && village.Models[i].Kind == ModelKind.Building) || (which == 3 && village.Models[i].Name == shown)).ToList();
             string folderForModels = modelsOnly ? folder : Path.Combine(folder, "models");
             if (models.Count > 0) files.AddRange(Exporter.WriteModels(village, folderForModels, models));
-            if (inside) files.AddRange(Exporter.WriteInteriors(village, folderForModels, which == 3 ? models : Enumerable.Range(0, village.Models.Count)));
+            if (inside) files.AddRange(Exporter.WriteInteriors(village, folderForModels, which == 3 ? models : Enumerable.Range(0, village.Models.Count), slots));
             return files.Distinct().ToList();
         });
         Status($"Exported {written.Count} files to {folder}");

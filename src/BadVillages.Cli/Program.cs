@@ -57,7 +57,7 @@ static int Run(string[] args)
     int textureSize = 0;
     if (textures != "" && (!int.TryParse(textures, out textureSize) || textureSize is not (512 or 1024 or 2048 or 4096))) throw new ArgumentException("--textures is 512, 1024, 2048 or 4096.");
 
-    if (interiors is not ("yes" or "no")) throw new ArgumentException("--interiors is yes or no.");
+    if (interiors is not ("yes" or "no" or "slots")) throw new ArgumentException("--interiors is yes, no or slots.");
 
     var clock = Stopwatch.StartNew();
     var village = Village.Generate(recipe, textureSize, landFile == "" ? null : Land.Load(landFile));
@@ -79,7 +79,7 @@ static int Run(string[] args)
             };
             if (landFile != "") files.AddRange(Exporter.WriteLand(village, folder, recipe.Name));
             if (models != "none") files.AddRange(Exporter.WriteModels(village, Path.Combine(folder, "models"), chosen));
-            if (interiors == "yes") files.AddRange(Exporter.WriteInteriors(village, Path.Combine(folder, "models"), models == "none" ? Enumerable.Range(0, village.Models.Count) : chosen));
+            if (interiors != "no") files.AddRange(Exporter.WriteInteriors(village, Path.Combine(folder, "models"), models == "none" ? Enumerable.Range(0, village.Models.Count) : chosen, interiors == "slots"));
             files = [.. files.Distinct()];
             Stats(village);
             Console.WriteLine($"Wrote {files.Count} files, {files.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
@@ -202,7 +202,8 @@ static void Help()
           stats    Triangles, draw calls and models
           export   GLB files, layout and recipe.  --layout instanced|merged  --models none|buildings|all|HouseA,Well  --ground yes|no
                    --textures 512|1024|2048|4096 is the size of the atlas; without it, 2048 for the rich look and 1024 for the simple one
-                   --interiors yes adds a <Model>_inside.glb to walk into for every building (or only the ones named with --models)
+                   --interiors yes adds a <Model>_inside.glb to walk into for every building (or only the ones named with --models);
+           --interiors slots leaves furniture and fires out, but keeps their nodes, which say what belongs there
                    --land heights.r32 builds on existing ground (a square of 32-bit floats); the graded heights, a ground picture and a clearing map come back with the village
           render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA,HouseA:ground  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
           sheet    Every model at every level of detail, and the texture atlas

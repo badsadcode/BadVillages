@@ -145,7 +145,7 @@ public class InteriorTests
                 string name = (string)nodes[0]!["extras"]!["replaces"]!;
                 Assert.Equal(name + "_inside.glb", Path.GetFileName(file));
                 var interior = village.InteriorOf(village.Plan.Catalog[name])!;
-                Assert.Equal(1 + interior.Parts.Count + interior.Doors.Count + interior.Plan.Furnishings.Count, nodes.Count);
+                Assert.Equal(1 + interior.Parts.Count + interior.Doors.Count + interior.Plan.Furnishings.Count + (interior.Plan.Hearth is null ? 0 : 1), nodes.Count);
                 Assert.Equal(interior.Plan.Rooms.Count, nodes[0]!["extras"]!["rooms"]!.AsArray().Count);
                 Assert.Single(gltf["materials"]!.AsArray());
             }

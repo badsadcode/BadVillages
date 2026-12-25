@@ -254,7 +254,7 @@ An export writes, in metres and with +Y up:
 - `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates, towers and buttresses, the garrison, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
-- Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.
+- Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below. `--interiors slots` leaves the furniture out and keeps only its places.
 
 There are two layouts. *Instanced* gives one node per object, with copies sharing a mesh. It is easy to edit and cheap where the engine batches copies (Godot's Forward+ does). *Merged* bakes everything into 50 m chunks: few draw calls anywhere, but nothing can move, not even the mill sails.
 
@@ -267,8 +267,9 @@ In Godot, turn on mipmaps for the shared atlas if single models shimmer in the d
 
 - `Storey0`, `Storey1` and `Roof` are separate nodes. Hide the upper ones to look in from above.
 - Each door is a node with its origin on the hinge. Turn it around Y; `openBy` in its extras is how far it is open now.
-- Furniture is separate too, so it can be moved, replaced or picked up. `rooms` in the root's extras says what each room is and where.
-- One interior has about 1,500 to 6,000 triangles and 11 to 23 draw calls, a two-storey tavern up to about 8,500 and 34, a keep of four storeys about 14,000 and 23, all with one material.
+- Furniture is separate too, and so is the fireplace, stove or forge, so it can be moved, replaced or picked up. `rooms` in the root's extras says what each room is and where.
+- Every piece says in its extras what it is, how much room it has and where people sit or sleep, so a game can swap it for one of its own. Loose things outdoors have the same in the layout file: [docs/props.md](docs/props.md).
+- One interior has about 1,500 to 6,000 triangles and 12 to 24 draw calls, a two-storey tavern up to about 8,500 and 35, a keep of four storeys about 14,000 and 23, all with one material.
 
 ## In your own world
 
@@ -321,4 +322,5 @@ Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD
 - `src/BadVillages.Core`: the generator and the exporter. Start at `Village.cs`; `Atlas.cs` and `RichAtlas.cs` paint the styles' materials, `Materials.cs`, `Patterns.cs` and `Picture.cs` are the ones people choose, `GroundPainter.cs` and `GroundDetail.cs` the ground; `Facade.cs` decides how houses differ and `FacadeMesher.cs` builds it; `Sketch.cs` is a village's shape and `Sketcher.cs` draws the ready-made ones; `Planner.cs` builds a village on it, `BuildingMesher.cs` builds the houses, and `InteriorPlanner.cs` and `InteriorMesher.cs` their insides; `InteriorDesign.cs`, `InteriorReading.cs` and `InteriorEditing.cs` are for rooms made by hand. Styles are data in `Styles/*.json`.
 - `src/BadVillages.Rendering`: the OpenGL renderer shared by the app and the command line.
 - `src/BadVillages.App`, `src/BadVillages.Cli`: the two front ends.
+- [docs/props.md](docs/props.md): what the export says about furniture and other loose things, and how to replace them.
 - [docs/growing.md](docs/growing.md): how interiors work, and how decay and new styles would fit.

@@ -118,8 +118,10 @@ public static class Exporter
     /// <summary>
     /// Buildings to walk into, one GLB each, for a game to show in place of the closed model when a player comes near.
     /// Storeys and roof are nodes of their own, with doors and furniture under the storey they stand on. Windmills have no inside.
+    /// Furniture and fires say in their extras what they are; see <see cref="Props"/>.
     /// </summary>
-    public static List<string> WriteInteriors(Village village, string folder, IEnumerable<int> models)
+    /// <param name="slots">Leaves the furniture and fires out but keeps their nodes, for games that bring their own.</param>
+    public static List<string> WriteInteriors(Village village, string folder, IEnumerable<int> models, bool slots = false)
     {
         Directory.CreateDirectory(folder);
         var files = WriteAtlas(village, folder);
@@ -138,16 +140,34 @@ public static class Exporter
                 var half = Vector3.Abs(Vector3.TransformNormal(new Vector3(r.Area.Width / 2, 0, r.Area.Depth / 2), interior.ToBuilding));
                 return (JsonNode)new JsonObject { ["use"] = r.Use.ToString(), ["storey"] = r.Storey, ["middle"] = Numbers(middle.X, middle.Y, middle.Z), ["half"] = Numbers(half.X, half.Z) };
             })]);
+            if (slots) extras["slots"] = true;
             int root = glb.Node(name + "_inside", null, null, null, extras);
             var storeys = new Dictionary<int, int>();
-            foreach (var part in interior.Parts) storeys[part.Level] = glb.Node(part.Name, root, glb.Mesh(part.Name, part.Mesh, material));
+            var (parts, fire) = interior.Loose;
+            foreach (var part in parts) storeys[part.Level] = glb.Node(part.Name, root, glb.Mesh(part.Name, part.Mesh, material));
             foreach (var door in interior.Doors)
                 glb.Node(door.Name, storeys[0], glb.Mesh(door.Name, door.Mesh, material), new Instance(0, door.Hinge, Quaternion.CreateFromAxisAngle(Vector3.UnitY, door.Yaw), Vector3.One), new JsonObject { ["openBy"] = MathF.Round(door.OpenBy, 4) });
             foreach (var kind in plan.Furnishings.GroupBy(f => f.Model))
             {
-                int mesh = glb.Mesh(kind.Key, Furniture.Mesh(kind.Key), material), number = 0;
-                foreach (var f in kind) { var (at, turn) = interior.Place(f); glb.Node($"{kind.Key}_{++number}", storeys[f.Storey], mesh, new Instance(0, at, turn, Vector3.One)); }
+                int? mesh = slots ? null : glb.Mesh(kind.Key, Furniture.Mesh(kind.Key), material);
+                int number = 0;
+                var piece = Furniture.Get(kind.Key);
+                foreach (var f in kind)
+                {
+                    var (at, turn) = interior.Place(f);
+                    string node = $"{kind.Key}_{++number}";
+                    var room = plan.Rooms.FirstOrDefault(r => r.Storey == f.Storey && r.Area.Grow(0.01f).Contains(f.At));
+                    glb.Node(node, storeys[f.Storey], mesh, new Instance(0, at, turn, Vector3.One), Slot(Props.Of(piece), Props.SizeOf(piece), node, room));
+                }
             }
+            if (fire is not null)
+                glb.Node("Hearth_1", storeys[0], slots ? null : glb.Mesh("Hearth", fire.Mesh, material), new Instance(0, fire.Position, fire.Rotation, Vector3.One), Slot(fire.Prop, fire.Size, "Hearth_1", null, fire.Chimney));
+
+            // The seed belongs to the village, the building and the node, so it is the same in every export.
+            JsonObject Slot(PropInfo prop, Vector3 size, string node, Room? room, PropConnection? chimney = null) => new()
+            {
+                ["prop"] = prop.ToJson(size, room is null ? [village.Recipe.Style] : [village.Recipe.Style, Props.Tag(room.Use.ToString())], (int)((name + "/" + node).Aggregate(village.Recipe.SeedFor(name), (s, c) => Rng.Key(s, c)) & 0x7FFFFFFF), chimney),
+            };
             files.Add(Path.Combine(folder, name + "_inside.glb"));
             File.WriteAllBytes(files[^1], glb.Build());
         }
@@ -259,11 +279,13 @@ public static class Exporter
         var plan = village.Plan;
         var objects = new JsonArray();
         foreach (var group in village.Instances.GroupBy(i => i.Model))
-            objects.Add(new JsonObject
-            {
-                ["model"] = village.Models[group.Key].Name,
-                ["at"] = new JsonArray([.. group.Select(i => (JsonNode)Numbers(i.Position.X, i.Position.Y, i.Position.Z, i.Rotation.X, i.Rotation.Y, i.Rotation.Z, i.Rotation.W, i.Scale.X, i.Scale.Y, i.Scale.Z))]),
-            });
+        {
+            var model = village.Models[group.Key];
+            var entry = new JsonObject { ["model"] = model.Name };
+            if (Props.Of(model, plan.Style) is { } prop) entry["prop"] = prop.ToJson(Props.SizeOf(model), [village.Recipe.Style, "outdoor"]);
+            entry["at"] = new JsonArray([.. group.Select(i => (JsonNode)Numbers(i.Position.X, i.Position.Y, i.Position.Z, i.Rotation.X, i.Rotation.Y, i.Rotation.Z, i.Rotation.W, i.Scale.X, i.Scale.Y, i.Scale.Z))]);
+            objects.Add(entry);
+        }
         var buildings = new JsonArray();
         foreach (var b in plan.Buildings)
             buildings.Add(new JsonObject { ["model"] = b.Plan.Name, ["kind"] = b.Plan.Kind.ToString(), ["plot"] = b.Plot, ["door"] = Numbers(b.Door.X, b.Floor, b.Door.Y), ["outside"] = Point(b.Foot), ["walls"] = Numbers(b.Footprint.Center.X, b.Footprint.Center.Y, b.Footprint.Half.X, b.Footprint.Half.Y, b.Footprint.Yaw) });

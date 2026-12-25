@@ -37,6 +37,7 @@
                     </ComboBox>
                   </StackPanel>
                   <CheckBox x:Name="InteriorsBox" Content="Buildings to walk into" ToolTip.Tip="One GLB per building with rooms, doors and furniture. With &quot;The one shown&quot;, only that building" />
+                  <CheckBox x:Name="SlotsBox" Margin="24,0,0,0" IsEnabled="{Binding #InteriorsBox.IsChecked}" Content="Without furniture, only its places" ToolTip.Tip="For games that bring their own furniture. Every piece and fire stays as an empty node that says what it is and how large it may be" />
                   <Button x:Name="ExportNowButton" Classes="primary" Content="Choose folder and export" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Ctrl+E" />
                 </StackPanel>
               </Flyout>

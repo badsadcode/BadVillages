@@ -21,7 +21,8 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
     private Strip Walls => Atlas.For(_hall.Style.Walls);
     private float InnerTop => plan.OpenRoof ? T * _hall.Pitch : 0;
 
-    public List<InteriorPart> Parts()
+    /// <param name="hearth">Whether the fire on the ground floor is part of its storey. <see cref="Fireside"/> has it on its own.</param>
+    public List<InteriorPart> Parts(bool hearth = true)
     {
         var parts = new List<InteriorPart>();
         for (int storey = 0; storey < _hall.Storeys; storey++)
@@ -38,10 +39,10 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 if (plan.Building.Kind == BuildingKind.Warehouse) using (b.Push(ToBuilding)) PortMesher.Hoist(b, plan.Building, 0);
                 if (!_hall.Round && !IsChapel && _keep is null) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
             }
-            if (_hall.Round) RoundRoom(b);
+            if (_hall.Round) RoundRoom(b, hearth);
             else using (b.Push(ToBuilding))
             {
-                Storey(b, storey);
+                Storey(b, storey, hearth);
                 if (storey == 0) foreach (var wing in _hall.Wings) using (b.Push(wing.ToMain(_hall))) WingRoom(b, wing);
             }
             parts.Add(new InteriorPart("Storey" + storey, storey, b.Build()));
@@ -86,7 +87,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         _ => new Hole(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, o.Sill + o.Height),
     };
 
-    private void Storey(MeshBuilder b, int storey)
+    private void Storey(MeshBuilder b, int storey, bool withHearth)
     {
         var h = _hall;
         float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2, floor = storey * h.WallHeight;
@@ -131,17 +132,44 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         foreach (var (_, way) in plan.Doorways().Where(d => d.Storey == storey))
             b.Quad(new(way.MinX, floor + Lift, way.MaxZ), new(way.MaxX, floor + Lift, way.MaxZ), new(way.MaxX, floor + Lift, way.MinZ), new(way.MinX, floor + Lift, way.MinZ),
                 Atlas.PlainWood.Uv(0, 0), Atlas.PlainWood.Uv(1, 0), Atlas.PlainWood.Uv(1, 1), Atlas.PlainWood.Uv(0, 1));
-        if (plan.Hearth is { } hearth)
-        {
-            float top = floor + h.WallHeight;
-            if (_hall.ChimneyX is null) LonghouseMesher.LongFire(b, hearth.Area, Lift);
-            else if (plan.Building.Kind == BuildingKind.Smithy) Forge(b, hearth);
-            else if (storey == 0) Fireplace(b, hearth);
-            else b.Box(Atlas.Lime, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, top, 0.36f), Sides.Around);
-            // Only seen while the storey above is hidden.
-            if (_hall.ChimneyX is not null) b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
-        }
+        if (plan.Hearth is not null && (withHearth || storey > 0)) HearthOn(b, storey);
         if (plan.To(storey + 1) is { } stair) Stairs(b, stair);
+    }
+
+    /// <summary>The fire on the ground floor by itself, in the building's coordinates. Together with parts made without it, it is the same as parts made with it.</summary>
+    public MeshData? Fireside()
+    {
+        if (plan.Hearth is null) return null;
+        var b = new MeshBuilder { Detail = plan.Building.Detail };
+        if (_hall.Round) RoundFire(b); else using (b.Push(ToBuilding)) HearthOn(b, 0);
+        return b.Build();
+    }
+
+    /// <summary>What it is, where its flames are, and where its chimney goes on, both in the plan's coordinates.</summary>
+    public (string Type, string[] Tags, Vector3 Flames, Vector3? Chimney) AboutFireside()
+    {
+        var hearth = plan.Hearth!;
+        var c = hearth.Area.Center;
+        if (_hall.Round || _hall.ChimneyX is null) return ("fire_pit", ["stone", "iron"], new(c.X, 0.3f, c.Y), null);
+        // The chimney goes on above the ceiling, or in the open where there is none.
+        Vector3 chimney = new(hearth.ChimneyX, _hall.WallHeight - (plan.OpenRoof ? 0 : Slab), 0);
+        // Metres from the back, as below.
+        Vector3 In(float deep, float y) => new((hearth.Mouth > 0 ? hearth.Area.MinX : hearth.Area.MaxX) + deep * hearth.Mouth, y, 0);
+        float length = hearth.Area.Width;
+        return plan.Building.Kind == BuildingKind.Smithy ? ("forge", ["stone", "smith"], In(length * 0.55f, 0.95f), chimney)
+            : style.Stove ? ("stove", ["plaster", "stone"], In(length - 0.27f, 0.62f), chimney) : ("fireplace", ["stone", "plaster"], In(length * 0.55f, 0.45f), chimney);
+    }
+
+    private void HearthOn(MeshBuilder b, int storey)
+    {
+        var hearth = plan.Hearth!;
+        float floor = storey * _hall.WallHeight, top = floor + _hall.WallHeight;
+        if (_hall.ChimneyX is null) LonghouseMesher.LongFire(b, hearth.Area, Lift);
+        else if (plan.Building.Kind == BuildingKind.Smithy) Forge(b, hearth);
+        else if (storey == 0) Fireplace(b, hearth);
+        else b.Box(Atlas.Lime, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, top, 0.36f), Sides.Around);
+        // Only seen while the storey above is hidden.
+        if (_hall.ChimneyX is not null) b.Box(Atlas.Dark, new(hearth.ChimneyX - 0.36f, floor, -0.36f), new(hearth.ChimneyX + 0.36f, storey == 0 && !plan.OpenRoof ? top - Slab : top, 0.36f), Sides.Top);
     }
 
     /// <summary>The walls of a wing, in its own coordinates. Its floor is laid with the other rooms'.</summary>

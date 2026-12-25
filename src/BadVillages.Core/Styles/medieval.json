@@ -23,6 +23,7 @@
   "roofs": ["tiles", "thatch"],
   "yardFence": "wattle",
   "chapelFence": "stoneWall",
+  "indoors": {"instead": {"Bed": ["CanopyBed", "Bed"], "Bench": ["Settle", "Bench"]}},
   "otherFences": { "yard": ["hedge", "picket", "boards"], "farm": ["hedge", "crossed"], "chapel": ["iron", "hedge"] },
   "trees": ["broadleaf", "poplar", "broadleaf", "fruit"],
   "facade": {

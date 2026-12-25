@@ -54,22 +54,24 @@ public sealed class Village
     public Interior? InteriorOf(int model)
     {
         if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
-        return _interiors.GetOrAdd(model, _ => Interior.Build(plan, Plan.Style, SeedOf(plan), Recipe.Interiors.Of(plan.Name)));
+        return _interiors.GetOrAdd(model, _ => Interior.Build(plan, Plan.Style, SeedOf(plan), Recipe.Interiors.Of(plan.Name), Recipe.StyleFurniture));
     }
 
     // By name, so adding models to the catalog does not move anybody's furniture.
     private ulong SeedOf(BuildingPlan plan) => plan.Name.Aggregate(Recipe.SeedFor(plan.Name), (s, c) => Rng.Key(s, c));
+
+    private FurnitureSet? Set => Recipe.StyleFurniture ? Plan.Style.Indoors : null;
 
     /// <summary>The rooms of a building as a design to change by hand: the one in the recipe, or what the building planned by itself.</summary>
     public InteriorReading? RoomsOf(int model)
     {
         if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
         ulong seed = SeedOf(plan);
-        return InteriorReading.Of(plan, Recipe.Interiors.Of(plan.Name) ?? InteriorDesign.Of(InteriorPlanner.Plan(plan, seed)) with { Seed = Recipe.Seed }, seed);
+        return InteriorReading.Of(plan, Recipe.Interiors.Of(plan.Name) ?? InteriorDesign.Of(InteriorPlanner.Plan(plan, seed, Set)) with { Seed = Recipe.Seed }, seed, Set);
     }
 
     /// <summary>Whether a recipe gives this same village except for rooms and its name.</summary>
-    public bool SameOutside(VillageRecipe recipe) => recipe with { Name = Recipe.Name, Interiors = Recipe.Interiors } == Recipe
+    public bool SameOutside(VillageRecipe recipe) => recipe with { Name = Recipe.Name, Interiors = Recipe.Interiors, StyleFurniture = Recipe.StyleFurniture } == Recipe
         && Recipe.Interiors.All.Concat(recipe.Interiors.All).All(d => Recipe.SeedFor(d.Building) == recipe.SeedFor(d.Building));
 
     /// <summary>This village with other rooms. Everything outside is shared, so it takes no time.</summary>
@@ -77,6 +79,7 @@ public sealed class Village
     {
         if (!SameOutside(recipe)) throw new ArgumentException("More than the rooms has changed.");
         var village = new Village { Recipe = recipe, Plan = Plan, Ground = Ground, Water = Water, GroundTexture = GroundTexture, Atlas = Atlas, AtlasNormal = AtlasNormal };
+        if (recipe.StyleFurniture != Recipe.StyleFurniture) return village;
         foreach (var (model, interior) in _interiors)
             if (Equals(Recipe.Interiors.Of(Models[model].Name), recipe.Interiors.Of(Models[model].Name))) village._interiors[model] = interior;
         return village;
@@ -87,7 +90,7 @@ public sealed class Village
         foreach (var design in Recipe.Interiors.All)
             if (Models.FirstOrDefault(m => m.Name == design.Building)?.Plan is { } plan && InteriorPlan.Fits(plan))
             {
-                var problems = InteriorReading.Of(plan, design, SeedOf(plan)).Problems;
+                var problems = InteriorReading.Of(plan, design, SeedOf(plan), Set).Problems;
                 if (problems.Count > 0) yield return $"Inside {design.Building}: {char.ToLowerInvariant(problems[0].Text[0])}{problems[0].Text[1..]}{(problems.Count > 1 ? $", and {problems.Count - 1} more" : "")}.";
             }
             else yield return $"The rooms made for {design.Building} are kept, but there is no {design.Building} now.";

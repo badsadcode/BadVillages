@@ -23,6 +23,7 @@
   "roofs": ["thatch", "clay"],
   "yardFence": "thorns",
   "chapelFence": "stakes",
+  "indoors": {"instead": {"Bed": ["RopeBed"], "Table": ["FoodMat"], "TableSet": ["FoodMat"], "Bench": ["CarvedStool"], "Stool": ["CarvedStool"], "Cupboard": ["Jars"], "Shelf": ["Baskets"], "Crate": ["Baskets"], "Barrel": ["Jars"], "SpinningWheel": ["Quern"]}, "also": {"living": ["Quern"]}, "hearth": "clay"},
   "otherFences": { "yard": ["stakes", "wattle"], "farm": ["thorns"], "chapel": ["thorns"] },
   "trees": ["acacia", "acacia", "baobab", "acacia"],
   "clutter": ["Granary", "ClayJars", "Mortar"],

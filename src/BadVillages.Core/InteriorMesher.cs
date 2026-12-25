@@ -157,8 +157,13 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         Vector3 In(float deep, float y) => new((hearth.Mouth > 0 ? hearth.Area.MinX : hearth.Area.MaxX) + deep * hearth.Mouth, y, 0);
         float length = hearth.Area.Width;
         return plan.Building.Kind == BuildingKind.Smithy ? ("forge", ["stone", "smith"], In(length * 0.55f, 0.95f), chimney)
-            : style.Stove ? ("stove", ["plaster", "stone"], In(length - 0.27f, 0.62f), chimney) : ("fireplace", ["stone", "plaster"], In(length * 0.55f, 0.45f), chimney);
+            : style.Stove ? ("stove", ["plaster", "stone"], In(length - 0.27f, 0.62f), chimney)
+            : Look == HearthKind.Clay ? ("stove", ["clay", "low"], In(length - 0.25f, 0.3f), chimney) : Look == HearthKind.Iron ? ("stove", ["iron"], In(IronAt(length) + 0.3f, 0.55f), chimney) : ("fireplace", ["stone", "plaster"], In(length * 0.55f, 0.45f), chimney);
     }
+
+    private HearthKind Look => plan.Set?.Hearth ?? HearthKind.Open;
+    /// <summary>How far an iron stove stands from the back of its place.</summary>
+    private static float IronAt(float length) => length - 0.48f;
 
     private void HearthOn(MeshBuilder b, int storey)
     {
@@ -463,6 +468,60 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             Furniture.Fire(b, new(length - 0.27f, sill, 0), 0.75f);
             Lime(new(stack - 0.36f, high, -0.36f), new(stack + 0.36f, top, 0.36f), Sides.Around);
             foreach (int s in (int[])[1, -1]) b.Box(Atlas.Accent, new(length, high - 0.09f, s > 0 ? 0 : -w), new(length + 0.012f, high - 0.04f, s > 0 ? w : 0), Sides.Right);
+        }
+        else if (Look == HearthKind.Clay)
+        {
+            // A low range of smoothed clay: the fire in an arch in front, two pots on top, and a flue to the ceiling.
+            const float high = 0.72f, mouth = 0.2f, sill = 0.14f, arch = 0.5f, deep = 0.42f;
+            Vector3 clay = new(0.86f, 0.68f, 0.48f);
+            var face = new Wall(new(length, 0, 0), -Vector3.UnitZ, Vector3.UnitX, w * 2);
+            using (b.Shade(clay))
+            {
+                Lime(new(0, 0, -w), new(length, high, w), Sides.Front | Sides.Back | Sides.Left | Sides.Top);
+                foreach (var (x0, x1, y0, y1) in ((float, float, float, float)[])[(-w, -mouth, 0, high), (mouth, w, 0, high), (-mouth, mouth, 0, sill), (-mouth, mouth, arch, high)])
+                    b.Picture(Atlas.Lime, face.At(x0, y0), face.Right * (x1 - x0), Vector3.UnitY * (y1 - y0));
+                using (b.Shade(1.08f)) Lime(new(-0.02f, high, -w - 0.02f), new(length + 0.03f, high + 0.05f, w + 0.02f), Sides.All);
+                Lime(new(stack - 0.2f, high, -0.2f), new(stack + 0.2f, top, 0.2f), Sides.Around);
+            }
+            b.Picture(Atlas.Dark, face.At(-mouth, sill, -deep), face.Right * mouth * 2, Vector3.UnitY * (arch - sill));
+            b.Picture(Atlas.Dark, face.At(-mouth, sill, 0), -face.Out * deep, Vector3.UnitY * (arch - sill));
+            b.Picture(Atlas.Dark, face.At(mouth, sill, -deep), face.Out * deep, Vector3.UnitY * (arch - sill));
+            b.Picture(Atlas.Dark, face.At(-mouth, sill, 0), face.Right * mouth * 2, -face.Out * deep);
+            b.Picture(Atlas.Dark, face.At(-mouth, arch, -deep), face.Right * mouth * 2, face.Out * deep);
+            Furniture.Fire(b, new(length - 0.25f, sill, 0), 0.62f);
+            foreach (int s in (int[])[1, -1])
+                using (b.Push(Matrix4x4.CreateTranslation(length - 0.27f, high + 0.05f, s * (w - 0.24f))))
+                {
+                    b.Lathe([new(0.09f, 0), new(0.15f, 0.07f), new(0.13f, 0.16f), new(0.15f, 0.175f)], 9, Atlas.Iron);
+                    b.Lathe([new(0.15f, 0.175f), new(0.03f, 0.2f), new(0.03f, 0.225f), new(0, 0.23f)], 9, s > 0 ? Atlas.PlainWood : Atlas.Iron);
+                }
+        }
+        else if (Look == HearthKind.Iron)
+        {
+            // Round and hot, on a slab of stone, with its pipe going up through the ceiling.
+            float at = IronAt(length);
+            b.Box(Atlas.Stone, new(0, 0, -w), new(length, 0.08f, w));
+            using (b.Push(Matrix4x4.CreateTranslation(at, 0.08f, 0)))
+            {
+                for (int i = 0; i < 4; i++) { Vector3 d = new(MathF.Sin(i * MathF.PI / 2 + 0.785f), 0, MathF.Cos(i * MathF.PI / 2 + 0.785f)); b.Beam(d * 0.24f, d * 0.17f + Vector3.UnitY * 0.2f, Vector3.Cross(d, Vector3.UnitY), 0.05f, 0.05f, false); }
+                b.Lathe([new(0, 0.16f), new(0.2f, 0.18f), new(0.24f, 0.24f), new(0.2f, 0.32f), new(0.27f, 0.5f), new(0.25f, 0.68f), new(0.18f, 0.8f), new(0.23f, 0.82f), new(0.22f, 0.86f), new(0.08f, 0.88f)], 12, Atlas.Iron);
+                b.Box(Atlas.Iron, new(0.2f, 0.34f, -0.13f), new(0.275f, 0.62f, 0.13f));
+                // The glow behind the bars of its door.
+                b.Box(Atlas.Gold, new(0.27f, 0.4f, -0.09f), new(0.282f, 0.56f, 0.09f), Sides.Right);
+                foreach (float z in (float[])[-0.06f, 0, 0.06f]) b.Box(Atlas.Iron, new(0.275f, 0.39f, z - 0.009f), new(0.295f, 0.57f, z + 0.009f));
+                using (b.Push(Matrix4x4.CreateTranslation(0.05f, 0.86f, 0.02f))) b.Lathe([new(0.08f, 0), new(0.1f, 0.06f), new(0.05f, 0.12f), new(0, 0.13f)], 8, Atlas.Iron);
+            }
+            // Up behind the kettle, and over to where the chimney is.
+            float pipe = at - 0.1f, elbow = MathF.Min(1.75f, top - 0.3f);
+            Pipe(new(pipe, 0.9f, 0), elbow + 0.05f - 0.9f, 0);
+            if (MathF.Abs(stack - pipe) > 0.03f) Pipe(new(pipe, elbow, 0), MathF.Abs(stack - pipe), stack > pipe ? -1 : 1);
+            Pipe(new(stack, elbow - 0.05f, 0), top - elbow + 0.05f, 0);
+            // Upright, or lying along X.
+            void Pipe(Vector3 from, float length, int lying)
+            {
+                using var _ = b.Push(Matrix4x4.CreateRotationZ(lying * MathF.PI / 2) * Matrix4x4.CreateTranslation(from));
+                b.Lathe([new(0, 0), new(0.075f, 0), new(0.075f, length), new(0, length)], 9, Atlas.Iron);
+            }
         }
         else
         {

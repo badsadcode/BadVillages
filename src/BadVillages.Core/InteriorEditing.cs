@@ -179,7 +179,7 @@ public static class InteriorEditing
     // ---------------------------------------------------------------- helpers
 
     /// <summary>The same building with another design.</summary>
-    public static InteriorReading With(this InteriorReading r, InteriorDesign design) => InteriorReading.Of(r.Plan.Building, r.Plan.Stair is { } s && design.Stair is null ? design with { Stair = new(s.Area.MinX, s.Area.Width, s.Up) } : design, 0);
+    public static InteriorReading With(this InteriorReading r, InteriorDesign design) => InteriorReading.Of(r.Plan.Building, r.Plan.Stair is { } s && design.Stair is null ? design with { Stair = new(s.Area.MinX, s.Area.Width, s.Up) } : design, 0, r.Plan.Set);
 
     private static PieceDesign Design(Furnishing f) => new(f.Model, f.Storey, f.At.X, f.At.Y, (int)MathF.Round(f.Yaw / (MathF.PI / 2)) & 3);
     private static List<RoomLabel> Labels(IEnumerable<Room> rooms) => [.. rooms.Select(x => new RoomLabel(x.Storey, x.Area.Center.X, x.Area.Center.Y, x.Use))];

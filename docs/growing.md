@@ -9,6 +9,7 @@ The generator works in steps: recipe → `Sketch` (roads, tracks, greens, ponds,
 `InteriorPlanner` turns a `BuildingPlan` into an `InteriorPlan` with its own random stream: rooms, partitions, hearth, stair and furniture. `InteriorMesher` cuts the openings and builds the parts, and `Interior.Build` does both. The closed models are not involved, so nothing here can change an exported village.
 
 - A new piece of furniture is an entry in `Furniture.All` with its footprint and a method that builds it. Name it in the planner's list for a room to see it used.
+- A style's furniture is the `indoors` block of its JSON: `instead` names what stands in for a common piece (dice pick one of several), `also` what a kind of room gets on top, `hearth` what people cook on. The planner's lists only name common pieces, and `Against` swaps them. A piece for one style goes in `Furniture.Styles.cs` with the common piece it is *for*, so that a futon still counts as a bed.
 - A new room is a `RoomUse` and a furniture list. `Put` keeps a piece only if every door, stair, room and other piece can still be reached.
 
 Rooms made by hand are an `InteriorDesign` in the recipe, one per building model. It holds only what a person decided: walls, what rooms are for, doorways, the stair and furniture. `InteriorReading.Of` fits it to the building and gives an ordinary `InteriorPlan` plus a list of problems, so the mesher and the exporter do not know the difference.
@@ -58,7 +59,7 @@ What only some styles have is also switched on in the JSON:
 - For the whole style: `steeple` and `mill` (`LandmarkMesher`), `trees` (`TreeMesher`), `paper`, `paddies`, `streetGate`, and `clutter`, a list of names from `Clutter.All`. `Planner.Flourish` places the last two after everything else. A style that lists none keeps its villages exactly as they were.
 - `SteepleKind` also says whose place of worship it is: no crosses, pews or altar outside of churches.
 
-Still European everywhere: furniture in homes, castles and their keeps, boats, and market stalls. A Japanese castle needs a keep of its own next to `KeepMesher`.
+Still European everywhere: castles and their keeps, boats, and market stalls. A Japanese castle needs a keep of its own next to `KeepMesher`.
 
 Longhouses are ordinary halls with extras from `LonghouseMesher`. In a style's `house` block, `openFire` swaps the chimney for a long fire (`InteriorPlanner.Longhouse`), `props` adds the leaning posts, and a `sag` below 0 raises the middle of the ridge. `dragons` and `shields` are in the `facade` block.
 

@@ -24,6 +24,7 @@
   "yardFence": "hedge",
   "chapelFence": "stoneWall",
   "dryStone": ["stoneWall", "rail", "crossed"],
+  "indoors": {"instead": {"Bed": ["CanopyBed", "Bed"], "Bench": ["Settle"]}},
   "otherFences": { "yard": ["picket", "wattle", "stoneWall"], "farm": ["hedge", "crossed"], "chapel": ["hedge"] },
   "trees": ["broadleaf", "broadleaf", "poplar", "fruit"],
   "clutter": ["Beehives"],

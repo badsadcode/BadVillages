@@ -114,6 +114,7 @@ public sealed partial class MainWindow : Window
         foreach (var (box, trade) in new[] { (SmithyBox, Trades.Smithy), (TavernBox, Trades.Tavern) })
             box.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("trades", r => r with { Trades = box.IsChecked == true ? r.Trades | trade : r.Trades & ~trade }); };
         StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
+        FurnitureBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("furniture", r => r with { StyleFurniture = FurnitureBox.IsChecked == true }); };
         LightBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("lighthouse", r => r with { Lighthouse = LightBox.IsChecked == true }); };
         MoatBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("moat", r => r with { Moat = MoatBox.IsChecked == true }); };
         CorbelBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("machicolations", r => r with { Machicolations = CorbelBox.IsChecked == true }); };
@@ -266,6 +267,7 @@ public sealed partial class MainWindow : Window
         SettlementList.SelectedIndex = (int)r.Settlement;
         LandmarkList.SelectedIndex = (int)r.Landmark;
         RichBox.IsChecked = r.Look == Look.Rich;
+        FurnitureBox.IsChecked = r.StyleFurniture;
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;

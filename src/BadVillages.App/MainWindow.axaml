@@ -73,6 +73,7 @@
             <CheckBox x:Name="SmithyBox" Content="Smithy" ToolTip.Tip="A forge with a wide door, beside the street" />
             <CheckBox x:Name="TavernBox" Content="Tavern" ToolTip.Tip="A large house with a taproom and guest rooms, near the middle" />
           </StackPanel>
+          <CheckBox x:Name="FurnitureBox" Content="Furniture of the style" Margin="2,2,0,0" ToolTip.Tip="Futons in Japan, box beds in the Highlands, a piano in the saloon. Without it, every style has the same furniture. Rooms made by hand keep what is in them" />
           <TextBlock Classes="group" Text="Homes" />
           <ComboBox x:Name="HomeList" HorizontalAlignment="Stretch" ToolTip.Tip="Seen from above. Town houses in a row and round huts stay as they are">
             <ComboBoxItem Content="Rectangles" /><ComboBoxItem Content="Mixed shapes" /><ComboBoxItem Content="L, one wing" /><ComboBoxItem Content="T, a wing in the middle" />

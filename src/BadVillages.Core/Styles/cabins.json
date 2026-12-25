@@ -23,6 +23,7 @@
   "roofs": ["shingles", "turf"],
   "yardFence": "rail",
   "chapelFence": "picket",
+  "indoors": {"instead": {"Bed": ["FurBed", "QuiltBed"], "TableSet": ["ChairTable", "TableSet"], "Stool": ["RockingChair", "Stool"]}},
   "otherFences": { "yard": ["zigzag", "crossed", "stakes"], "farm": ["zigzag"], "chapel": ["crossed", "stoneWall"] },
   "trees": ["conifer", "conifer", "conifer", "birch", "broadleaf"],
   "facade": {

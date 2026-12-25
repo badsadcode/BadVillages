@@ -46,6 +46,9 @@ public static class Props
     private static PropUse Sit(float x, float y, float z = 0, bool turned = false) => new("sit", new(x, y, z), turned ? -Front : Front);
     private static PropUse Open(float y, float z) => new("open", new(0, y, z), Front);
     private static PropUse Light(float x, float y, float z) => new("light", new(x, y, z));
+    private static PropUse Sleep(float y) => new("sleep", new(0, y, 0), Front);
+    /// <summary>Seats that look at the middle.</summary>
+    private static PropUse[] Around(float y, params Vector2[] seats) => [.. seats.Select(s => new PropUse("sit", new(s.X, y, s.Y), Vector3.Normalize(new(-s.X, 0, -s.Y))))];
     private static PropUse[] Benches(float z, params float[] xs) => [.. xs.Select(x => Sit(x, 0.45f, z, true)), .. xs.Select(x => Sit(x, 0.45f, -z))];
 
     private static readonly PropInfo TableSet = new("table_set", ["wood"], Benches(0.68f, -0.36f, 0.36f)), Anvil = new("anvil", ["iron", "wood", "smith"]);
@@ -91,6 +94,33 @@ public static class Props
         ["WeaponRack"] = new("weapon_rack", ["wood", "iron", "weapons"]),
         ["Offerings"] = new("offering_table", ["wood", "cloth", "worship"], Light(-0.28f, 0.81f, 0.12f), Light(0.28f, 0.81f, 0.12f)),
         ["Mat"] = new("floor_mat", ["cloth", "worship"], Sit(0, 0.1f)),
+        // Those of some styles. Where they do what a common piece does, they have its type, and a tag says how they differ.
+        ["Futon"] = new("bed", ["cloth", "straw", "futon", "low"], Sleep(0.2f)),
+        ["PlankBed"] = new("bed", ["wood", "straw", "low"], Sleep(0.44f)),
+        ["RopeBed"] = new("bed", ["wood", "rope", "low"], Sleep(0.45f)),
+        ["FurBed"] = new("bed", ["wood", "fur"], Sleep(0.45f)),
+        ["QuiltBed"] = new("bed", ["iron", "cloth", "quilt"], Sleep(0.535f)),
+        ["BoxBed"] = new("bed", ["wood", "cloth", "box_bed", "tall"], new PropUse("sleep", new(0, 0.67f, -0.03f), Vector3.UnitX)),
+        ["CanopyBed"] = new("bed", ["wood", "cloth", "canopy", "tall"], Sleep(0.58f)),
+        ["FloorTable"] = new("table_set", ["wood", "cloth", "low"], Around(0.11f, new(0, 0.57f), new(0, -0.57f), new(0.62f, 0), new(-0.62f, 0))),
+        ["TrayTable"] = new("table_set", ["brass", "cloth", "low"], Around(0.13f, new(0.5f, 0.48f), new(0.5f, -0.48f), new(-0.5f, 0.48f), new(-0.5f, -0.48f))),
+        ["ChairTable"] = new("table_set", ["wood", "chairs"], [.. new[] { -0.36f, 0.36f }.SelectMany(x => new[] { Sit(x, 0.46f, 0.6f, true), Sit(x, 0.46f, -0.6f) })]),
+        ["FoodMat"] = new("table_set", ["straw", "wood", "low"], Around(0.25f, new(0.42f, 0.42f), new(0.42f, -0.42f), new(-0.42f, 0.42f), new(-0.42f, -0.42f))),
+        ["Cushion"] = new("cushion", ["cloth"], Sit(0, 0.11f)),
+        ["CarvedStool"] = new("stool", ["wood", "carved", "low"], Sit(0, 0.32f)),
+        ["RockingChair"] = new("rocking_chair", ["wood", "cloth"], Sit(0, 0.48f)),
+        ["Settle"] = new("bench", ["wood", "high_back"], Sit(-0.36f, 0.45f), Sit(0.36f, 0.45f)),
+        ["CushionBench"] = new("bench", ["plaster", "cloth", "low"], Sit(-0.45f, 0.4f), Sit(0.45f, 0.4f)),
+        ["DrawerChest"] = new("drawer_chest", ["wood", "iron"], Open(0.6f, 0.21f)),
+        ["PaintedCupboard"] = new("cupboard", ["wood", "painted"], Open(0.95f, 0.23f)),
+        ["PaintedChest"] = new("chest", ["wood", "painted"], Open(0.5f, 0.24f)),
+        ["Washstand"] = new("washstand", ["wood", "water"]),
+        ["Jars"] = new("clay_jars", ["clay"], Open(0.75f, 0)),
+        ["Baskets"] = new("baskets", ["wicker", "food"]),
+        ["Loom"] = new("loom", ["wood", "cloth"]),
+        ["Quern"] = new("quern", ["stone", "food"]),
+        ["FoldingScreen"] = new("folding_screen", ["wood", "paper"]),
+        ["Piano"] = new("piano", ["wood", "music"], Light(-0.6f, 1.46f, -0.14f), Light(0.6f, 1.46f, -0.14f)),
     };
 
     /// <summary>By model name. What is missing belongs to the land, the walls or the water, or was made to measure.</summary>

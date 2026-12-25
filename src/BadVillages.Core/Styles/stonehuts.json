@@ -24,6 +24,7 @@
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
   "dryStone": ["stoneWall", "rail"],
+  "indoors": {"instead": {"Bed": ["FurBed"], "Barrel": ["Barrel", "Jars"], "Crate": ["Baskets", "Crate"]}},
   "otherFences": { "yard": ["hedge", "stakes"], "farm": ["stoneWall", "stakes"], "chapel": ["hedge"] },
   "trees": ["birch", "broadleaf", "conifer", "birch"],
   "facade": {

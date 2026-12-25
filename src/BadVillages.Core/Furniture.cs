@@ -6,13 +6,18 @@ namespace BadVillages.Core;
 
 /// <param name="Half">Half its width along X and depth along Z. The back is at -Z.</param>
 /// <param name="Height">Anything above 0.95 m is kept away from windows.</param>
-public sealed record FurnitureKind(string Name, Vector2 Half, float Height, Action<MeshBuilder> Make);
+/// <param name="For">The common piece that it stands in for in some styles.</param>
+public sealed record FurnitureKind(string Name, Vector2 Half, float Height, Action<MeshBuilder> Make, string? For = null)
+{
+    /// <summary>Whether it is some common piece, or one like it.</summary>
+    public bool Is(string common) => Name == common || For == common;
+}
 
 /// <summary>
 /// Everything that stands in a room, centred, with the floor at y = 0. It uses the village's atlas: cloth, clay and bread are
 /// plain swatches with a tint. A new row in <see cref="All"/> is a new piece; <see cref="InteriorPlanner"/> decides where it goes.
 /// </summary>
-public static class Furniture
+public static partial class Furniture
 {
     private static readonly Vector3 Linen = new(0.95f, 0.90f, 0.78f), Red = new(0.62f, 0.22f, 0.18f), Blue = new(0.30f, 0.42f, 0.55f), Clay = new(0.66f, 0.40f, 0.26f),
         Bread = new(0.78f, 0.55f, 0.30f), Wax = new(0.98f, 0.92f, 0.70f), Sack = new(0.74f, 0.64f, 0.46f), Flour = new(0.97f, 0.95f, 0.90f);
@@ -31,6 +36,7 @@ public static class Furniture
         new("Nets", new(0.75f, 0.6f), 0.5f, b => { using (b.Push(System.Numerics.Matrix4x4.CreateScale(0.9f) * Shapes.Place(0, 0.05f, 0.02f))) ShoreMesher.NetPile(b, 0); }),
         new("WallFire", new(0.95f, 0.38f), 2.4f, WallFire), new("LongTable", new(1.8f, 0.88f), 0.9f, LongTable), new("HighSeat", new(0.5f, 0.42f), 2.1f, HighSeat), new("WeaponRack", new(0.75f, 0.16f), 1.9f, WeaponRack),
         new("Offerings", new(0.8f, 0.45f), 0.94f, Offerings), new("Mat", new(0.85f, 0.26f), 0.1f, Mat),
+        .. OfStyles,
     ];
 
     private static readonly Dictionary<string, FurnitureKind> ByName = All.ToDictionary(k => k.Name);
@@ -39,7 +45,7 @@ public static class Furniture
     public static FurnitureKind Get(string name) => ByName[name];
     public static bool Knows(string? name) => name is not null && ByName.ContainsKey(name);
     /// <summary>The name in plain words, like "spinning wheel".</summary>
-    public static string Label(string name) => name == "TableSet" ? "table and benches" : string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+    public static string Label(string name) => name == "TableSet" ? "table and benches" : name == "ChairTable" ? "table and chairs" : name == "FoodMat" ? "meal on a mat" : string.Concat(name.Select((c, i) => char.IsUpper(c) && i > 0 ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
     public static MeshData Mesh(string name) => Meshes.GetOrAdd(name, n => PropMesher.Make(ByName[n].Make));
 
     // ---------------------------------------------------------------- pieces

@@ -120,7 +120,7 @@ A village has a **smithy** and a **tavern** unless you untick them. The tavern s
 
 The **Facades** slider says how much houses may differ: colours of walls, roofs and shutters, dormers and flower boxes, and per style timber patterns and stone ground floors, or carved window crowns and crossed boards on the ridge. It never changes a house's size, doors or where its windows are. Only the house *models* differ, so for more variety raise **House models** too, at one draw call each.
 
-Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures, only the style's usual fences, and no dry stone walls.
+Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures, only the style's usual fences, no dry stone walls, and the same furniture everywhere.
 
 ### Rich textures
 
@@ -219,6 +219,12 @@ Picking it moves the settings to what suits it, apart from those you have change
 ### Going inside
 
 Pick a house, barn, chapel, smithy, tavern, fishing hut, watermill or keep in the list above the view, then *Open*, *Ground floor*, *Upper floor* or *Indoors*. Rooms are planned per building: a hearth under its chimney or an open fire in the middle of a round hut, chambers and a pantry behind real partitions, a stair in two-storey houses, beds, tables, pews, millstones, kegs or an anvil. Every room and every piece of furniture can be reached on foot. Indoors, drag to look around and use WASD to walk; nothing stops you at the walls there.
+
+![Hearths and furniture in Japan, the Wild West, a Slavic village and an oasis](docs/images/furniture.jpg)
+
+**Every style furnishes its own way.** Futons, low tables and folding screens in Japan, box beds that close like a cupboard in the Highlands and the north, furs and a standing loom with the Vikings, cupboards and chests painted with flowers in Alpine and Slavic farms, rope beds, carved stools and a shared bowl on a mat in the savanna, brass trays and cushioned ledges in the oasis, four-posters in medieval houses, and iron beds, rocking chairs and, if there is a wall for it, a piano in the saloon. People cook on low clay ranges in Asia, the oasis and mud-brick houses, and on round iron stoves in the Wild West. Where a style's own piece does not fit, an ordinary one stands. Castles, workshops and chapels mostly have the same things everywhere.
+
+Untick **Furniture of the style** (`--stylefurniture no`) and every style has the same common set. Rooms made by hand keep the pieces that are in them, and can use pieces of any style.
 
 ### Rooms by hand
 

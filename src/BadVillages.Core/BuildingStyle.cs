@@ -41,6 +41,20 @@ public sealed record FenceChoice
     public FenceKind[] Farm { get; init; } = [];
     public FenceKind[] Chapel { get; init; } = [];
 }
+/// <summary>What a home cooks and warms itself with: stone cheeks under a hood, a low range of clay with pots on it, or a round iron stove.</summary>
+public enum HearthKind { Open, Clay, Iron }
+
+/// <summary>How a style furnishes its rooms. What it does not name is the same everywhere.</summary>
+public sealed record FurnitureSet
+{
+    /// <summary>By the name of a common piece in <see cref="Furniture"/>: what stands there instead. Of several, dice pick one each time. Where none of them fits, the common piece stands.</summary>
+    public Dictionary<string, string[]> Instead { get; init; } = [];
+    /// <summary>Pieces that a room for some use gets besides the usual ones.</summary>
+    public Dictionary<RoomUse, string[]> Also { get; init; } = [];
+    /// <summary>For homes and taverns that have a chimney and, with <see cref="BuildingStyle.Stove"/>, no other stove.</summary>
+    public HearthKind Hearth { get; init; }
+}
+
 /// <summary>What stands on the tower of the place of worship. The later ones carry no cross.</summary>
 public enum SteepleKind { Onion, Spire, Low, Stave, Battlements, Pagoda, Pavilion, Minaret, Toron }
 /// <summary>What stands on the hill outside. A lookout grinds nothing: it is for places without windmills.</summary>
@@ -142,6 +156,7 @@ public sealed record BuildingStyle
     public bool Paddies { get; init; }
     /// <summary>What else stands around in its yards; see <see cref="Clutter"/> for the names.</summary>
     public string[] Clutter { get; init; } = [];
+    public FurnitureSet Indoors { get; init; } = new();
     /// <summary>For wells and the like, which are never flat.</summary>
     internal int SmallRoof => Chapel.Flat ? 1 - Chapel.Roof : Chapel.Roof;
     internal Worship Worship => Crosses ? Worship.Church : Steeple is SteepleKind.Minaret or SteepleKind.Toron ? Worship.Mosque : Worship.Temple;

@@ -21,13 +21,13 @@ public sealed class InteriorPlanner
     private readonly HashSet<Vector2> _lost = [];
     private bool _cramped;
 
-    public static InteriorPlan Plan(BuildingPlan building, ulong seed) => new InteriorPlanner(building, seed).Run();
+    public static InteriorPlan Plan(BuildingPlan building, ulong seed, FurnitureSet? set = null) => new InteriorPlanner(building, seed, set).Run();
 
-    private InteriorPlanner(BuildingPlan building, ulong seed)
+    private InteriorPlanner(BuildingPlan building, ulong seed, FurnitureSet? set)
     {
         _hall = building.Hall;
         _rng = new Rng(Rng.Key(seed, 7000));
-        _plan = new InteriorPlan { Building = building, Door = DoorOf(building) };
+        _plan = new InteriorPlan { Building = building, Door = DoorOf(building), Set = set };
         _keepClear.Add((0, DoorSwing(building)));
     }
 
@@ -109,7 +109,7 @@ public sealed class InteriorPlanner
     internal static Furnishing? Place(InteriorPlan plan, Room room, string model, ulong seed) => Added(plan, () =>
     {
         var planner = new InteriorPlanner(plan, seed);
-        if (!planner.Against(room.Storey, room.Area, model)) planner.Against(room.Storey, room.Area, model, shade: true);
+        if (!planner.AlongWalls(room.Storey, room.Area, model)) planner.AlongWalls(room.Storey, room.Area, model, shade: true);
     }).FirstOrDefault();
 
     private static List<Furnishing> Added(InteriorPlan plan, Action work)
@@ -195,6 +195,7 @@ public sealed class InteriorPlanner
         _places.Add((0, Middle(room)));
         for (int i = 0; i < 10 && !Against(0, room.Area, "Bed", corner: true); i++) { }
         string[] things = ["Table", "Chest", "Stool", "Sacks", "Bucket", "Shelf", "Barrel", "Stool"];
+        if (_plan.Set?.Also.GetValueOrDefault(RoomUse.Living) is { } also) things = [.. things, .. also];
         for (int i = 0; i < things.Length; i++) if (i < 3 || _rng.Chance(0.6f)) Against(0, room.Area, things[i], corner: things[i] is "Barrel" or "Sacks" or "Chest");
     }
 
@@ -485,13 +486,13 @@ public sealed class InteriorPlanner
         _places.Add((0, inside.Center));
         Vector2 fire = Furniture.Get("WallFire").Half, bed = Furniture.Get("Bed").Half;
         Put(0, inside, "WallFire", new Vector2(End(fire.Y + 0.01f), 0), -side * MathF.PI / 2);
-        Put(0, inside, "TableSet", new Vector2(End(1.05f), inside.MinZ + 0.95f), 0);
-        Put(0, inside, "TableSet", new Vector2(End(1.05f), inside.MaxZ - 0.95f), MathF.PI);
+        Put(0, inside, Own("TableSet"), new Vector2(End(1.05f), inside.MinZ + 0.95f), 0);
+        Put(0, inside, Own("TableSet"), new Vector2(End(1.05f), inside.MaxZ - 0.95f), MathF.PI);
         // Weapons by the other end, where the last man of the row can reach them.
         foreach (int s in (int[])[1, -1]) Put(0, inside, "WeaponRack", new Vector2(side > 0 ? inside.MinX + 0.2f : inside.MaxX - 0.2f, s * 0.8f), side * MathF.PI / 2);
         for (float x = 0.45f + bed.X; x < inside.Width - 2.4f; x += 1.42f)
             foreach (bool back in (bool[])[true, false])
-                Put(0, inside, "Bed", new Vector2(side > 0 ? inside.MinX + x : inside.MaxX - x, back ? inside.MinZ + bed.Y + 0.03f : inside.MaxZ - bed.Y - 0.03f), back ? 0 : MathF.PI);
+                Put(0, inside, Own("Bed"), new Vector2(side > 0 ? inside.MinX + x : inside.MaxX - x, back ? inside.MinZ + bed.Y + 0.03f : inside.MaxZ - bed.Y - 0.03f), back ? 0 : MathF.PI);
         foreach (var name in (string[])["Barrel", "Chest", "Stool", "Bucket", "Chest"]) Against(0, inside, name, corner: name == "Barrel");
     }
 
@@ -530,7 +531,7 @@ public sealed class InteriorPlanner
         string[] things = room.Use switch
         {
             RoomUse.Living => ["TableSet", "Cupboard", "Shelf", "Chest", "SpinningWheel", "Bucket", "Stool", "Barrel", "Bench"],
-            RoomUse.Chamber => [_plan.Furnishings.Any(f => f.Model == "Bed" && f.Storey == room.Storey && room.Area.Contains(f.Area)) ? "Chest" : "Bed", _rng.Chance(0.5f) || IsTavern ? "Bed" : "Cradle", "Stool", "Shelf", "Chest"],
+            RoomUse.Chamber => [_plan.Furnishings.Any(f => Furniture.Get(f.Model).Is("Bed") && f.Storey == room.Storey && room.Area.Contains(f.Area)) ? "Chest" : "Bed", _rng.Chance(0.5f) || IsTavern ? "Bed" : "Cradle", "Stool", "Shelf", "Chest"],
             RoomUse.Taproom => ["Bar", "TableSet", "TableSet", "TableSet", "Barrel", "TableSet", "Bench", "Barrel", "Table", "Stool"],
             RoomUse.Kitchen => ["Table", "Shelf", "Cupboard", "Barrel", "Sacks", "Bucket", "Crate"],
             RoomUse.Pantry => ["Shelf", "Barrel", "Sacks", "Crate", "Barrel", "Sacks", "Shelf"],
@@ -548,6 +549,7 @@ public sealed class InteriorPlanner
             RoomUse.Armoury => ["WeaponRack", "WeaponRack", "WeaponRack", "Workbench", "Chest", "WeaponRack", "Grindstone", "Crate", "Barrel", "Crate"],
             _ => ["Chest", "SpinningWheel", "Shelf", "Bed", "Bench", "Crate", "Stool"],
         };
+        if (_plan.Set?.Also.GetValueOrDefault(room.Use) is { } also) things = [.. things.Take(1), .. also, .. things.Skip(1)];
         for (int i = 0; i < things.Length; i++)
         {
             // Enough is enough: people still have to turn around in here.
@@ -563,8 +565,23 @@ public sealed class InteriorPlanner
         }
     }
 
-    /// <summary>Tries places along the walls of an area.</summary>
+    /// <summary>Puts a piece by a wall of an area: the style's own one if it has any and there is room for it, or else the common one.</summary>
     private bool Against(int storey, Rect area, string model, bool corner = false, bool shade = false)
+    {
+        if (_plan.Set?.Instead.GetValueOrDefault(model) is { } own)
+            foreach (var piece in own.OrderBy(_ => _rng.Value()).ToList()) if (AlongWalls(storey, area, piece, corner, shade)) return true;
+        return AlongWalls(storey, area, model, corner, shade);
+    }
+
+    /// <summary>The style's own piece, if it takes no more room than the common one, for places that are counted out.</summary>
+    private string Own(string model)
+    {
+        var common = Furniture.Get(model);
+        return _plan.Set?.Instead.GetValueOrDefault(model)?.FirstOrDefault(n => Furniture.Get(n) is var k && k.Half.X <= common.Half.X && k.Half.Y <= common.Half.Y && k.Height < 0.95f) ?? model;
+    }
+
+    /// <summary>Tries places along the walls of an area.</summary>
+    private bool AlongWalls(int storey, Rect area, string model, bool corner = false, bool shade = false)
     {
         var kind = Furniture.Get(model);
         for (int attempt = 0; attempt < 40; attempt++)

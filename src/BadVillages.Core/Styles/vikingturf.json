@@ -11,6 +11,7 @@
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
   "dryStone": ["stoneWall"],
+  "indoors": {"instead": {"Bed": ["FurBed"], "Cupboard": ["Chest"], "SpinningWheel": ["Loom"]}, "also": {"living": ["Loom"]}},
   "otherFences": {"yard": ["roundpole", "stakes", "wattle"], "farm": ["stoneWall", "roundpole"], "chapel": ["roundpole", "stakes"]},
   "trees": ["birch", "birch", "conifer", "birch"],
   "shrine": true,

@@ -23,6 +23,7 @@
   "roofs": ["thatch", "tiles"],
   "yardFence": "bamboo",
   "chapelFence": "plaster",
+  "indoors": {"instead": {"Bed": ["Futon"], "TableSet": ["FloorTable"], "Stool": ["Cushion"], "Bench": ["Cushion"], "Cupboard": ["DrawerChest"], "Crate": ["Baskets"], "Barrel": ["Barrel", "Jars"]}, "also": {"living": ["FoldingScreen"], "chamber": ["FoldingScreen"]}, "hearth": "clay"},
   "otherFences": { "yard": ["hedge", "plaster", "boards"], "farm": ["bamboo", "hedge"], "chapel": ["bamboo"] },
   "trees": ["blossom", "pine", "bamboo", "pine", "blossom"],
   "clutter": ["StoneLantern", "ClayJars", "DryingRack"],

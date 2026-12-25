@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 19;
+    public const int CurrentVersion = 20;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -114,6 +114,9 @@ public sealed record VillageRecipe
     /// <summary>Rooms made by hand, by building. They change nothing outside. Kept for buildings this village happens not to have.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public InteriorDesigns Interiors { get; init; }
+
+    /// <summary>Whether rooms get the beds, tables and hearths of their style. Off in recipes from before there were any, so that nobody's rooms change.</summary>
+    public bool StyleFurniture { get; init; } = true;
 
     /// <summary>The seed one building is made from: the village's, unless its rooms were made by hand for another.</summary>
     internal ulong SeedFor(string building) => Interiors.Of(building)?.Seed ?? Seed;
@@ -260,6 +263,7 @@ public sealed record VillageRecipe
         if (node is JsonObject plain && plain["version"] is JsonValue w && w.TryGetValue(out int written) && written < 10 && !plain.ContainsKey("homeShape")) plain["homeShape"] = "rectangles";
         if (node is JsonObject bare && bare["version"] is JsonValue x && x.TryGetValue(out int kept) && kept < 17 && !bare.ContainsKey("buttresses")) bare["buttresses"] = 0;
         if (node is JsonObject walled && walled["version"] is JsonValue y && y.TryGetValue(out int stored) && stored < 19 && !walled.ContainsKey("dryStone")) walled["dryStone"] = false;
+        if (node is JsonObject furnished && furnished["version"] is JsonValue z && z.TryGetValue(out int then) && then < 20 && !furnished.ContainsKey("styleFurniture")) furnished["styleFurniture"] = false;
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };

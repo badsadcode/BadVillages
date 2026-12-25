@@ -23,6 +23,7 @@
   "roofs": ["tiles", "tiles"],
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
+  "indoors": {"instead": {"TableSet": ["ChairTable"], "Bench": ["CushionBench"], "Barrel": ["Jars", "Barrel"], "Crate": ["Baskets"]}},
   "otherFences": { "yard": ["plaster", "hedge"], "farm": ["stoneWall", "stakes"], "chapel": ["plaster", "iron"] },
   "trees": ["poplar", "fruit", "broadleaf", "poplar"],
   "facade": {

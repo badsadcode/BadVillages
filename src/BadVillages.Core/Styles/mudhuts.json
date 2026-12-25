@@ -23,6 +23,7 @@
   "roofs": ["thatch", "thatch"],
   "yardFence": "wattle",
   "chapelFence": "wattle",
+  "indoors": {"instead": {"Bed": ["RopeBed"], "Table": ["FoodMat"], "TableSet": ["FoodMat"], "Stool": ["CarvedStool"], "Cupboard": ["Shelf"], "Crate": ["Baskets"], "Barrel": ["Jars"], "SpinningWheel": ["Quern"]}, "also": {"living": ["Quern"]}, "hearth": "clay"},
   "otherFences": { "yard": ["stakes", "plaster"], "farm": ["stakes", "hedge"], "chapel": ["stakes"] },
   "trees": ["broadleaf", "broadleaf", "fruit"],
   "facade": {

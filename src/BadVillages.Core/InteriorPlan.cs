@@ -57,6 +57,8 @@ public sealed class InteriorPlan
     public const float WallThickness = 0.2f, PartitionThickness = 0.12f, DoorwayWidth = 0.95f, DoorwayHeight = 1.95f, FloorLift = 0.02f;
 
     public required BuildingPlan Building { get; init; }
+    /// <summary>The furniture of its style, or null for the common one.</summary>
+    public FurnitureSet? Set { get; init; }
     public List<Room> Rooms { get; } = [];
     public List<Partition> Partitions { get; } = [];
     public Hearth? Hearth { get; set; }

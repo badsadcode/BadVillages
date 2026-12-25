@@ -10,6 +10,7 @@
   "roofs": ["shingles", "turf"],
   "yardFence": "stakes",
   "chapelFence": "stoneWall",
+  "indoors": {"instead": {"Bed": ["FurBed"], "Cupboard": ["Chest"], "SpinningWheel": ["Loom"]}, "also": {"living": ["Loom"]}},
   "otherFences": {"yard": ["wattle", "roundpole", "boards"], "farm": ["roundpole", "stakes"], "chapel": ["stakes", "roundpole"]},
   "trees": ["conifer", "birch", "conifer", "conifer", "birch"],
   "shrine": true,

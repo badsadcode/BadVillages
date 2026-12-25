@@ -64,10 +64,21 @@ A `wall_fireplace`, in keeps, has no `connect`. Its smoke goes up inside the wal
 
 ## All types
 
-**Indoors:** `altar`, `anvil`, `bar_counter`, `barrel`, `bed`, `bellows`, `bench`, `bucket`, `candle_stand`, `chest`, `cradle`, `crate`, `cupboard`, `floor_mat`, `font`, `grain_bin`, `grindstone`, `hay_pile`, `ladder`, `long_table_set`, `manger`, `millworks`, `net_pile`, `offering_table`, `pew`, `sacks`, `shelf`, `smith_rack`, `spinning_wheel`, `stool`, `table`, `table_set`, `throne`, `tool_rack`, `wall_fireplace`, `water_trough`, `weapon_rack`, `workbench`.
+**Indoors:** `altar`, `anvil`, `bar_counter`, `barrel`, `baskets`, `bed`, `bellows`, `bench`, `bucket`, `candle_stand`, `chest`, `clay_jars`, `cradle`, `crate`, `cupboard`, `cushion`, `drawer_chest`, `floor_mat`, `folding_screen`, `font`, `grain_bin`, `grindstone`, `hay_pile`, `ladder`, `long_table_set`, `loom`, `manger`, `millworks`, `net_pile`, `offering_table`, `pew`, `piano`, `quern`, `rocking_chair`, `sacks`, `shelf`, `smith_rack`, `spinning_wheel`, `stool`, `table`, `table_set`, `throne`, `tool_rack`, `wall_fireplace`, `washstand`, `water_trough`, `weapon_rack`, `workbench`.
 
 **Fires:** `fire_pit`, `fireplace`, `forge`, `stove`.
 
 **Outdoors:** `anchor`, `anvil`, `archery_target`, `awning`, `barrel`, `barrel_stack`, `beehives`, `bench`, `cart`, `clay_jars`, `crate_stack`, `drying_rack`, `fish_crates`, `fish_rack`, `granary`, `grave_marker`, `haystack`, `hitching_rail`, `lobster_pots`, `market_stall`, `mortar`, `net_pile`, `net_rack`, `rune_stone`, `sack_stack`, `shrine`, `stone_lantern`, `table_set`, `timber_stack`, `training_dummy`, `wagon_wheel`, `water_tower`, `water_trough`, `well`, `woodpile`.
+
+Several pieces can have one type, and `tags` say how they differ:
+
+| Type | Tags besides materials |
+| --- | --- |
+| `bed` | `futon`, `box_bed`, `canopy`, `quilt`, `fur`, `low` (nothing above the mattress), `tall` (about 2 m; it stands clear of windows). A `box_bed` lies along the wall, so its sleeper's feet point along X. |
+| `table_set` | `low` for people who sit on the floor or on cushions, `chairs` for chairs in place of benches |
+| `bench` | `high_back`, `low` |
+| `stool` | `carved`, `low` |
+| `chest`, `cupboard` | `painted` |
+| `stove` | `plaster` for a tall tiled or plastered one, `clay` and `low` for a range with pots on it, `iron` for a round one with a pipe |
 
 A new piece needs a row in `src/BadVillages.Core/Props.cs`; a test finds the ones without.

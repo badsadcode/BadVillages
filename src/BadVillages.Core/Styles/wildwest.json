@@ -23,6 +23,7 @@
   "roofs": ["shingles", "shingles"],
   "yardFence": "rail",
   "chapelFence": "picket",
+  "indoors": {"instead": {"Bed": ["QuiltBed"], "TableSet": ["ChairTable"], "Stool": ["RockingChair", "Stool"], "Bucket": ["Washstand"], "SpinningWheel": ["RockingChair"]}, "also": {"taproom": ["Piano"]}, "hearth": "iron"},
   "otherFences": { "yard": ["picket", "crossed"], "farm": ["zigzag", "rail"], "chapel": ["rail"] },
   "trees": ["cactus", "cactus", "broadleaf"],
   "clutter": ["HitchingRail", "WaterTower", "WagonWheel"],

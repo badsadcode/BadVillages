@@ -14,7 +14,8 @@ public sealed class RoomPanel : StackPanel
     private static readonly (string Name, string[] Pieces)[] Shelves =
     [
         ("Home", ["Bed", "Cradle", "Table", "TableSet", "Bench", "Stool", "Chest", "Cupboard", "Shelf", "SpinningWheel"]),
-        ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Nets", "Ladder"]),
+        ("Home, in some styles", ["Futon", "PlankBed", "RopeBed", "FurBed", "QuiltBed", "BoxBed", "CanopyBed", "FloorTable", "TrayTable", "ChairTable", "FoodMat", "Cushion", "CarvedStool", "RockingChair", "Settle", "CushionBench", "DrawerChest", "PaintedCupboard", "PaintedChest", "Washstand", "Loom", "Quern", "FoldingScreen", "Piano"]),
+        ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Nets", "Ladder", "Jars", "Baskets"]),
         ("Work", ["Workbench", "Anvil", "Bellows", "SmithRack", "Trough", "Grindstone", "Millworks", "ToolRack"]),
         ("Tavern, chapel and barn", ["Bar", "Altar", "Pew", "Font", "CandleStand", "Offerings", "Mat", "HayPile", "Manger"]),
         ("Castle", ["LongTable", "HighSeat", "WallFire", "WeaponRack"]),

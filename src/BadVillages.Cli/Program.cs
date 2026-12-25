@@ -42,6 +42,7 @@ static int Run(string[] args)
     if (options.Remove("sea", out var sea)) recipe = recipe with { Sea = sea is "yes" or "no" ? sea == "yes" : throw new FormatException("--sea is yes or no.") };
     if (options.Remove("moat", out var moat)) recipe = recipe with { Moat = moat is "yes" or "no" ? moat == "yes" : throw new FormatException("--moat is yes or no.") };
     if (options.Remove("machicolations", out var corbels)) recipe = recipe with { Machicolations = corbels is "yes" or "no" ? corbels == "yes" : throw new FormatException("--machicolations is yes or no.") };
+    if (options.Remove("stylefurniture", out var pieces)) recipe = recipe with { StyleFurniture = pieces is "yes" or "no" ? pieces == "yes" : throw new FormatException("--stylefurniture is yes or no.") };
     if (options.Remove("lighthouse", out var light)) recipe = recipe with { Lighthouse = light is "yes" or "no" ? light == "yes" : throw new FormatException("--lighthouse is yes or no.") };
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
@@ -214,7 +215,7 @@ static void Help()
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all, --citywall {string.Join('|', Enum.GetNames<CityWall>()).ToLowerInvariant()}, --castlewall {string.Join('|', Enum.GetNames<CityWall>().Skip(1)).ToLowerInvariant()}, --detail {string.Join('|', Enum.GetNames<HouseDetail>()).ToLowerInvariant()}, --houses {string.Join('|', Enum.GetNames<HomeShape>()).ToLowerInvariant()},
         --yardfence, --farmfence, --chapelfence style|{string.Join('|', Enum.GetNames<FenceKind>()).ToLowerInvariant()},
-        --shape street|crossroads|ring|longgreen|market|shore|grod|port|castle|fortress|drawn (drawn takes the lines from the recipe file), --streets usual|earth|cobbles|logs, --stream yes|no, --sea yes|no (shore, grod and port always have one), --lighthouse yes|no (only beside a quay), --moat yes|no (only around a fortress), --machicolations yes|no (on walls of ashlar and brick), and:
+        --shape street|crossroads|ring|longgreen|market|shore|grod|port|castle|fortress|drawn (drawn takes the lines from the recipe file), --streets usual|earth|cobbles|logs, --stream yes|no, --sea yes|no (shore, grod and port always have one), --lighthouse yes|no (only beside a quay), --moat yes|no (only around a fortress), --machicolations yes|no (on walls of ashlar and brick), --stylefurniture yes|no (or the same in every style), and:
 
         """);
     Console.WriteLine($"""

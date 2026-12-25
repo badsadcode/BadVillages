@@ -26,10 +26,11 @@ public sealed class InteriorReading
     public required IReadOnlyList<InteriorProblem> Problems { get; init; }
 
     /// <param name="seed">For what a design does not say, like the stair of a house that has only now grown an upper floor.</param>
-    public static InteriorReading Of(BuildingPlan building, InteriorDesign design, ulong seed)
+    /// <param name="set">What rooms are furnished with when somebody asks for that.</param>
+    public static InteriorReading Of(BuildingPlan building, InteriorDesign design, ulong seed, FurnitureSet? set = null)
     {
         var hall = building.Hall;
-        var plan = new InteriorPlan { Building = building, Door = InteriorPlanner.DoorOf(building) };
+        var plan = new InteriorPlan { Building = building, Door = InteriorPlanner.DoorOf(building), Set = set };
         plan.Rooms.AddRange(Undivided(building));
         var problems = new List<InteriorProblem>();
 
@@ -60,7 +61,7 @@ public sealed class InteriorReading
             plan.Passages.Add((i, Within(at, from, to)));
         }
         if (building.Kind == BuildingKind.Keep) plan.Higher.AddRange(KeepMesher.Flights(hall).Skip(1));
-        if (hall.Storeys > 1) plan.Stair = design.Stair is { } s ? Fit(hall, s) : InteriorPlanner.Plan(building, seed).Stair;
+        if (hall.Storeys > 1) plan.Stair = design.Stair is { } s ? Fit(hall, s) : InteriorPlanner.Plan(building, seed, set).Stair;
 
         var pieces = new Furnishing?[design.Furniture.Count];
         var walks = new RoomWalk?[hall.Storeys];

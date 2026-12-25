@@ -34,9 +34,11 @@ public sealed class Interior
     public int RoofLevel => Plan.Hall.Storeys;
 
     /// <param name="design">Rooms made by hand. Without them the building plans its own.</param>
-    public static Interior Build(BuildingPlan building, BuildingStyle style, ulong seed, InteriorDesign? design = null)
+    /// <param name="own">Whether it gets the furniture of its style, or the common one.</param>
+    public static Interior Build(BuildingPlan building, BuildingStyle style, ulong seed, InteriorDesign? design = null, bool own = true)
     {
-        var plan = design is null ? InteriorPlanner.Plan(building, seed) : InteriorReading.Of(building, design, seed).Plan;
+        var set = own ? style.Indoors : null;
+        var plan = design is null ? InteriorPlanner.Plan(building, seed, set) : InteriorReading.Of(building, design, seed, set).Plan;
         var mesher = new InteriorMesher(plan, style);
         var (parts, doors) = (mesher.Parts(), mesher.Doors());
         if (building.Warp is { } warp)

@@ -147,12 +147,12 @@ public static class HouseShapes
             if (atEnd && hall.Storeys == 1)
             {
                 // Lower than the hall's roof all along, so one slides under the other.
-                float room = hall.Depth / 2 - (s.RoofThickness + 0.05f) / hall.Pitch, low = MathF.Max(along - wide / 2, -room), high = MathF.Min(along + wide / 2, room);
+                float room = s.Flat ? hall.Depth / 2 : hall.Depth / 2 - (s.RoofThickness + 0.05f) / hall.Pitch, low = MathF.Max(along - wide / 2, -room), high = MathF.Min(along + wide / 2, room);
                 (wide, along) = (high - low, (low + high) / 2);
             }
             float overhang = MathF.Max(0.15f, MathF.Min(s.Overhang, s.GableOverhang + 0.05f));
             float highest = hall.Storeys == 1 ? hall.RidgeHeight - 0.3f : hall.TopHeight - s.Overhang * hall.Pitch - s.RoofThickness - 0.15f;
-            float pitch = MathF.Max(0.3f, MathF.Min(hall.Pitch, (highest - hall.WallHeight) / (wide / 2)));
+            float pitch = s.Flat ? 0 : MathF.Max(0.3f, MathF.Min(hall.Pitch, (highest - hall.WallHeight) / (wide / 2)));
             int nx = Math.Max(1, (int)MathF.Round(p.Length / 1.9f)), nz = wide > 4 ? 2 : 1;
             var kind = hall.Openings.Any(o => o.Kind == OpeningKind.ShutteredWindow) ? OpeningKind.ShutteredWindow : OpeningKind.Window;
             float chance = s.OpenFire ? 0.4f : 0.7f;

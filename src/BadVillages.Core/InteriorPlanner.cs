@@ -385,13 +385,14 @@ public sealed class InteriorPlanner
         _plan.Rooms.Add(new Room(RoomUse.Nave, 0, nave));
         Keep(0, new Rect(nave.MinX + 1.9f, -0.45f, entrance.MaxX, 0.45f)); // the aisle
         _places.Add((0, new Vector2(nave.MinX + 2.2f, 0)));
-        Put(0, nave, "Altar", new Vector2(nave.MinX + 0.75f, 0), MathF.PI / 2);
+        bool church = _plan.Building.Worship == Worship.Church;
+        if (_plan.Building.Worship != Worship.Mosque) Put(0, nave, church ? "Altar" : "Offerings", new Vector2(nave.MinX + 0.75f, 0), MathF.PI / 2);
         foreach (int side in (int[])[1, -1]) Put(0, nave, "CandleStand", new Vector2(nave.MinX + 0.6f, side * 1.45f), MathF.PI / 2);
         var pew = Furniture.Get("Pew").Half;
         float z = 0.55f + pew.X;
         for (float x = nave.MinX + 3.1f; x + pew.Y < nave.MaxX - 0.8f; x += 1.05f)
-            foreach (int side in (int[])[1, -1]) Put(0, nave, "Pew", new Vector2(x, side * z), -MathF.PI / 2, false);
-        Put(0, nave, "Font", new Vector2(nave.MinX + 1.7f, nave.MaxZ - 0.5f), MathF.PI);
+            foreach (int side in (int[])[1, -1]) Put(0, nave, church ? "Pew" : "Mat", new Vector2(x, side * z), -MathF.PI / 2, false);
+        if (church) Put(0, nave, "Font", new Vector2(nave.MinX + 1.7f, nave.MaxZ - 0.5f), MathF.PI);
         Against(0, entrance, "Bench");
         Against(0, nave, "Chest");
     }
@@ -537,6 +538,8 @@ public sealed class InteriorPlanner
             RoomUse.Forge => ["Anvil", "SmithRack", "Trough", "Workbench", "Grindstone", "Barrel", "Crate"],
             RoomUse.Store => ["Nets", "Barrel", "Crate", "Barrel", "ToolRack", "Workbench", "Bucket"],
             RoomUse.Mill => ["GrainBin", "Sacks", "Workbench", "Sacks", "Barrel", "Bucket"],
+            RoomUse.Nave when _plan.Building.Worship == Worship.Mosque => ["Mat", "Mat", "Mat", "Mat", "CandleStand", "CandleStand", "Mat", "Mat"],
+            RoomUse.Nave when _plan.Building.Worship == Worship.Temple => ["Offerings", "CandleStand", "CandleStand", "Mat", "Mat", "Mat", "Mat", "Bench"],
             RoomUse.Nave => ["Altar", "CandleStand", "CandleStand", "Pew", "Pew", "Font", "Bench"],
             RoomUse.Entrance => ["Bench"],
             RoomUse.Hall => ["LongTable", "HighSeat", "WallFire", "WeaponRack", "CandleStand", "CandleStand", "Chest", "Bench"],

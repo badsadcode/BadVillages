@@ -30,6 +30,7 @@ public static class Furniture
         new("Grindstone", new(0.45f, 0.28f), 0.9f, Grindstone), new("SmithRack", new(0.65f, 0.12f), 1.9f, SmithRack), new("Millworks", new(0.95f, 0.8f), 0.94f, Millworks), new("GrainBin", new(0.7f, 0.4f), 0.9f, GrainBin),
         new("Nets", new(0.75f, 0.6f), 0.5f, b => { using (b.Push(System.Numerics.Matrix4x4.CreateScale(0.9f) * Shapes.Place(0, 0.05f, 0.02f))) ShoreMesher.NetPile(b, 0); }),
         new("WallFire", new(0.95f, 0.38f), 2.4f, WallFire), new("LongTable", new(1.8f, 0.88f), 0.9f, LongTable), new("HighSeat", new(0.5f, 0.42f), 2.1f, HighSeat), new("WeaponRack", new(0.75f, 0.16f), 1.9f, WeaponRack),
+        new("Offerings", new(0.8f, 0.45f), 0.94f, Offerings), new("Mat", new(0.85f, 0.26f), 0.1f, Mat),
     ];
 
     private static readonly Dictionary<string, FurnitureKind> ByName = All.ToDictionary(k => k.Name);
@@ -250,6 +251,31 @@ public static class Furniture
         b.Beam(new(0, 0.94f, -0.22f), new(0, 1.55f, -0.22f), Vector3.UnitX, 0.05f, 0.05f);
         b.Beam(new(-0.16f, 1.36f, -0.22f), new(0.16f, 1.36f, -0.22f), Vector3.UnitY, 0.05f, 0.05f);
         foreach (int s in (int[])[1, -1]) Candle(b, new(s * 0.5f, 0.9f, -0.2f), 0.28f);
+    }
+
+    /// <summary>A low table with bowls, fruit and flowers.</summary>
+    private static void Offerings(MeshBuilder b)
+    {
+        b.Box(Atlas.Wood, new(-0.78f, 0.5f, -0.4f), new(0.78f, 0.58f, 0.38f), Sides.All);
+        foreach (int s in (int[])[1, -1]) b.Box(Atlas.Wood, new(s * 0.66f - 0.05f, 0, -0.36f), new(s * 0.66f + 0.05f, 0.5f, 0.34f), Sides.Around);
+        Cloth(b, Red, new(-0.35f, 0.3f, -0.41f), new(0.35f, 0.6f, 0.4f));
+        using (b.Push(Matrix4x4.CreateTranslation(0, 0.6f, -0.1f))) b.Lathe([new(0.1f, 0), new(0.07f, 0.05f), new(0.22f, 0.16f), new(0.2f, 0.17f), new(0, 0.1f)], 8, Atlas.Gold);
+        foreach (int s in (int[])[1, -1])
+        {
+            using (b.Push(Matrix4x4.CreateTranslation(s * 0.52f, 0.58f, -0.18f)))
+            {
+                using (b.Shade(Blue)) b.Lathe([new(0.06f, 0), new(0.1f, 0.14f), new(0.05f, 0.24f), new(0.07f, 0.28f)], 7, Atlas.Lime);
+                using (b.Shade(new Vector3(0.88f, 0.45f, 0.52f))) b.Lathe([new(0, 0.24f), new(0.14f, 0.34f), new(0, 0.46f)], 6, Atlas.Lime);
+            }
+            Candle(b, new(s * 0.28f, 0.6f, 0.12f), 0.16f);
+        }
+    }
+
+    private static void Mat(MeshBuilder b)
+    {
+        Cloth(b, Sack, new(-0.82f, 0, -0.25f), new(0.82f, 0.03f, 0.25f));
+        foreach (int s in (int[])[1, -1]) Cloth(b, Red, new(s * 0.72f - 0.04f, 0, -0.252f), new(s * 0.72f + 0.04f, 0.034f, 0.252f));
+        Cloth(b, Blue, new(-0.2f, 0.03f, -0.17f), new(0.2f, 0.1f, 0.17f));
     }
 
     /// <summary>A fireplace in the wall, under a stone hood that ends at the ceiling of nearly every storey.</summary>

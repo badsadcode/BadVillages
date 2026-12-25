@@ -71,6 +71,8 @@ internal static class FacadeMesher
     public static void Roof(MeshBuilder b, HallPlan h, RoofShape roof, int lod)
     {
         var f = h.Facade;
+        FrontMesher.Dress(b, h, roof, lod);
+        if (h.Style.Flat) return;
         foreach (float x in f.Dormers) Dormer(b, h, x, lod);
         if (h.FrontGable > 0) FrontGable(b, h, lod);
         LonghouseMesher.SmokeHole(b, h, roof, lod);
@@ -132,8 +134,8 @@ internal static class FacadeMesher
         if (plan.Sign == Trades.None) return;
         var h = plan.Hall;
         // On the side of the door with more wall, and clear of the porch.
-        float side = plan.DoorX > 0 ? -1 : 1, x = plan.DoorX + side * (plan.DoorWidth / 2 + (h.Porch ? 1.15f : 0.32f)), beam = MathF.Min(2.45f, h.WallHeight - 0.35f);
-        using var _ = b.Push(Matrix4x4.CreateTranslation(x, beam, h.Depth / 2));
+        float side = plan.DoorX > 0 ? -1 : 1, x = plan.DoorX + side * (plan.DoorWidth / 2 + (h.Porch ? 1.15f : 0.32f)), beam = MathF.Min(h.Veranda > 0 ? 2.25f : 2.45f, h.WallHeight - 0.35f);
+        using var _ = b.Push(Matrix4x4.CreateTranslation(x, beam, h.Depth / 2 + plan.Shift.Y));
         b.Beam(new(0, 0, 0), new(0, 0, 1.15f), Vector3.UnitX, 0.09f, 0.09f);
         if (lod < 2) b.Beam(new(0, -0.45f, 0.02f), new(0, -0.03f, 0.42f), Vector3.UnitX, 0.06f, 0.06f, false);
         if (lod == 0) foreach (float z in (float[])[0.58f, 1.02f]) b.Beam(new(0, -0.16f, z), new(0, -0.03f, z), Vector3.UnitX, 0.02f, 0.02f, false);

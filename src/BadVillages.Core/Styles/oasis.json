@@ -1,0 +1,42 @@
+{
+  "id": "oasis",
+  "name": "Arabian oasis",
+  "house": {
+    "walls": "clay", "gable": "clay", "roof": 0, "flat": true,
+    "length": [7.6, 10], "depth": [6.2, 7.2], "wallHeight": [2.75, 2.95], "pitch": [25, 25],
+    "overhang": 0.1, "gableOverhang": 0.1, "roofThickness": 0.2,
+    "upperFloor": 0.45, "veranda": 1.6, "verandaChance": 0.3, "flue": "clay"
+  },
+  "barn": {
+    "walls": "clay", "gable": "clay", "roof": 0, "flat": true,
+    "length": [8, 10], "depth": [5.8, 6.6], "wallHeight": [2.9, 3.2], "pitch": [25, 25],
+    "overhang": 0.1, "gableOverhang": 0.1, "roofThickness": 0.2, "flue": "clay"
+  },
+  "chapel": {
+    "walls": "clay", "gable": "clay", "roof": 0, "flat": true, "dome": true,
+    "length": [9.5, 10.5], "depth": [7.4, 8], "wallHeight": [4, 4.3], "pitch": [25, 25],
+    "overhang": 0.1, "gableOverhang": 0.1, "roofThickness": 0.2
+  },
+  "steeple": "minaret",
+  "mill": "lookout",
+  "bridge": "stone",
+  "roofs": ["clay", "thatch"],
+  "yardFence": "plaster",
+  "chapelFence": "plaster",
+  "otherFences": { "yard": ["wattle", "stoneWall"], "farm": ["stakes", "wattle"], "chapel": ["stoneWall"] },
+  "trees": ["palm", "palm", "palm", "acacia"],
+  "clutter": ["ClayJars", "Awning"],
+  "streetGate": "arch",
+  "facade": {
+    "walls": ["#ffffff", "#fff0d8", "#f8dcb8", "#fffaf0", "#ecd0ac"],
+    "paints": ["#2f6f86", "#3f7a62", "#7a4a2c", "#35588c"],
+    "noShutters": 0.2, "flowerBoxes": 0
+  },
+  "storybook": { "pitch": 1, "flare": 0, "prow": 0, "lean": 0.1, "overhang": 0.05, "thickness": 1.2, "sag": 0.1 },
+  "wonky": { "lean": 1.2, "twist": 16, "belly": 0.5, "tilt": 0.7, "wave": 0.3, "swell": 0.18 },
+  "colors": {
+    "wall": "#d9b98a", "wallGap": "#c4a072", "boards": "#87633f", "stone": "#c2a47a", "roof0": "#cfb083", "roof1": "#a89055",
+    "wood": "#6b4a2e", "door": "#2f6f86", "frame": "#7a5636", "shutter": "#2f6f86", "accent": "#a8442f",
+    "grass": "#d3b27a", "grassDry": "#dfc08a", "dirt": "#cda777", "soil": "#93693f", "crop": "#b7b552", "leaf": "#628238"
+  }
+}

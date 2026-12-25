@@ -1,0 +1,42 @@
+{
+  "id": "english",
+  "name": "Medieval English",
+  "house": {
+    "walls": "timber", "gable": "timber", "roof": 0,
+    "length": [8, 10.8], "depth": [5.3, 6], "wallHeight": [2.4, 2.55], "pitch": [48, 54],
+    "overhang": 0.55, "gableOverhang": 0.4, "roofThickness": 0.4, "sag": [0.12, 0.35], "hip": [0.25, 0.75],
+    "upperFloor": 0.35, "gableToStreet": 0.12
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [11, 13.5], "depth": [6.4, 7.2], "wallHeight": [2.7, 3], "pitch": [48, 52],
+    "overhang": 0.55, "gableOverhang": 0.4, "roofThickness": 0.38, "sag": [0.15, 0.35], "hip": [0.4, 0.8]
+  },
+  "chapel": {
+    "walls": "stone", "gable": "stone", "roof": 1,
+    "length": [11, 12.5], "depth": [6, 6.6], "wallHeight": [3.8, 4.1], "pitch": [44, 48],
+    "overhang": 0.25, "gableOverhang": 0.12, "roofThickness": 0.15
+  },
+  "steeple": "battlements",
+  "mill": "post",
+  "bridge": "stone",
+  "roofs": ["thatch", "slate"],
+  "yardFence": "hedge",
+  "chapelFence": "stoneWall",
+  "otherFences": { "yard": ["picket", "wattle", "stoneWall"], "farm": ["hedge", "crossed"], "chapel": ["hedge"] },
+  "trees": ["broadleaf", "broadleaf", "poplar", "fruit"],
+  "clutter": ["Beehives"],
+  "facade": {
+    "walls": ["#ffffff", "#fff4dc", "#fbe3c4", "#ffe9e0", "#f4efe2"], "roofs": ["#ffffff", "#e6dccb", "#d8d2c2"],
+    "paints": ["#3a3b34", "#6b2f26", "#4a5a48"],
+    "framings": ["studs", "studs", "crosses", "braces"],
+    "stoneGround": 0.15, "dormers": 0.3, "flowerBoxes": 0.35, "noShutters": 0.75
+  },
+  "storybook": { "pitch": 1.08, "flare": 0.2, "prow": 0.22, "lean": 0.16, "overhang": 0.14, "thickness": 1.35, "sag": 0.5 },
+  "wonky": { "lean": 1.7, "twist": 16, "belly": 0.55, "tilt": 1.1, "wave": 0.32, "swell": 0.24 },
+  "colors": {
+    "wall": "#efe6d0", "wallGap": "#c2b594", "boards": "#4d4238", "stone": "#aaa38f", "roof0": "#a58d5d", "roof1": "#6d7478",
+    "wood": "#33291f", "door": "#4d3a28", "frame": "#3d3227", "shutter": "#4a5a48", "accent": "#a13229",
+    "grass": "#5f8040", "grassDry": "#87964c", "dirt": "#8f7d5e", "soil": "#5f4a36", "crop": "#d0b862", "leaf": "#4d7233"
+  }
+}

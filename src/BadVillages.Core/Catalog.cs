@@ -76,7 +76,7 @@ public sealed class Catalog
         Barns = [.. Enumerable.Range(0, houses > 2 ? 2 : 1).Select(i => Building(BuildingPlan.Barn(style, recipe, "Barn" + (char)('A' + i), Key("Barn" + (char)('A' + i), 20 + i))))];
         Chapel = Building(BuildingPlan.Chapel(style, recipe, Key("Chapel", 40)));
         Mill = Building(BuildingPlan.Mill(style, recipe, Key("Windmill", 41)));
-        Register(new Model("WindmillSails", ModelKind.Part, [new(BuildingMesher.Sails(0), 50), new(BuildingMesher.Sails(1), 130), new(BuildingMesher.Sails(2), float.PositiveInfinity)]));
+        Register(new Model("WindmillSails", ModelKind.Part, [new(Sails(0), 50), new(Sails(1), 130), new(Sails(2), float.PositiveInfinity)]));
 
         for (int i = 1; i <= MaxSteps; i++) { int n = i; Two("Steps" + n, ModelKind.Part, 60, 200, (b, _) => PropMesher.Steps(b, n)); }
         for (int i = 1; i <= MaxRamps; i++) { int n = i; Two("Ramp" + n, ModelKind.Part, 60, 260, (b, _) => PropMesher.Ramp(b, n * RampRise)); }
@@ -114,9 +114,11 @@ public sealed class Catalog
         Trades = trades;
         _building = Building;
 
+        MeshData Sails(int lod) => style.Mill == MillKind.WindPump ? LandmarkMesher.PumpWheel(lod) : BuildingMesher.Sails(lod);
         ulong Key(string building, int number) => Rng.Key(Rng.Key(recipe.SeedFor(building), 100), number);
         int Building(BuildingPlan plan)
         {
+            plan = plan.Finish(Key(plan.Name, 300)) with { Worship = style.Worship };
             plan = (recipe.Materials?.Cover(plan, style) ?? plan) with { Detail = detail };
             if (recipe.Detail == HouseDetail.Wonky && plan.Kind != BuildingKind.Keep) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Key(plan.Name, 200), (key, letter) => Rng.Key(key, letter))) };
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
@@ -198,6 +200,11 @@ public sealed class Catalog
 
     private static Vector3 Linear(string color) { var c = Image.Color(color); return new(MathF.Pow(c.X, 2.2f), MathF.Pow(c.Y, 2.2f), MathF.Pow(c.Z, 2.2f)); }
     private static Vector3 Sail(bool prow) => prow ? new Vector3(0.50f, 0.13f, 0.09f) : new Vector3(0.74f, 0.66f, 0.50f);
+
+    /// <summary>The gate over a street of this width.</summary>
+    public int StreetGate(float width) => Find("StreetGate") ?? Three("StreetGate", ModelKind.Part, 45, 140, (b, lod) => Clutter.Gate(b, _style, width, lod));
+    /// <summary>One of the things only some styles have in their yards.</summary>
+    public int Extra(string name) => Find(name) ?? Three(name, ModelKind.Prop, 30, 90, (b, lod) => Clutter.Build(b, name, _style, lod));
 
     /// <summary>The house of every quarter full of rows.</summary>
     public int Rowhouse() => Find("Rowhouse") ?? _building(BuildingPlan.Rowhouse(_style, _recipe, "Rowhouse", Rng.Key(Rng.Key(_recipe.SeedFor("Rowhouse"), 100), 80)));

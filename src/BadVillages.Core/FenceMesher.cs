@@ -10,6 +10,8 @@ namespace BadVillages.Core;
 internal static class FenceMesher
 {
     private const float Half = PropMesher.PanelLength / 2, Buried = PropMesher.Buried;
+    /// <summary>On <see cref="Atlas.Hay"/>, dry cane.</summary>
+    internal static readonly Vector3 Cane = new(0.60f, 0.72f, 0.50f);
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
 
     public static void Panel(MeshBuilder b, FenceKind kind, BuildingStyle style, int lod)
@@ -107,6 +109,33 @@ internal static class FenceMesher
                 Coping(b, style, -Half, Half, 1.3f, lod);
                 break;
 
+            case FenceKind.Bamboo:
+                foreach (float y in lod == 2 ? (float[])[0.75f] : [0.25f, 0.75f, 1.2f]) using (b.Shade(Cane * 0.8f)) b.Box(Atlas.Hay, new(-Half, y - 0.03f, -0.045f), new(Half, y + 0.03f, 0.045f), Sides.Front | Sides.Back | Sides.Top);
+                int canes = lod == 0 ? 14 : lod == 1 ? 9 : 5;
+                for (int i = 0; i < canes; i++)
+                {
+                    float x = -Half + PropMesher.PanelLength * (i + 0.5f) / canes, wide = PropMesher.PanelLength / canes * 0.38f, top = 1.32f + 0.1f * Noise.Hash(i, 7, 23);
+                    using var _ = b.Shade(Cane * (0.85f + 0.15f * Noise.Hash(i, 8, 23)));
+                    b.Box(Atlas.Hay, new(x - wide, -0.1f, -0.025f), new(x + wide, top, 0.025f), lod == 0 ? Sides.NoBottom : Sides.Front | Sides.Back);
+                }
+                break;
+
+            case FenceKind.Thorns:
+            {
+                // Branches thrown on a heap, every other one leaning the other way.
+                int count = lod == 0 ? 22 : lod == 1 ? 12 : 6;
+                for (int i = 0; i < count; i++)
+                {
+                    float x = -Half + PropMesher.PanelLength * (i + 0.5f) / count, lean = (i % 2 == 0 ? 0.6f : -0.6f) * (0.5f + Noise.Hash(i, 1, 29)), top = 0.65f + 0.55f * Noise.Hash(i, 2, 29), deep = 0.3f * (Noise.Hash(i, 3, 29) - 0.5f);
+                    using var _ = b.Shade(0.55f + 0.45f * Noise.Hash(i, 4, 29));
+                    Vector3 from = new(Math.Clamp(x - lean / 2, -Half, Half), -0.1f, -deep), to = new(Math.Clamp(x + lean / 2, -Half, Half), top, deep);
+                    b.Beam(from, to, Z, lod == 2 ? 0.16f : 0.06f, lod == 2 ? 0.16f : 0.05f, false);
+                    if (lod == 0) b.Beam(Vector3.Lerp(from, to, 0.55f), Vector3.Lerp(from, to, 0.55f) + new Vector3(-lean * 0.45f, 0.3f, 0.12f - deep), Z, 0.035f, 0.035f, false);
+                }
+                using (b.Shade(0.6f)) b.Box(Atlas.Wattle, new(-Half, -Buried, -0.12f), new(Half, 0.42f, 0.12f), Sides.Front | Sides.Back | Sides.Top);
+                break;
+            }
+
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
 
@@ -127,6 +156,7 @@ internal static class FenceMesher
             case FenceKind.Boards: PropMesher.Post(b, 0.16f, 1.7f, lod); break;
             case FenceKind.Stakes: Stake(b, new(0, -Buried, 0), new(0, 1.45f, 0), 0.15f); break;
             case FenceKind.Zigzag: PropMesher.Post(b, 0.11f, 1.2f, lod); break;
+            case FenceKind.Bamboo: using (b.Shade(Cane * 0.75f)) b.Box(Atlas.Hay, new(-0.06f, -Buried, -0.06f), new(0.06f, 1.5f, 0.06f)); break;
             case FenceKind.Roundpole: Pair(b, 0, lod); break;
             case FenceKind.Hedge: Bushy(b, style, new(-0.3f, -0.15f, -0.3f), new(0.3f, 1.1f, 0.3f)); break;
             case FenceKind.Iron:
@@ -167,7 +197,7 @@ internal static class FenceMesher
             return;
         }
         // Woven, hedged and walled yards get a gate of pales or boards.
-        var leaf = kind switch { FenceKind.Hedge or FenceKind.Stakes => FenceKind.Picket, FenceKind.Zigzag or FenceKind.Roundpole => FenceKind.Rail, FenceKind.Plaster => FenceKind.Boards, _ => kind };
+        var leaf = kind switch { FenceKind.Hedge or FenceKind.Stakes => FenceKind.Picket, FenceKind.Zigzag or FenceKind.Roundpole or FenceKind.Thorns => FenceKind.Rail, FenceKind.Plaster => FenceKind.Boards, _ => kind };
         using (b.Push(Matrix4x4.CreateScale(0.7f, 1, 1) * Place(-side - 0.02f, 0, -0.78f - (kind == FenceKind.Plaster ? 0.24f : 0), MathF.PI / 2 - 0.12f)))
             PropMesher.FencePanel(b, leaf, style, less);
     }

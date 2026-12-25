@@ -1,0 +1,44 @@
+{
+  "id": "japanese",
+  "name": "Feudal Japanese",
+  "house": {
+    "walls": "timber", "gable": "timber", "roof": 0,
+    "length": [8.4, 11], "depth": [5.8, 6.6], "wallHeight": [2.85, 3], "pitch": [40, 46],
+    "overhang": 0.55, "gableOverhang": 0.6, "roofThickness": 0.42, "sag": [0, 0.08], "hip": [0, 0],
+    "upperFloor": 0.3, "veranda": 1.35, "verandaChance": 0.92, "skirt": true, "shutters": false, "flue": "vent", "flare": 0.14
+  },
+  "barn": {
+    "walls": "plaster", "gable": "plaster", "roof": 1,
+    "length": [7.6, 9.4], "depth": [5.4, 6.2], "wallHeight": [3.1, 3.5], "pitch": [30, 34],
+    "overhang": 0.45, "gableOverhang": 0.4, "roofThickness": 0.18, "flare": 0.1, "shutters": false
+  },
+  "chapel": {
+    "walls": "timber", "gable": "timber", "roof": 1,
+    "length": [9, 10], "depth": [6.4, 7], "wallHeight": [3.3, 3.5], "pitch": [36, 40],
+    "overhang": 0.95, "gableOverhang": 0.7, "roofThickness": 0.2, "flare": 0.32
+  },
+  "steeple": "pagoda",
+  "mill": "lookout",
+  "bridge": "timber",
+  "roofs": ["thatch", "tiles"],
+  "yardFence": "bamboo",
+  "chapelFence": "plaster",
+  "otherFences": { "yard": ["hedge", "plaster", "boards"], "farm": ["bamboo", "hedge"], "chapel": ["bamboo"] },
+  "trees": ["blossom", "pine", "bamboo", "pine", "blossom"],
+  "clutter": ["StoneLantern", "ClayJars", "DryingRack"],
+  "streetGate": "torii",
+  "paper": true,
+  "paddies": true,
+  "facade": {
+    "walls": ["#ffffff", "#f6ead0", "#e6d4b0", "#fff6e8", "#dcc8a4"], "roofs": ["#ffffff", "#e2dac8", "#cfc8b8"],
+    "framings": ["studs"],
+    "noShutters": 1
+  },
+  "storybook": { "pitch": 1.12, "flare": 0.18, "prow": 0.3, "lean": 0.09, "overhang": 0.12, "thickness": 1.2, "sag": 0.22 },
+  "wonky": { "lean": 1.3, "twist": 13, "belly": 0.4, "tilt": 0.85, "wave": 0.26, "swell": 0.2 },
+  "colors": {
+    "wall": "#ece2c8", "wallGap": "#b8a888", "boards": "#594636", "stone": "#8f8f88", "roof0": "#94815a", "roof1": "#555c63",
+    "wood": "#3d2c20", "door": "#5a4230", "frame": "#4a3626", "shutter": "#6a5038", "accent": "#b03a24",
+    "grass": "#648447", "grassDry": "#8d9950", "dirt": "#a3937a", "soil": "#5d4c3a", "crop": "#cdbb5a", "leaf": "#4f7a3a"
+  }
+}

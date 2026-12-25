@@ -32,7 +32,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 if (IsChapel) { ChapelPlinths(b, plan.Building, 0); EntranceRoom(b); }
                 else if (_hall.Round) HutMesher.Plinth(b, _hall, 0);
                 else if (_keep is not null) _keep.Foundation(b, 0);
-                else using (b.Push(ToBuilding)) { Plinth(b, new Vector2(_hall.Width, _hall.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin), 0); WingPlinths(b, _hall, 0); }
+                else using (b.Push(ToBuilding)) { Plinth(b, new Vector2(_hall.Width, _hall.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin), 0); WingPlinths(b, _hall, 0); FrontMesher.Deck(b, _hall, 0); }
                 if (_hall.Porch) using (b.Push(IsChapel ? Matrix4x4.Identity : ToBuilding)) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
                 if (plan.Building.Kind == BuildingKind.Warehouse) using (b.Push(ToBuilding)) PortMesher.Hoist(b, plan.Building, 0);
@@ -509,6 +509,14 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             BuildingMesher.Opening(b, o, wall, 0);
             if (plan.OpenRoof) b.Picture(Atlas.Loft, wall.At(o.Along + o.Width / 2, o.Sill, -T - 0.03f), -wall.Right * o.Width, Vector3.UnitY * o.Height);
         }
+        if (h.Style.Flat)
+        {
+            FrontMesher.FlatRoof(b, h, 0);
+            FacadeMesher.Roof(b, h, roof, 0);
+            Chimney(b, h, 0);
+            Ceiling(b, InteriorPlan.Inside(h, h.Storeys - 1), h.TopHeight - Slab);
+            return;
+        }
         LeanOut(b, mark, h);
         // The eaves would hang into the wings.
         var gaps = h.Storeys > 1 ? [] : h.Wings.Where(w => !w.AtEnd).Select(w => (w.Side == Face.Front ? 1 : -1, w.Along - w.Hall.Depth / 2, w.Along + w.Hall.Depth / 2)).ToList();
@@ -556,7 +564,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
     {
         var p = plan.Building;
         float t = p.TowerWidth, half = t / 2, z = TowerZ(p), height = _hall.WallHeight;
-        var strip = TowerWalls(_hall.Style.Walls);
+        var strip = TowerWalls(_hall.Style);
         bool stone = strip != Atlas.Boards;
         var door = new Hole(-0.65f, 0.65f, 0, 2.4f);
         using (b.Push(Matrix4x4.CreateTranslation(0, 0, z)))

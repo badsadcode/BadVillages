@@ -38,7 +38,7 @@ public sealed class Warp
         // Each a good part of the most there can be, to either side.
         float Some(float most) => rng.Range(0.6f, 1) * most * (rng.Chance(0.5f) ? 1 : -1);
         var h = plan.Hall;
-        bool mill = plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill, row = plan.Row;
+        bool mill = plan.OnMillHill, row = plan.Row;
         _middle = plan.Shift;
         _height = mill ? 9 : plan.Kind == BuildingKind.Chapel ? plan.TowerHeight + 3 : h.RidgeHeight;
         float angle = rng.Range(0, MathF.Tau), lean = rng.Range(0.7f, 1) * wonk.Lean * Math.Clamp(_height / 6, 0.7f, 1.4f);

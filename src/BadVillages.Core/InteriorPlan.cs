@@ -86,7 +86,7 @@ public sealed class InteriorPlan
     }
 
     /// <summary>Windmills have no rooms yet.</summary>
-    public static bool Fits(BuildingPlan building) => building.Kind is not (BuildingKind.PostMill or BuildingKind.TowerMill);
+    public static bool Fits(BuildingPlan building) => !building.OnMillHill;
 
     /// <summary>Openings to walk through between rooms, as deep as the walls they go through.</summary>
     public IEnumerable<(int Storey, Rect Area)> Doorways()

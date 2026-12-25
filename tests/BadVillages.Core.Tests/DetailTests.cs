@@ -22,7 +22,7 @@ public class DetailTests
             foreach (var model in Buildings(Recipe(style, detail, seed)))
             {
                 foreach (var lod in model.Lods) VillageTests.CheckMesh(model.Name, lod.Mesh);
-                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.Kind is BuildingKind.PostMill or BuildingKind.TowerMill ? 150 : 900, detail == HouseDetail.Wonky ? 26_000 : 16_000);
+                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.OnMillHill ? 150 : 900, detail == HouseDetail.Wonky ? 26_000 : 16_000);
                 // What bends needs more pieces.
                 int more = detail == HouseDetail.Wonky ? 3 : 1;
                 Assert.True(model.Lods[1].Mesh.TriangleCount <= 800 * more, $"{model.Name}: {model.Lods[1].Mesh.TriangleCount} triangles at the second level");
@@ -137,7 +137,7 @@ public class DetailTests
     public void SailsHangOnWonkyMills(string style)
     {
         var plan = Planner.Plan(new VillageRecipe { Style = style, Seed = 5, Detail = HouseDetail.Wonky, Landmark = Landmark.Windmill });
-        var mill = plan.Buildings.First(b => b.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill);
+        var mill = plan.Buildings.First(b => b.Plan.HasSails);
         var stands = plan.Instances.First(i => i.Model == mill.Model);
         var sails = plan.Instances.First(i => i.Model == plan.Catalog["WindmillSails"]);
         var hub = Vector3.Transform(sails.Position - stands.Position, Quaternion.Inverse(stands.Rotation));

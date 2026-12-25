@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle", "garrison"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle", "garrison", "entrance"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -70,6 +70,13 @@ public static class Cameras
                 var from = bend.Position + Vector3.Transform(new Vector3(3.5f, 0, -5.5f), bend.Rotation) + Vector3.UnitY * 3.6f;
                 return (from, bend.Position);
             case "walkway": goto case "wall";
+            case "entrance" when plan.Catalog.Find("StreetGate") is { } arch && plan.Instances.FindIndex(i => i.Model == arch) is >= 0 and var gateAt:
+                // From outside, through the gate over the street.
+                Vector3 outward = Vector3.Transform(Vector3.UnitZ, plan.Instances[gateAt].Rotation), under = plan.Instances[gateAt].Position;
+                if (Vector3.Dot(outward, under) < 0) outward = -outward;
+                return (under + outward * 9 + new Vector3(outward.Z, 0, -outward.X) * 1.6f + Vector3.UnitY * 2.1f, under + Vector3.UnitY * 2.5f);
+            case "entrance" when plan.Streets.Count > 0: return Along(plan.Streets[0], 0.04f, 2.2f, 30);
+            case "entrance": goto case "overview";
             case "castle" when plan.Castle is { } castle:
                 // From the side of the gate, high enough to look into the courtyard.
                 var centre = castle.Area.Centre;

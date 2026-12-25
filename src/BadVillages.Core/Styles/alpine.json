@@ -1,0 +1,43 @@
+{
+  "id": "alpine",
+  "name": "Alpine",
+  "house": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [8.4, 10.6], "depth": [6.8, 7.6], "wallHeight": [2.45, 2.6], "pitch": [25, 28],
+    "overhang": 1.15, "gableOverhang": 0.95, "roofThickness": 0.2, "sag": [0, 0.06],
+    "upperFloor": 0.85, "balcony": 0.9, "roofStones": true
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [9.5, 11.5], "depth": [6.4, 7.2], "wallHeight": [2.9, 3.2], "pitch": [25, 28],
+    "overhang": 0.9, "gableOverhang": 0.7, "roofThickness": 0.2, "sag": [0, 0.1], "roofStones": true
+  },
+  "chapel": {
+    "walls": "plaster", "gable": "plaster", "roof": 1,
+    "length": [10, 11], "depth": [5.8, 6.4], "wallHeight": [3.9, 4.2], "pitch": [50, 55],
+    "overhang": 0.35, "gableOverhang": 0.2, "roofThickness": 0.15, "plasteredTower": true
+  },
+  "steeple": "onion",
+  "mill": "tower",
+  "bridge": "timber",
+  "roofs": ["shingles", "slate"],
+  "yardFence": "crossed",
+  "chapelFence": "stoneWall",
+  "otherFences": { "yard": ["picket", "rail", "stoneWall"], "farm": ["roundpole", "zigzag"], "chapel": ["picket"] },
+  "trees": ["conifer", "conifer", "birch", "fruit"],
+  "clutter": ["Beehives", "WagonWheel"],
+  "shrine": true,
+  "stove": true,
+  "facade": {
+    "walls": ["#ffffff", "#e8d4b8", "#d2b496", "#f2e2c8", "#c8a888"], "roofs": ["#ffffff", "#dedbd4", "#cfc6b8"],
+    "paints": ["#2f5d3a", "#8f2f28", "#e4dcc8", "#35506e"],
+    "stoneGround": 1, "flowerBoxes": 1, "dormers": 0, "noShutters": 0.05, "crowns": 0.15
+  },
+  "storybook": { "pitch": 1.25, "flare": 0.12, "prow": 0.35, "lean": 0.12, "overhang": 0.12, "thickness": 1.5, "sag": 0.18 },
+  "wonky": { "lean": 1.4, "twist": 14, "belly": 0.42, "tilt": 0.95, "wave": 0.3, "swell": 0.2 },
+  "colors": {
+    "wall": "#ece4d2", "wallGap": "#5c4028", "boards": "#8a5a36", "stone": "#c4bfb2", "roof0": "#857a6b", "roof1": "#6f6a66",
+    "wood": "#5b3a23", "door": "#5f3d24", "frame": "#e2d6bf", "shutter": "#2f5d3a", "accent": "#a63327",
+    "grass": "#6a9244", "grassDry": "#93a551", "dirt": "#a08c6c", "soil": "#6a5038", "crop": "#c9b75c", "leaf": "#3f6a38"
+  }
+}

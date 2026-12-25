@@ -119,6 +119,7 @@ public sealed partial class Planner
         FurnishGarrisons();
         FurnishShore();
         PlantBanks();
+        Flourish();
         LayFields();
         Scatter();
         RemoveUnreachable();
@@ -463,7 +464,7 @@ public sealed partial class Planner
         foreach (var building in _plan.Buildings)
         {
             // Mills need a level yard for the ladder and the sails as well.
-            bool mill = building.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill;
+            bool mill = building.Plan.OnMillHill;
             var pad = building.Footprint.Grow(mill ? 2.5f : 0.5f);
             var (min, max) = _terrain.RangeIn(pad);
             float range = max - min, middle = (min + max) / 2, keep = MathF.Min(1, (mill ? 0.4f : MaxDropUnderBuilding) / MathF.Max(range, 0.01f));

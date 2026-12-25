@@ -47,6 +47,20 @@ Plainer places: *log cabins* with porches, stone chimneys and rail fences among 
 
 *Viking*: longhouses with ridges that rise in the middle, props leaning against the walls, dragon heads, painted shields, a stave church and a rune stone by the road. *Viking turf houses*: the same life behind walls of stacked sods. Neither has chimneys. The hall has one long fire under a hole in the roof, and the tavern is a mead hall.
 
+![Seven styles from further away, each from its street](docs/images/world.jpg)
+
+Seven more, each with buildings, fields, trees and yards of its own:
+
+- *Medieval English*: hipped thatch over dark timber, dormers, hedges, straw beehives, and a stone church with battlements.
+- *Alpine*: wide shingle roofs held down with poles and stones, a balcony full of geraniums over a stone ground floor, and a white church with an onion dome.
+- *Feudal Japanese*: verandas, paper windows, thatch with a second roof between the storeys, a pagoda, rice paddies, cherry trees, stone lanterns, and a torii over the street.
+- *Vietnamese*: long yellow houses with deep verandas under red tiles, a pavilion with swept eaves, paddies, bamboo and palms, and a village gate.
+- *Wild West*: false fronts with painted boards, boardwalks, stovepipes, a wind pump, water towers, hitching rails, cacti, and a ranch gate.
+- *African savanna*: round clay houses under tall thatch, granaries on stilts, thorn fences, acacias and baobabs, and a clay mosque studded with beams, as in the Sahel.
+- *Arabian oasis*: flat roofs behind parapets, blue doors, awnings in the yards, date palms, an arch over the street, and a mosque with a dome and a minaret.
+
+Where nobody mills with the wind, a lookout tower with a bell stands on the hill instead. The gate over the street only comes where a street leaves the map and both its feet find level ground.
+
 A style is a JSON file in `src/BadVillages.Core/Styles`, so a new one that combines existing materials needs no code.
 
 ### Shapes of houses
@@ -94,7 +108,7 @@ You can also draw it: *Draw on the land* has a **City wall** tool. The wall runs
 
 ![Tall boards, stakes, crossed rails, a hedge, zigzag rails, leaning poles, iron railings and a plastered wall](docs/images/fences.jpg)
 
-There are twelve kinds: pickets, wattle, rails, stone walls, tall boards, stakes, crossed rails, zigzag rails, leaning poles, hedges, iron railings and plastered walls. Left to the style, neighbours differ: each style has a few kinds that suit it, and **Fence variety** says how often a plot uses one of those instead of the usual fence. In a town, that adds about 6 to 8 draw calls. Or pick one kind for yards, for farms or for the chapel (`--yardfence hedge --farmfence stakes --chapelfence iron`). **Fences** still sets how many plots have one at all.
+There are fourteen kinds: pickets, wattle, rails, stone walls, tall boards, stakes, crossed rails, zigzag rails, leaning poles, hedges, iron railings, plastered walls, bamboo and heaped thorn bushes. Left to the style, neighbours differ: each style has a few kinds that suit it, and **Fence variety** says how often a plot uses one of those instead of the usual fence. In a town, that adds about 6 to 8 draw calls. Or pick one kind for yards, for farms or for the chapel (`--yardfence hedge --farmfence stakes --chapelfence iron`). **Fences** still sets how many plots have one at all.
 
 ### Smithy, tavern and facades
 

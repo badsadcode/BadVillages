@@ -4,7 +4,9 @@ using System.Text.Json.Serialization;
 namespace BadVillages.Core;
 
 public enum WallKind { Logs, Timber, Plaster, Boards, Stone, Clay, Turf }
-public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate }
+public enum RoofKind { Thatch, Shingles, Tiles, Turf, Slate,
+    /// <summary>Beaten earth, for flat roofs.</summary>
+    Clay }
 public enum FenceKind
 {
     Picket, Wattle, Rail, StoneWall,
@@ -23,6 +25,10 @@ public enum FenceKind
     Iron,
     /// <summary>A plastered wall under a small roof.</summary>
     Plaster,
+    /// <summary>Upright canes tied to three poles.</summary>
+    Bamboo,
+    /// <summary>A heap of cut thorn bushes, as around cattle.</summary>
+    Thorns,
 }
 
 /// <summary>Fences that suit a style besides its usual ones.</summary>
@@ -33,9 +39,15 @@ public sealed record FenceChoice
     public FenceKind[] Farm { get; init; } = [];
     public FenceKind[] Chapel { get; init; } = [];
 }
-public enum SteepleKind { Onion, Spire, Low, Stave }
-public enum MillKind { Post, Tower }
-public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar }
+/// <summary>What stands on the tower of the place of worship. The later ones carry no cross.</summary>
+public enum SteepleKind { Onion, Spire, Low, Stave, Battlements, Pagoda, Pavilion, Minaret, Toron }
+/// <summary>What stands on the hill outside. A lookout grinds nothing: it is for places without windmills.</summary>
+public enum MillKind { Post, Tower, WindPump, Lookout }
+public enum TreeKind { Broadleaf, Birch, Conifer, Fruit, Poplar, Palm, Acacia, Baobab, Cactus, Bamboo, Blossom, Pine }
+/// <summary>How the smoke leaves a fireplace.</summary>
+public enum FlueKind { Stack, Vent, Pipe, Clay }
+/// <summary>A gate over the street where it enters the village.</summary>
+public enum StreetGateKind { None, Torii, Temple, Ranch, Arch }
 
 /// <summary>Pairs of numbers are [min, max]; each building model picks a value in between.</summary>
 public sealed record HallStyle
@@ -65,9 +77,28 @@ public sealed record HallStyle
     public bool OpenFire { get; init; }
     /// <summary>Posts that lean against the long walls.</summary>
     public bool Props { get; init; }
-    /// <summary>Only for the storybook: see <see cref="Storybook"/>.</summary>
-    [JsonIgnore]
+    /// <summary>A flat roof behind a parapet. Pitch and hip are then ignored.</summary>
+    public bool Flat { get; init; }
+    /// <summary>A dome on that flat roof.</summary>
+    public bool Dome { get; init; }
+    /// <summary>Depth of a roofed deck along the front, 0 for none.</summary>
+    public float Veranda { get; init; }
+    public float VerandaChance { get; init; } = 1;
+    /// <summary>A narrow roof around a house between its two storeys.</summary>
+    public bool Skirt { get; init; }
+    /// <summary>Chance of a balcony along the upper floor.</summary>
+    public float Balcony { get; init; }
+    /// <summary>Chance of a front carried up as a board wall that hides the roof.</summary>
+    public float FalseFront { get; init; }
+    /// <summary>Stones and poles that keep the shingles down.</summary>
+    public bool RoofStones { get; init; }
+    public bool Shutters { get; init; } = true;
+    /// <summary>For a chapel: a tower plastered like its nave. Otherwise only stone and clay go up the tower.</summary>
+    public bool PlasteredTower { get; init; }
+    public FlueKind Flue { get; init; }
+    /// <summary>How far the eaves curl up. The storybook adds to it.</summary>
     public float Flare { get; init; }
+    /// <summary>Only for the storybook: see <see cref="Storybook"/>.</summary>
     [JsonIgnore]
     public float Prow { get; init; }
     [JsonIgnore]
@@ -100,6 +131,18 @@ public sealed record BuildingStyle
     public bool Shrine { get; init; }
     /// <summary>A carved standing stone takes the shrine's place.</summary>
     public bool RuneStone { get; init; }
+    public StreetGateKind StreetGate { get; init; }
+    /// <summary>Windows and doors of paper on a lattice.</summary>
+    public bool Paper { get; init; }
+    /// <summary>Rice in flooded fields instead of strips of grain.</summary>
+    public bool Paddies { get; init; }
+    /// <summary>What else stands around in its yards; see <see cref="Clutter"/> for the names.</summary>
+    public string[] Clutter { get; init; } = [];
+    /// <summary>For wells and the like, which are never flat.</summary>
+    internal int SmallRoof => Chapel.Flat ? 1 - Chapel.Roof : Chapel.Roof;
+    internal Worship Worship => Crosses ? Worship.Church : Steeple is SteepleKind.Minaret or SteepleKind.Toron ? Worship.Mosque : Worship.Temple;
+    /// <summary>Whether crosses mark its graves and towers.</summary>
+    internal bool Crosses => Steeple <= SteepleKind.Battlements;
     /// <summary>Whether homes have a whitewashed stove with an oven instead of an open fireplace.</summary>
     public bool Stove { get; init; }
     /// <summary>How much its houses can differ from each other.</summary>

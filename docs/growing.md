@@ -52,6 +52,14 @@ A quarter of equal houses is an area in the sketch, `SketchKind.Rows`. `RowQuart
 
 A style is a JSON file in `Styles`: colours, wall and roof kinds, proportions, fence types, trees. A new look built from existing kinds needs no code. A new *kind* of wall or roof needs a pattern in `Atlas` and one in `RichAtlas` and perhaps a case in the mesher; `WallKind.Clay` is an example.
 
+What only some styles have is also switched on in the JSON:
+
+- In a building's block: `flat` and `dome`, `veranda` (depth) with `verandaChance`, `skirt` (a roof between the storeys), `balcony` and `falseFront` (chances), `roofStones`, `shutters`, `flue`, `flare`, and `plasteredTower` for a chapel. `BuildingPlan.Finish` decides which house gets what, with dice of its own, and `FrontMesher` builds it for closed and enterable models alike. A veranda stands on the foundation, so it moves the hall back inside its footprint.
+- For the whole style: `steeple` and `mill` (`LandmarkMesher`), `trees` (`TreeMesher`), `paper`, `paddies`, `streetGate`, and `clutter`, a list of names from `Clutter.All`. `Planner.Flourish` places the last two after everything else. A style that lists none keeps its villages exactly as they were.
+- `SteepleKind` also says whose place of worship it is: no crosses, pews or altar outside of churches.
+
+Still European everywhere: furniture in homes, castles and their keeps, boats, and market stalls. A Japanese castle needs a keep of its own next to `KeepMesher`.
+
 Longhouses are ordinary halls with extras from `LonghouseMesher`. In a style's `house` block, `openFire` swaps the chimney for a long fire (`InteriorPlanner.Longhouse`), `props` adds the leaning posts, and a `sag` below 0 raises the middle of the ridge. `dragons` and `shields` are in the `facade` block.
 
 Detail is geometry on top of the flat building, only at LOD0. `Catalog` puts a `Detailing` on each `BuildingPlan`, the mesher hands it on as `MeshBuilder.Detail`, and shared parts such as `FlatBeam` and `RoofShape.Build` check for it, so closed and enterable models get the same. Roof layers are in `RoofDetail.cs`, everything on walls in `WallDetail.cs`. The storybook changes a style before anything is planned (`BuildingStyle.AsStorybook`), with numbers from the style's own `storybook` block; `LeanOut` tilts only the outer faces of walls, so rooms and furniture stay as they were.

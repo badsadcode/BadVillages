@@ -41,7 +41,8 @@ public class HouseShapeTests
                 var wing = hall.Wings[i];
                 var area = wing.Area(hall);
                 if (wing.Side == Face.Front) Assert.True(MathF.Abs(wing.Along - door) > wing.Hall.Depth / 2 + 0.9f, $"{plan.Name}: a wing stands before the door");
-                Assert.True(wing.Hall.RidgeHeight < hall.RidgeHeight - 0.2f, $"{plan.Name}: a wing is as high as the hall");
+                // Flat roofs may lie level; ridges may not run into each other.
+                Assert.True(hall.Style.Flat ? wing.Hall.TopHeight <= hall.TopHeight : wing.Hall.RidgeHeight < hall.RidgeHeight - 0.2f, $"{plan.Name}: a wing is as high as the hall");
                 for (int j = i + 1; j < hall.Wings.Count; j++) Assert.False(area.Overlaps(hall.Wings[j].Area(hall)));
                 // Both ends of its front lie within the wall it leans on.
                 float wall = (wing.AtEnd ? hall.Depth : hall.Width) / 2;
@@ -57,10 +58,10 @@ public class HouseShapeTests
         {
             var plan = model.Plan!;
             var blocks = plan.Blocks().ToList();
-            Assert.Equal(-plan.Half.X, blocks.Min(b => b.MinX), 3);
-            Assert.Equal(plan.Half.X, blocks.Max(b => b.MaxX), 3);
-            Assert.Equal(-plan.Half.Y, blocks.Min(b => b.MinZ), 3);
-            Assert.Equal(plan.Half.Y, blocks.Max(b => b.MaxZ), 3);
+            Assert.Equal(-plan.Half.X, blocks.Min(b => b.MinX), 0.001f);
+            Assert.Equal(plan.Half.X, blocks.Max(b => b.MaxX), 0.001f);
+            Assert.Equal(-plan.Half.Y, blocks.Min(b => b.MinZ), 0.001f);
+            Assert.Equal(plan.Half.Y, blocks.Max(b => b.MaxZ), 0.001f);
             foreach (var lod in model.Lods) VillageTests.CheckMesh(model.Name, lod.Mesh);
             for (int i = 1; i < model.Lods.Count; i++) Assert.True(model.Lods[i].Mesh.TriangleCount <= model.Lods[i - 1].Mesh.TriangleCount, $"{model.Name} grows with distance");
             // Foundations are the only thing below the floor, except for the porch before the door and the props of a longhouse.

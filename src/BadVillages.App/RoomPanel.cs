@@ -16,7 +16,7 @@ public sealed class RoomPanel : StackPanel
         ("Home", ["Bed", "Cradle", "Table", "TableSet", "Bench", "Stool", "Chest", "Cupboard", "Shelf", "SpinningWheel"]),
         ("Stores", ["Barrel", "Sacks", "Crate", "Bucket", "GrainBin", "Nets", "Ladder"]),
         ("Work", ["Workbench", "Anvil", "Bellows", "SmithRack", "Trough", "Grindstone", "Millworks", "ToolRack"]),
-        ("Tavern, chapel and barn", ["Bar", "Altar", "Pew", "Font", "CandleStand", "HayPile", "Manger"]),
+        ("Tavern, chapel and barn", ["Bar", "Altar", "Pew", "Font", "CandleStand", "Offerings", "Mat", "HayPile", "Manger"]),
         ("Castle", ["LongTable", "HighSeat", "WallFire", "WeaponRack"]),
     ];
 

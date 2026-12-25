@@ -20,6 +20,8 @@ public static class BuildingMesher
             case BuildingKind.Chapel: Chapel(b, plan, style, lod); break;
             case BuildingKind.PostMill: PostMill(b, plan, lod); break;
             case BuildingKind.TowerMill: TowerMill(b, plan, lod); break;
+            case BuildingKind.WindPump: LandmarkMesher.WindPump(b, lod); break;
+            case BuildingKind.Lookout: LandmarkMesher.Lookout(b, plan, lod); break;
             case BuildingKind.House when plan.Hall.Round: HutMesher.Hut(b, plan.Hall, lod); break;
             case BuildingKind.Keep: new KeepMesher(plan, style).Exterior(b, lod); break;
             default:
@@ -27,6 +29,7 @@ public static class BuildingMesher
                 {
                     Plinth(b, Foot(plan.Hall), lod);
                     WingPlinths(b, plan.Hall, lod);
+                    FrontMesher.Deck(b, plan.Hall, lod);
                     Hall(b, plan.Hall, lod);
                 }
                 FacadeMesher.Sign(b, plan, lod);
@@ -84,7 +87,7 @@ public static class BuildingMesher
 
     /// <summary>Middle of the sails relative to the mill's floor. They face away from the door.</summary>
     public static Vector3 SailHub(BuildingPlan mill) => mill.Warp?.At(Hub(mill)) ?? Hub(mill);
-    private static Vector3 Hub(BuildingPlan mill) => mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);
+    private static Vector3 Hub(BuildingPlan mill) => mill.Kind == BuildingKind.WindPump ? LandmarkMesher.PumpHub : mill.Kind == BuildingKind.PostMill ? new(0, 6.6f, -2.85f) : new(0, 8.6f, -2.75f);
 
     // ---------------------------------------------------------------- halls
 
@@ -128,7 +131,7 @@ public static class BuildingMesher
             Opening(b, o, wall, lod, h.Facade);
         }
         LeanOut(b, mark, h);
-        using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
+        if (s.Flat) FrontMesher.FlatRoof(b, h, lod); else using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
         FacadeMesher.Roof(b, h, roof, lod);
         if (lod < 2) Chimney(b, h, lod);
         if (h.Porch) Porch(b, h, lod);
@@ -176,6 +179,7 @@ public static class BuildingMesher
     internal static void WingRoof(MeshBuilder b, Wing wing, HallPlan main, int lod)
     {
         var h = wing.Hall;
+        if (h.Style.Flat) { FrontMesher.FlatRoof(b, h, lod, true); return; }
         var roof = wing.Roof(main, lod);
         int mark = b.Mark;
         Gable(b, h, roof, Face.Right, lod);
@@ -210,6 +214,7 @@ public static class BuildingMesher
     {
         if (h.ChimneyX is { } x)
         {
+            if (h.Style.Flue != FlueKind.Stack) { FrontMesher.Flue(b, h, x, lod); return; }
             if (b.Detail is not null) { WallDetail.Chimney(b, h, x); return; }
             float top = h.RidgeHeight + h.Style.RoofThickness + (h.Style.ChimneyTop ?? 0.75f);
             b.Box(Atlas.Stone, new(x - 0.36f, h.TopHeight + h.RoofDepth * 0.25f * h.Pitch, -0.36f), new(x + 0.36f, top, 0.36f), Sides.Around);
@@ -410,14 +415,14 @@ public static class BuildingMesher
     internal static float TowerZ(BuildingPlan plan) => plan.Half.Y - BuildingPlan.PlinthMargin - plan.TowerWidth / 2;
 
     /// <summary>Towers of wooden churches are boarded; the others are built like the nave.</summary>
-    internal static Strip TowerWalls(WallKind nave) => nave switch { WallKind.Stone => Atlas.Stone, WallKind.Clay => Atlas.Wall, _ => Atlas.Boards };
+    internal static Strip TowerWalls(HallStyle nave) => nave.PlasteredTower ? Atlas.Wall : nave.Walls switch { WallKind.Stone => Atlas.Stone, WallKind.Clay => Atlas.Wall, _ => Atlas.Boards };
 
     /// <param name="from">Height where it starts. Above 0 it is only the part over the entrance room.</param>
     internal static void Tower(MeshBuilder b, BuildingPlan plan, BuildingStyle style, int lod, float from)
     {
         var h = plan.Hall;
         float t = plan.TowerWidth, height = plan.TowerHeight, half = t / 2, middle = TowerZ(plan);
-        var strip = TowerWalls(h.Style.Walls);
+        var strip = TowerWalls(h.Style);
         bool stone = strip != Atlas.Boards;
         using (b.Push(Matrix4x4.CreateTranslation(0, 0, middle)))
         {
@@ -428,7 +433,7 @@ public static class BuildingMesher
                 if (face == Face.Front)
                 {
                     if (from == 0) Opening(b, new Opening(face, 0, 0, 0, 1.3f, 2.4f, OpeningKind.ChapelDoor), wall, lod);
-                    if (lod < 2) Opening(b, new Opening(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.ChapelWindow), wall, lod);
+                    if (lod < 2 && style.Crosses) Opening(b, new Opening(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.ChapelWindow), wall, lod);
                 }
                 Opening(b, new Opening(face, 0, 0, height - 1.75f, 1.2f, 1.2f, OpeningKind.Loft), wall, lod);
                 if (stone && lod == 0)
@@ -446,7 +451,8 @@ public static class BuildingMesher
             if (lod < 2) using (b.Shade(0.4f)) b.Picture(Atlas.PlainWood, new(-half * 1.2f, height - 0.14f, -half * 1.2f), new(half * 2.4f, 0, 0), new(0, 0, half * 2.4f));
             var cover = Atlas.Roof(h.Style.Roof);
             float r = half * MathF.Sqrt(2);
-            if (style.Steeple == SteepleKind.Onion)
+            if (style.Steeple >= SteepleKind.Battlements) tip = LandmarkMesher.Steeple(b, style, cover, half, height, h.WallHeight, lod);
+            else if (style.Steeple == SteepleKind.Onion)
             {
                 // Skirt, onion, neck and a small second bulb.
                 Pyramid(b, cover, r * 1.22f, r * 0.62f, height - 0.15f, height + 0.95f);
@@ -476,7 +482,7 @@ public static class BuildingMesher
                 tip = height + 6.2f;
                 Pyramid(b, cover, r * 0.86f, 0, height + 0.7f, tip);
             }
-            if (lod < 2)
+            if (lod < 2 && style.Steeple < SteepleKind.Battlements)
             {
                 b.Beam(new(0, tip - 0.3f, 0), new(0, tip + 1.1f, 0), Vector3.UnitX, 0.1f, 0.1f);
                 b.Beam(new(-0.35f, tip + 0.72f, 0), new(0.35f, tip + 0.72f, 0), Vector3.UnitY, 0.1f, 0.1f);
@@ -487,7 +493,7 @@ public static class BuildingMesher
     }
 
     /// <summary>A flat-shaded four-sided frustum; radii are to the corners.</summary>
-    private static void Pyramid(MeshBuilder b, Strip s, float low, float high, float y0, float y1)
+    internal static void Pyramid(MeshBuilder b, Strip s, float low, float high, float y0, float y1)
     {
         for (int i = 0; i < 4; i++)
         {

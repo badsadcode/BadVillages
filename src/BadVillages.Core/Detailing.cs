@@ -41,7 +41,7 @@ public sealed record Storybook
 
     public HallStyle Bend(HallStyle s, float how = 1) => s with
     {
-        Pitch = [.. s.Pitch.Select(p => MathF.Min(p * (1 + (Pitch - 1) * how), 60))], Flare = Flare * how, Prow = Prow * how, Lean = Lean * how,
+        Pitch = [.. s.Pitch.Select(p => MathF.Min(p * (1 + (Pitch - 1) * how), 60))], Flare = s.Flare + Flare * how, Prow = Prow * how, Lean = Lean * how,
         Overhang = s.Overhang + Overhang * how, GableOverhang = MathF.Max(s.GableOverhang, 0.25f) + Overhang * how, RoofThickness = MathF.Max(s.RoofThickness * Thickness, 0.22f), Sag = [.. s.Sag.Select(v => v + Sag * how)],
         ChimneyTop = how > 1 ? 1.8f : null,
     };

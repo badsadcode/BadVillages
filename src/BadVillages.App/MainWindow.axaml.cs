@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
     private string? _pictures;
 
     /// <summary>In the order of <see cref="FenceKind"/>, after leaving it to the style.</summary>
-    private static readonly string[] FenceNames = ["As in the style", "Pickets", "Wattle", "Rails", "Stone wall", "Tall boards", "Stakes", "Crossed rails", "Zigzag rails", "Leaning poles", "Hedge", "Iron railings", "Plastered wall"];
+    private static readonly string[] FenceNames = ["As in the style", "Pickets", "Wattle", "Rails", "Stone wall", "Tall boards", "Stakes", "Crossed rails", "Zigzag rails", "Leaning poles", "Hedge", "Iron railings", "Plastered wall", "Bamboo", "Thorn bushes"];
 
     /// <summary>For the XAML previewer.</summary>
     public MainWindow() : this(null) { }
@@ -358,7 +358,7 @@ public sealed partial class MainWindow : Window
         _framedSize = model < 0 ? village.Recipe.Size : 0;
         ViewButtons.IsVisible = model < 0;
         // The rest are always there; these would only crowd the bar.
-        foreach (var button in ViewButtons.Children) button.IsVisible = button.Tag switch { "harbour" => village.Plan.Sea is not null, "quay" => village.Plan.Quay is not null, "castle" => village.Plan.Castle is not null, "walkway" => village.Plan.Catalog.Find("WallLanding") is not null, _ => true };
+        foreach (var button in ViewButtons.Children) button.IsVisible = button.Tag switch { "harbour" => village.Plan.Sea is not null, "quay" => village.Plan.Quay is not null, "castle" => village.Plan.Castle is not null, "garrison" => village.Plan.Garrisons.Count > 0, "entrance" => village.Plan.Catalog.Find("StreetGate") is not null, "walkway" => village.Plan.Catalog.Find("WallLanding") is not null, _ => true };
         AnimateBox.IsVisible = model < 0 || village.Models[model].Name.Contains("mill", StringComparison.OrdinalIgnoreCase);
         ShowDrawing();
         ShowCost();

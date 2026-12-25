@@ -44,6 +44,7 @@ public readonly partial record struct RoofShape
     private void Cover(MeshBuilder b, Strip strip, Detailing detail, bool main)
     {
         var kind = detail.KindOf(strip);
+        if (kind == RoofKind.Clay) return;
         foreach (var slope in Slopes())
             switch (kind)
             {

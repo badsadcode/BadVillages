@@ -45,13 +45,14 @@ public static class RichAtlas
         Fill(null, Atlas.Leaf, Leaves);
 
         // Doors, windows and the like, with the size they usually have in metres.
-        Put(Atlas.Door, 1, 2, (x, y) => PanelDoor(x, y, door, frame));
+        if (style.Paper) Put(Atlas.Door, 1, 2, (x, y) => Atlas.Paper(x, y, frame, 1, 2)); else Put(Atlas.Door, 1, 2, (x, y) => PanelDoor(x, y, door, frame));
         Put(Atlas.ChapelDoor, 1.2f, 2.4f, (x, y) => ArchedDoor(x, y, door, Vector3.Lerp(stone, frame, 0.35f)));
         Put(Atlas.BarnDoor, 2.6f, 2.6f, (x, y) => BigDoor(x, y, boards * 0.78f, wood));
-        Put(Atlas.Window, 0.9f, 0.9f, (x, y) => Pane(x, y, frame));
+        if (style.Paper) Put(Atlas.Window, 0.9f, 0.9f, (x, y) => Atlas.Paper(x, y, frame, 1, 1)); else Put(Atlas.Window, 0.9f, 0.9f, (x, y) => Pane(x, y, frame));
         Put(Atlas.Shutter, 0.5f, 0.9f, (x, y) => ShutterLeaf(x, y, shutter));
         Put(Atlas.PaintedShutter, 0.5f, 0.9f, (x, y) => ShutterLeaf(x, y, new Vector3(0.88f, 0.86f, 0.80f)));
-        Put(Atlas.ChapelWindow, 0.8f, 1.6f, (x, y) => LeadedWindow(x, y, Vector3.Lerp(stone, frame, 0.4f)));
+        if (!style.Crosses) Put(Atlas.ChapelWindow, 0.8f, 1.6f, (x, y) => style.Paper ? Atlas.Paper(x, y, frame, 1, 1.4f) : Atlas.Lattice(x, y, frame));
+        else Put(Atlas.ChapelWindow, 0.8f, 1.6f, (x, y) => LeadedWindow(x, y, Vector3.Lerp(stone, frame, 0.4f)));
         Put(Atlas.Wattle, 1.2f, 1.2f, (x, y) => Weave(x, y, wood));
         Put(Atlas.LogEnds, 0.29f, 2.6f, (x, y) =>
         {
@@ -268,6 +269,7 @@ public static class RichAtlas
         RoofKind.Thatch => (u, v) => Thatch(u, v, color),
         RoofKind.Tiles => (u, v) => Tiles(u, v, color),
         RoofKind.Turf => (u, v) => Turf(u, v, color),
+        RoofKind.Clay => (u, v) => Clay(u, 0.3f + 0.7f * v, color, color * 0.9f),
         RoofKind.Slate => (u, v) => Slates(u, v, color),
         _ => (u, v) => Shingles(u, v, color),
     };

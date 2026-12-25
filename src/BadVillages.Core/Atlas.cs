@@ -142,13 +142,14 @@ public static class Atlas
             return new Vector3(0.80f + n * 0.22f);
         });
 
-        Put(Door, (x, y) => PanelDoor(x, y, door, frame, 4));
+        if (style.Paper) Put(Door, (x, y) => Paper(x, y, frame, 1, 2).Color); else Put(Door, (x, y) => PanelDoor(x, y, door, frame, 4));
         Put(ChapelDoor, (x, y) => ArchedDoor(x, y));
         Put(BarnDoor, (x, y) => BigDoor(x, y));
-        Put(Window, (x, y) => Pane(x, y, frame, 2, 2));
+        if (style.Paper) Put(Window, (x, y) => Paper(x, y, frame, 1, 1).Color); else Put(Window, (x, y) => Pane(x, y, frame, 2, 2));
         Put(Shutter, (x, y) => MathF.Abs(x - 0.5f) > 0.42f || MathF.Abs(y - 0.5f) > 0.44f ? shutter * 0.75f
             : shutter * (0.86f + 0.18f * MathF.Abs(MathF.Sin(y * MathF.PI * 6))) + (Heart(x, y) ? new Vector3(0.35f) : Vector3.Zero));
-        Put(ChapelWindow, (x, y) =>
+        if (!style.Crosses) Put(ChapelWindow, (x, y) => (style.Paper ? Paper(x, y, frame, 1, 1.4f) : Lattice(x, y, frame)).Color);
+        else Put(ChapelWindow, (x, y) =>
         {
             bool inside = MathF.Abs(x - 0.5f) < 0.34f && y > 0.06f && (y < 0.72f || Vector2.Distance(new Vector2(x, (y - 0.72f) * 2), new Vector2(0.5f, 0)) < 0.34f);
             if (!inside) return Vector3.Lerp(stone, frame, 0.4f) * 1.05f;
@@ -304,6 +305,7 @@ public static class Atlas
             float patch = Noise.Fbm(u * 6, v * 3, 8, 3, 0.5f, 6);
             return color * (0.78f + 0.24f * Curve.Smooth(0, 0.35f, step) + 0.20f * straw + 0.13f * patch) * (v > 0.94f ? 0.85f : 1);
         },
+        RoofKind.Clay => (u, v) => color * (0.94f + 0.12f * Noise.Fbm(u * 9, v * 5, 23, 3, 0.55f, 9) + 0.05f * Noise.Value(u * 160, v * 90, 24, 160)),
         RoofKind.Turf => (u, v) =>
         {
             float tuft = Noise.Fbm(u * 60, v * 34, 8, 3, 0.55f, 60), patch = Noise.Fbm(u * 6, v * 3, 9, 3, 0.5f, 6);
@@ -326,6 +328,26 @@ public static class Atlas
             return color * shade * curve * (0.86f + 0.30f * random + moss);
         },
     };
+
+    /// <summary>Paper on a lattice. The lower part of a door is boarded.</summary>
+    internal static Dot Paper(float x, float y, Vector3 frame, float wide, float high)
+    {
+        const float rim = 0.09f;
+        float side = MathF.Min(MathF.Min(x, 1 - x) * wide, MathF.Min(y, 1 - y) * high);
+        if (side < rim) return new Dot(frame * 0.95f, 0.03f);
+        float gx = x * 4 % 1, gy = y * 5 * high % 1;
+        if (high > 1.5f && y < 0.28f) return new Dot(frame * (0.8f + 0.1f * Noise.Fbm(x * 6, y * 50, 33, 2)), 0.005f);
+        if (gx is < 0.07f or > 0.93f || gy is < 0.06f or > 0.94f || high > 1.5f && y < 0.31f) return new Dot(frame, 0.018f);
+        return new Dot(new Vector3(0.90f, 0.86f, 0.74f) * (0.95f + 0.05f * Noise.Fbm(x * 12, y * 12 * high, 34, 3)), 0);
+    }
+
+    /// <summary>Turned wood in front of a dark room.</summary>
+    internal static Dot Lattice(float x, float y, Vector3 frame)
+    {
+        if (MathF.Min(MathF.Min(x, 1 - x), MathF.Min(y, 1 - y) * 2) < 0.1f || MathF.Abs(y - 0.5f) < 0.025f) return new Dot(frame, 0.03f);
+        float a = MathF.Abs((x * 5 + y * 10) % 1 - 0.5f), c = MathF.Abs((x * 5 - y * 10 + 20) % 1 - 0.5f);
+        return MathF.Max(a, c) > 0.33f ? new Dot(frame * 0.85f, 0.015f) : new Dot(new Vector3(0.10f, 0.08f, 0.07f), 0);
+    }
 
     private static Vector3 Glass(float x, float y) => Vector3.Lerp(new Vector3(0.13f, 0.17f, 0.21f), new Vector3(0.38f, 0.47f, 0.52f), Curve.Smooth(0.5f, 1.3f, x * 0.6f + y));
 

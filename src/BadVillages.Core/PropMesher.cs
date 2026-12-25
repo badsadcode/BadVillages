@@ -142,7 +142,7 @@ public static class PropMesher
             b.Beam(new(-1.2f, 1.5f, 0), new(1.2f, 1.5f, 0), Vector3.UnitY, 0.2f, 0.2f, lod == 0);
             using (b.Push(Place(0.15f, 1.02f, 0))) b.Lathe([new(0.13f, 0), new(0.18f, 0.28f)], lod == 0 ? 7 : 4, Atlas.Wood);
         }
-        new RoofShape(2.2f, 1.5f, 2.15f, 0.85f, 0.2f, 0.2f, 0.09f, 0, 0).Build(b, Atlas.Roof(style.Chapel.Roof), Math.Max(lod, 1), false);
+        new RoofShape(2.2f, 1.5f, 2.15f, 0.85f, 0.2f, 0.2f, 0.09f, 0, 0).Build(b, Atlas.Roof(style.SmallRoof), Math.Max(lod, 1), false);
     }
 
     private static void Inside(MeshBuilder b, float r, float y0, float y1, int sides)
@@ -277,19 +277,20 @@ public static class PropMesher
         b.Box(Atlas.Lime, new(-0.4f, 1.5f, -0.38f), new(0.4f, 2.3f, 0.38f), Sides.Around);
         b.Picture(Atlas.Accent, new(-0.27f, 1.62f, 0.4f), Vector3.UnitX * 0.54f, Vector3.UnitY * 0.56f);
         if (lod == 0) b.Box(Atlas.Gold, new(-0.08f, 1.66f, 0.4f), new(0.08f, 2.04f, 0.45f));
-        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2))) new RoofShape(0.8f, 0.86f, 2.3f, 1, 0.12f, 0.12f, 0.07f, 0, 0).Build(b, Atlas.Roof(style.Chapel.Roof), Math.Max(lod, 1), false);
+        using (b.Push(Matrix4x4.CreateRotationY(-MathF.PI / 2))) new RoofShape(0.8f, 0.86f, 2.3f, 1, 0.12f, 0.12f, 0.07f, 0, 0).Build(b, Atlas.Roof(style.SmallRoof), Math.Max(lod, 1), false);
         foreach (float z in (float[])[0.37f, -0.37f])
         {
             float s = MathF.Sign(z);
             b.Triangle(new(-0.4f * s, 2.3f, z), new(0.4f * s, 2.3f, z), new(0, 2.7f, z), Atlas.Lime.Uv(0, 0), Atlas.Lime.Uv(1, 0), Atlas.Lime.Uv(0.5f, 1));
         }
+        if (!style.Crosses) return;
         b.Beam(new(0, 2.7f, 0), new(0, 3.35f, 0), Vector3.UnitX, 0.06f, 0.06f, lod == 0);
         b.Beam(new(-0.18f, 3.12f, 0), new(0.18f, 3.12f, 0), Vector3.UnitY, 0.06f, 0.06f, lod == 0);
     }
 
     public static void Grave(MeshBuilder b, BuildingStyle style, int lod)
     {
-        if (style.Chapel.Walls == WallKind.Stone) { b.Box(Atlas.Stone, new(-0.28f, -0.3f, -0.08f), new(0.28f, 0.72f, 0.08f)); return; }
+        if (style.Chapel.Walls == WallKind.Stone || !style.Crosses) { b.Box(Atlas.Stone, new(-0.28f, -0.3f, -0.08f), new(0.28f, 0.72f, 0.08f)); return; }
         b.Beam(new(0, -0.3f, 0), new(0, 1.1f, 0), Vector3.UnitX, 0.09f, 0.08f, lod == 0);
         b.Beam(new(-0.28f, 0.78f, 0), new(0.28f, 0.78f, 0), Vector3.UnitY, 0.09f, 0.08f, lod == 0);
     }
@@ -316,6 +317,7 @@ public static class PropMesher
     public static void Tree(MeshBuilder b, TreeKind kind, Vector3 leaf, int lod)
     {
         int sides = lod == 0 ? 8 : lod == 1 ? 6 : 4;
+        if (kind >= TreeKind.Palm) { TreeMesher.Build(b, kind, leaf, lod); return; }
         switch (kind)
         {
             case TreeKind.Conifer:
@@ -366,7 +368,7 @@ public static class PropMesher
     }
 
     /// <summary>A lumpy ball of leaves, softly shaded and darker underneath.</summary>
-    private static void Foliage(this MeshBuilder b, float r, float h, int sides, int rings, float salt)
+    internal static void Foliage(this MeshBuilder b, float r, float h, int sides, int rings, float salt)
     {
         ulong seed = (ulong)(long)MathF.Round(salt * 100 + 5000);
         Vector3 At(int ring, int side)

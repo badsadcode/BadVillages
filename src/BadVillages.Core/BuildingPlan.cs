@@ -2,7 +2,8 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse, Keep, Barracks, Armoury }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse, Keep, Barracks, Armoury, WindPump, Lookout }
+public enum Worship { Church, Temple, Mosque }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft,
     /// <summary>A narrow slit in a thick wall, to shoot through.</summary>
     Loop }
@@ -34,6 +35,10 @@ public sealed record HallPlan
     public float Jetty { get; init; }
     public float? ChimneyX { get; init; }
     public bool Porch { get; init; }
+    /// <summary>Depth of a roofed deck along the whole front, 0 for none. It stands on the foundation.</summary>
+    public float Veranda { get; init; }
+    public bool Balcony { get; init; }
+    public bool FalseFront { get; init; }
     /// <summary>Width of a second gable facing the street, 0 for none.</summary>
     public float FrontGable { get; init; }
     public int BaysX { get; init; } = 1;
@@ -47,7 +52,7 @@ public sealed record HallPlan
     public WallKind WallsOf(int storey) => storey == 0 && Facade.StoneGround ? WallKind.Stone : Style.Walls;
 
     /// <summary>How far its walls lean out at the top: never so far that they show through the roof.</summary>
-    public float Lean => Style.Lean <= 0 || Round ? 0 : MathF.Max(0, MathF.Min(Style.Lean, MathF.Min((Style.RoofThickness - 0.03f) / Pitch, Style.GableOverhang - 0.05f)));
+    public float Lean => Style.Lean <= 0 || Round || Style.Flat ? 0 : MathF.Max(0, MathF.Min(Style.Lean, MathF.Min((Style.RoofThickness - 0.03f) / Pitch, Style.GableOverhang - 0.05f)));
 
     public float TopHeight => WallHeight * Storeys;
     public float RoofWidth => Width + Jetty * 2 * (Storeys - 1);
@@ -75,7 +80,7 @@ public sealed record BuildingPlan
     /// <summary>Where the main door is, on the front of the hall's foundation: X of its middle.</summary>
     public required float DoorX { get; init; }
     /// <summary>How far in front of the middle the foundation below the door ends. Wings at the front reach further.</summary>
-    public float DoorZ => Hall.Wings.Count == 0 ? Half.Y : Shift.Y + Hall.Depth / 2 + PlinthMargin;
+    public float DoorZ => Hall.Wings.Count == 0 ? Half.Y : Shift.Y + Hall.Depth / 2 + PlinthMargin + Hall.Veranda;
     /// <summary>A house drawn with its ridge away from the street stands that way.</summary>
     public bool Turned { get; init; }
 
@@ -84,7 +89,7 @@ public sealed record BuildingPlan
     {
         if (Hall.Wings.Count == 0) { yield return Rect.Around(Vector2.Zero, Half); yield break; }
         Rect Moved(Rect r) => new(r.MinX + Shift.X, r.MinZ + Shift.Y, r.MaxX + Shift.X, r.MaxZ + Shift.Y);
-        yield return Moved(Rect.Around(Vector2.Zero, Foundation(Hall)));
+        yield return Moved(Rect.Around(Vector2.Zero, Foundation(Hall)) is var hall && Hall.Veranda > 0 ? hall with { MaxZ = hall.MaxZ + Hall.Veranda } : hall);
         foreach (var w in Hall.Wings)
         {
             var a = w.Area(Hall).Grow(PlinthMargin);
@@ -113,6 +118,33 @@ public sealed record BuildingPlan
     public Trades Sign { get; init; }
     /// <summary>Doors for carts have a ramp instead of steps.</summary>
     public bool HasRamp => Kind is BuildingKind.Barn or BuildingKind.Smithy or BuildingKind.Warehouse;
+
+    /// <summary>What a chapel has inside: pews and an altar, mats before an offering table, or only mats.</summary>
+    public Worship Worship { get; init; }
+    public bool HasSails => Kind is BuildingKind.PostMill or BuildingKind.TowerMill or BuildingKind.WindPump;
+    /// <summary>Stands on the hill outside, and nobody can go in.</summary>
+    public bool OnMillHill => HasSails || Kind == BuildingKind.Lookout;
+
+    /// <summary>Verandas, balconies, false fronts and flat roofs, for the styles that have them. Other buildings stay as they are.</summary>
+    internal BuildingPlan Finish(ulong seed)
+    {
+        var (h, s) = (Hall, Hall.Style);
+        if (Kind == BuildingKind.Keep || OnMillHill) return this;
+        if (!s.Shutters && h.Openings.Any(o => o.Kind == OpeningKind.ShutteredWindow)) return (this with { Hall = h with { Openings = [.. h.Openings.Select(o => o.Kind == OpeningKind.ShutteredWindow ? o with { Kind = OpeningKind.Window } : o)] } }).Finish(seed);
+        if (h.Round) return this;
+        bool lived = Kind is BuildingKind.House or BuildingKind.Tavern && !Row, open = h.Wings.All(w => w.Side != Face.Front);
+        if (s.Flat) h = h with { FrontGable = 0, Openings = [.. h.Openings.Where(o => o.Storey < h.Storeys)] };
+        if (!lived || s is { Veranda: <= 0, Balcony: <= 0, FalseFront: <= 0 }) return ReferenceEquals(h, Hall) ? this : this with { Hall = h };
+        // A random stream of its own, always rolled in the same order.
+        var rng = new Rng(Rng.Key(seed, 7000));
+        bool veranda = rng.Chance(s.VerandaChance) && s.Veranda > 0 && open, balcony = rng.Chance(s.Balcony), front = rng.Chance(s.FalseFront) && open;
+        if (front) h = h with { FalseFront = true, FrontGable = 0, Facade = h.Facade with { Dormers = [] }, Openings = [.. h.Openings.Where(o => o.Face != Face.Front || o.Storey < h.Storeys)] };
+        if (balcony && h.Storeys > 1 && !veranda && open) h = h with { Balcony = true, Porch = false };
+        if (!veranda) return this with { Hall = h };
+        // The deck belongs to the foundation, whose middle is the origin.
+        float low = -Half.Y, high = MathF.Max(Half.Y, Shift.Y + h.Depth / 2 + PlinthMargin + s.Veranda), middle = (low + high) / 2;
+        return this with { Hall = h with { Veranda = s.Veranda, Porch = false }, Half = new(Half.X, (high - low) / 2), Shift = Shift with { Y = Shift.Y - middle }, Clearance = MathF.Max(Clearance, 0.45f) };
+    }
 
     /// <param name="design">What somebody drew, if they did.</param>
     public static BuildingPlan House(BuildingStyle style, VillageRecipe recipe, string name, ulong seed, HouseShapes.Design? design = null)
@@ -190,7 +222,7 @@ public sealed record BuildingPlan
             foreach (var face in (Face[])[Face.Front, Face.Back])
                 for (int i = 0; i < nx; i++)
                     if (rng.Chance(face == Face.Back ? 0.5f : storey == 0 ? 0.8f : 0.95f) && !(face == Face.Front && storey == 0 && i == door))
-                        openings.Add(new Opening(face, storey, Bay(i, nx, hall.Width + storey * hall.Jetty * 2), 0.95f, 0.85f, 0.95f, OpeningKind.ShutteredWindow));
+                        openings.Add(new Opening(face, storey, Bay(i, nx, hall.Width + storey * hall.Jetty * 2), 0.95f, 0.85f, 0.95f, look.Shutters ? OpeningKind.ShutteredWindow : OpeningKind.Window));
         // As wide as the house if the main ridge is high enough to take it.
         bool gable = rng.Chance(0.35f + 0.4f * style.House.GableToStreet);
         float wide = hall.RoofWidth <= hall.RoofDepth - 0.2f ? hall.RoofWidth : MathF.Min(hall.RoofDepth * 0.62f, hall.RoofWidth * 0.6f);
@@ -261,6 +293,12 @@ public sealed record BuildingPlan
         var hall = RollHall(style.Barn, recipe, rng, 1) with { Width = 3.8f, Depth = 4.4f, WallHeight = 4.4f, Pitch = 1.15f, Hip = 0, Sag = 0, BaysX = 1, BaysZ = 1 };
         // Its gable is right behind the sails.
         hall = hall with { Style = hall.Style with { Prow = 0, GableOverhang = MathF.Min(hall.Style.GableOverhang, 0.5f) } };
+        if (style.Mill is MillKind.WindPump or MillKind.Lookout)
+            return new BuildingPlan
+            {
+                Name = style.Mill == MillKind.Lookout ? "Lookout" : "Windmill", Kind = style.Mill == MillKind.Lookout ? BuildingKind.Lookout : BuildingKind.WindPump, Hall = hall with { Style = hall.Style with { Roof = style.SmallRoof } },
+                Half = new Vector2(1.9f), DoorX = 0, DoorWidth = 1.1f, Clearance = 1.6f,
+            };
         return new BuildingPlan
         {
             Name = "Windmill", Kind = post ? BuildingKind.PostMill : BuildingKind.TowerMill, Hall = hall,
@@ -478,7 +516,7 @@ public sealed record BuildingPlan
 
     /// <summary>Halls around an open fire are dark: half as many windows, and never a shutter.</summary>
     private static float Light(HallStyle look) => look.OpenFire ? 0.5f : 1;
-    private static OpeningKind Pane(HallStyle look) => look.OpenFire ? OpeningKind.Window : OpeningKind.ShutteredWindow;
+    private static OpeningKind Pane(HallStyle look) => look.OpenFire || !look.Shutters ? OpeningKind.Window : OpeningKind.ShutteredWindow;
 
     /// <summary>An open fire has none.</summary>
     private static float? Chimney(HallPlan hall, float x) => hall.Style.OpenFire ? null : x;
@@ -489,8 +527,8 @@ public sealed record BuildingPlan
     private static HallPlan RollHall(HallStyle style, VillageRecipe recipe, Rng rng, float scale) => new()
     {
         Style = style, Width = rng.Range(style.Length) * scale, Depth = rng.Range(style.Depth) * scale, WallHeight = rng.Range(style.WallHeight),
-        Pitch = MathF.Tan(Math.Clamp(rng.Range(style.Pitch) * recipe.RoofPitch, 25, 62) * MathF.PI / 180),
-        Sag = rng.Range(style.Sag) * recipe.RoofSag, Hip = rng.Range(style.Hip) is > 0.12f and var hip ? hip : 0,
+        Pitch = style.Flat ? 0 : MathF.Tan(Math.Clamp(rng.Range(style.Pitch) * recipe.RoofPitch, 25, 62) * MathF.PI / 180),
+        Sag = rng.Range(style.Sag) * recipe.RoofSag, Hip = rng.Range(style.Hip) is > 0.12f and var hip && !style.Flat ? hip : 0,
     };
 
     private static Vector2 Foundation(HallPlan hall) => new Vector2(hall.Width, hall.Depth) / 2 + new Vector2(PlinthMargin);

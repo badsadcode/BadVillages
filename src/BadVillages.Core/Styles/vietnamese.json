@@ -1,0 +1,43 @@
+{
+  "id": "vietnamese",
+  "name": "Vietnamese",
+  "house": {
+    "walls": "plaster", "gable": "plaster", "roof": 0,
+    "length": [9.4, 12.4], "depth": [5.4, 6.2], "wallHeight": [2.8, 2.95], "pitch": [32, 37],
+    "overhang": 0.45, "gableOverhang": 0.35, "roofThickness": 0.17, "sag": [0, 0.05], "hip": [0, 0],
+    "veranda": 1.6, "flue": "vent", "flare": 0.12
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 1,
+    "length": [7.6, 9.6], "depth": [5.2, 6], "wallHeight": [2.9, 3.15], "pitch": [38, 43],
+    "overhang": 0.6, "gableOverhang": 0.45, "roofThickness": 0.3, "sag": [0.05, 0.15], "hip": [0, 0.4]
+  },
+  "chapel": {
+    "walls": "plaster", "gable": "plaster", "roof": 0,
+    "length": [9.5, 10.5], "depth": [6.4, 7.2], "wallHeight": [3.2, 3.4], "pitch": [36, 40],
+    "overhang": 0.9, "gableOverhang": 0.6, "roofThickness": 0.2, "flare": 0.45, "plasteredTower": true
+  },
+  "steeple": "pavilion",
+  "mill": "lookout",
+  "bridge": "stone",
+  "roofs": ["tiles", "thatch"],
+  "yardFence": "bamboo",
+  "chapelFence": "plaster",
+  "otherFences": { "yard": ["hedge", "plaster", "wattle"], "farm": ["bamboo", "hedge"], "chapel": ["hedge"] },
+  "trees": ["palm", "bamboo", "bamboo", "broadleaf"],
+  "clutter": ["ClayJars", "DryingRack", "Mortar"],
+  "streetGate": "temple",
+  "paddies": true,
+  "facade": {
+    "walls": ["#ffffff", "#ffe6a8", "#ffd890", "#f8e8cc", "#e8d8b4"], "roofs": ["#ffffff", "#e8d0c4", "#d8c8bc"],
+    "paints": ["#3f6b54", "#7a3626", "#2f5f6b"],
+    "noShutters": 0.15, "flowerBoxes": 0
+  },
+  "storybook": { "pitch": 1.14, "flare": 0.24, "prow": 0.24, "lean": 0.08, "overhang": 0.12, "thickness": 1.35, "sag": 0.12 },
+  "wonky": { "lean": 1.35, "twist": 15, "belly": 0.42, "tilt": 0.8, "wave": 0.28, "swell": 0.17 },
+  "colors": {
+    "wall": "#e6cf98", "wallGap": "#b59a66", "boards": "#7a5638", "stone": "#a2937c", "roof0": "#9a4e35", "roof1": "#ab9159",
+    "wood": "#54321f", "door": "#6b3a24", "frame": "#5f3a24", "shutter": "#3f6b54", "accent": "#b5301f",
+    "grass": "#5f8c3c", "grassDry": "#8fa048", "dirt": "#a87f5c", "soil": "#6b4a34", "crop": "#cfc050", "leaf": "#4c8434"
+  }
+}

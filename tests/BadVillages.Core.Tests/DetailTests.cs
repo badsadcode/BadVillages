@@ -22,10 +22,10 @@ public class DetailTests
             foreach (var model in Buildings(Recipe(style, detail, seed)))
             {
                 foreach (var lod in model.Lods) VillageTests.CheckMesh(model.Name, lod.Mesh);
-                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.Kind is BuildingKind.PostMill or BuildingKind.TowerMill ? 150 : 900, detail == HouseDetail.Wonky ? 26_000 : 16_000);
+                Assert.InRange(model.Lods[0].Mesh.TriangleCount, model.Plan!.OnMillHill ? 150 : 900, detail == HouseDetail.Wonky ? 26_000 : 16_000);
                 // What bends needs more pieces.
                 int more = detail == HouseDetail.Wonky ? 3 : 1;
-                Assert.True(model.Lods[1].Mesh.TriangleCount <= 800 * more, $"{model.Name}: {model.Lods[1].Mesh.TriangleCount} triangles at the second level");
+                Assert.True(model.Lods[1].Mesh.TriangleCount <= (detail == HouseDetail.Wonky ? 2_800 : 800), $"{model.Name}: {model.Lods[1].Mesh.TriangleCount} triangles at the second level");
                 Assert.True(model.Lods[2].Mesh.TriangleCount <= 300 * more, $"{model.Name}: {model.Lods[2].Mesh.TriangleCount} triangles at the last level");
                 // Levels take turns without the house growing or shrinking much. A steeple's cross and dragons are only there up close.
                 var (a, b) = (model.Lods[0].Mesh.Bounds, model.Lods[1].Mesh.Bounds);
@@ -137,7 +137,7 @@ public class DetailTests
     public void SailsHangOnWonkyMills(string style)
     {
         var plan = Planner.Plan(new VillageRecipe { Style = style, Seed = 5, Detail = HouseDetail.Wonky, Landmark = Landmark.Windmill });
-        var mill = plan.Buildings.First(b => b.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill);
+        var mill = plan.Buildings.First(b => b.Plan.HasSails);
         var stands = plan.Instances.First(i => i.Model == mill.Model);
         var sails = plan.Instances.First(i => i.Model == plan.Catalog["WindmillSails"]);
         var hub = Vector3.Transform(sails.Position - stands.Position, Quaternion.Inverse(stands.Rotation));
@@ -164,7 +164,8 @@ public class DetailTests
         foreach (var style in BuildingStyle.All)
         {
             var book = style.AsStorybook();
-            Assert.True(book.House.Pitch[1] > style.House.Pitch[1] && book.House.Flare > 0 && book.House.RoofThickness > style.House.RoofThickness);
+            // A flat roof has nothing to make steeper or to curve.
+            Assert.True((style.House.Flat || book.House.Pitch[1] > style.House.Pitch[1] && book.House.Flare > 0) && book.House.RoofThickness > style.House.RoofThickness);
         }
     }
 

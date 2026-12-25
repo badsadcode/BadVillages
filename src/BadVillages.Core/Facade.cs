@@ -65,7 +65,7 @@ public sealed record Facade
         var facade = new Facade
         {
             Walls = Tint(Pick(style.Walls)), Roof = Tint(Pick(style.Roofs)), Paint = Pick(style.Paints) is { } paint ? Linear(paint) : null, Framing = Pick(style.Framings),
-            StoneGround = Roll() < style.StoneGround && hall.Storeys > 1 && hall.Style.Walls == WallKind.Timber,
+            StoneGround = Roll() < style.StoneGround && hall.Storeys > 1 && (hall.Style.Walls == WallKind.Timber || hall.Style is { Walls: WallKind.Boards, Balcony: > 0 }),
             BoardedShutters = rich, FlowerBoxes = Roll() < style.FlowerBoxes, Crowns = Roll() < style.Crowns, Finials = Roll() < style.Finials && hall.Hip <= 0,
         };
         bool bare = Roll() < style.NoShutters, dormers = Roll() < style.Dormers;

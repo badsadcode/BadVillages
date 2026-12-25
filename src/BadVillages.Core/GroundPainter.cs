@@ -13,7 +13,8 @@ public static class GroundPainter
         var t = plan.Terrain;
         var colors = plan.Style.Colors;
         Vector3 C(string name) => Image.Color(colors[name]);
-        Vector3 grass = C("grass"), dry = C("grassDry"), dirt = C("dirt"), soil = C("soil"), crop = C("crop");
+        Vector3 grass = C("grass"), dry = C("grassDry"), dirt = C("dirt"), soil = C("soil"), crop = C("crop"), leaf = C("leaf");
+        bool paddies = plan.Style.Paddies;
         ulong seed = plan.Recipe.Seed + 9000;
         bool rich = plan.Recipe.Look == Look.Rich && !overlay;
 
@@ -78,7 +79,7 @@ public static class GroundPainter
                     var q = f.Area.ToLocal(p);
                     var inside = f.Area.Half - Vector2.Abs(q);
                     float edge = MathF.Min(inside.X, inside.Y);
-                    if (edge > 0) Cover(FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f), 0.45f);
+                    if (edge > 0) Cover(paddies ? PaddyColor(f, q, crop, grass, leaf, fine) : FieldColor(f, q, soil, crop, grass, fine), Curve.Smooth(0.1f, 0.9f, edge + fine * 0.5f), 0.45f);
                 }
                 foreach (var g in plan.Gardens)
                     if (g.Contains(p)) Cover(soil * (0.92f + 0.12f * fine), Curve.Smooth(0, 0.35f, MathF.Min(g.Half.X - MathF.Abs(g.ToLocal(p).X), g.Half.Y - MathF.Abs(g.ToLocal(p).Y))));
@@ -260,6 +261,20 @@ public static class GroundPainter
             }
         });
         return image;
+    }
+
+    /// <summary>Flooded plots between grassy banks, some just planted, some nearly ripe.</summary>
+    private static Vector3 PaddyColor(Field f, Vector2 q, Vector3 crop, Vector3 grass, Vector3 leaf, float fine)
+    {
+        float x = (q.X + f.Area.Half.X) / 7.5f, z = (q.Y + f.Area.Half.Y) / 9.5f + 0.35f * Noise.Hash((int)x, 5, f.Seed);
+        float bank = MathF.Min(MathF.Min(x % 1, 1 - x % 1) * 7.5f, MathF.Min(z % 1, 1 - z % 1) * 9.5f);
+        if (bank < 0.4f) return grass * (0.92f + 0.12f * fine);
+        float ripe = Noise.Hash((int)x, (int)z, f.Seed);
+        var water = Vector3.Lerp(new Vector3(0.36f, 0.45f, 0.44f), new Vector3(0.52f, 0.58f, 0.54f), Curve.Smooth(-0.4f, 0.4f, fine));
+        var shoots = Vector3.Lerp(leaf * 1.3f, crop, Curve.Smooth(0.55f, 0.95f, ripe));
+        // Rows of tufts, denser the older they are.
+        float row = MathF.Sin(q.X * MathF.Tau / 0.5f) * MathF.Sin(q.Y * MathF.Tau / 0.7f), dense = 0.15f + 0.8f * ripe;
+        return Vector3.Lerp(water, shoots, Curve.Smooth(-0.6f, 0.5f, row + dense * 2 - 1)) * (0.95f + 0.1f * fine);
     }
 
     private static Vector3 FieldColor(Field f, Vector2 q, Vector3 soil, Vector3 crop, Vector3 grass, float fine)

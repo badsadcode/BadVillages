@@ -290,6 +290,7 @@ public sealed partial class Planner
     {
         var rng = Stream(500);
         foreach (var plot in _plan.Plots) _occupied.Take(plot.Area.Grow(1.5f));
+        if (_style.StreetGate != StreetGateKind.None) PlaceStreetGate();
         // A shrine greets whoever comes in from outside.
         bool AtBorder(Vector2 p) => !_terrain.Inside(p, _recipe.Size * 0.1f);
         if (_style.Shrine && _plan.Streets.FirstOrDefault(s => !s.IsLoop && (AtBorder(s.Points[0]) || AtBorder(s.Points[^1]))) is { } street)
@@ -312,7 +313,7 @@ public sealed partial class Planner
             float kind = (Noise.Value(p.X / 45, p.Y / 45, clumps + 5) * 0.5f + 0.5f) * 0.75f + pick * 0.25f;
             int count = _catalog.Trees.Count(t => _catalog.Models[t].Name != "TreeFruit");
             var name = _catalog.Models[_catalog.Trees.Where(t => _catalog.Models[t].Name != "TreeFruit").ElementAt(Math.Min((int)(kind * count), count - 1))].Name;
-            Prop(name, p, turn, new Vector2(1.3f), size, new Vector2(0.35f));
+            Prop(name, p, turn, new Vector2(name == "TreeBaobab" ? 2 : 1.3f), size, new Vector2(name == "TreeBaobab" ? 1.1f : 0.35f));
         }
     }
 
@@ -384,7 +385,7 @@ public sealed partial class Planner
                 _plan.Instances.Add(new Instance(approach, new Vector3(start.X, b.Floor, start.Y), turn, Vector3.One));
             }
             if (b.Plan.Kind == BuildingKind.WaterMill) HangWheel(b);
-            if (b.Plan.Kind is BuildingKind.PostMill or BuildingKind.TowerMill)
+            if (b.Plan.HasSails)
             {
                 var spin = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.35f);
                 _plan.Instances.Add(new Instance(_catalog["WindmillSails"], at + Vector3.Transform(BuildingMesher.SailHub(b.Plan), turn), Quaternion.Concatenate(spin, turn), Vector3.One));

@@ -1,0 +1,42 @@
+{
+  "id": "wildwest",
+  "name": "Wild West",
+  "house": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [7.4, 9.6], "depth": [5.8, 6.8], "wallHeight": [2.9, 3.05], "pitch": [28, 33],
+    "overhang": 0.3, "gableOverhang": 0.2, "roofThickness": 0.13, "sag": [0, 0.08],
+    "upperFloor": 0.35, "veranda": 1.75, "verandaChance": 0.9, "falseFront": 0.6, "flue": "pipe"
+  },
+  "barn": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [10, 12.5], "depth": [7, 8], "wallHeight": [3.3, 3.7], "pitch": [38, 43],
+    "overhang": 0.35, "gableOverhang": 0.3, "roofThickness": 0.14, "sag": [0, 0.15], "flue": "pipe"
+  },
+  "chapel": {
+    "walls": "boards", "gable": "boards", "roof": 0,
+    "length": [9.5, 10.5], "depth": [5.6, 6.2], "wallHeight": [3.6, 3.9], "pitch": [44, 48],
+    "overhang": 0.3, "gableOverhang": 0.15, "roofThickness": 0.13
+  },
+  "steeple": "spire",
+  "mill": "windPump",
+  "bridge": "timber",
+  "roofs": ["shingles", "shingles"],
+  "yardFence": "rail",
+  "chapelFence": "picket",
+  "otherFences": { "yard": ["picket", "crossed"], "farm": ["zigzag", "rail"], "chapel": ["rail"] },
+  "trees": ["cactus", "cactus", "broadleaf"],
+  "clutter": ["HitchingRail", "WaterTower", "WagonWheel"],
+  "streetGate": "ranch",
+  "facade": {
+    "walls": ["#ffffff", "#e0a088", "#c8d0b8", "#f0d8a0", "#a8bcc8", "#d8c4b0"], "roofs": ["#ffffff", "#dccfc0", "#cbb8a8"],
+    "paints": ["#7a2f22", "#2f4f45", "#c8a04a", "#33485e"],
+    "noShutters": 0.8, "flowerBoxes": 0, "dormers": 0
+  },
+  "storybook": { "pitch": 1.15, "flare": 0.08, "prow": 0.2, "lean": 0.13, "overhang": 0.1, "thickness": 1.3, "sag": 0.25 },
+  "wonky": { "lean": 2, "twist": 15, "belly": 0.45, "tilt": 1.2, "wave": 0.24, "swell": 0.14 },
+  "colors": {
+    "wall": "#c9b08a", "wallGap": "#8f7650", "boards": "#a98d6c", "stone": "#a8896a", "roof0": "#7d6a57", "roof1": "#8a7560",
+    "wood": "#6f5137", "door": "#6a4a30", "frame": "#d9c9a8", "shutter": "#7a2f22", "accent": "#a8412a",
+    "grass": "#b39a5c", "grassDry": "#c9a366", "dirt": "#c79a6b", "soil": "#93653f", "crop": "#d6bb62", "leaf": "#6c8246"
+  }
+}

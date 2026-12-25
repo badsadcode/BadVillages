@@ -74,7 +74,7 @@ public sealed class InteriorPlan
 
     public HallPlan Hall => Building.Hall;
     /// <summary>Whether the roof can be seen from inside; otherwise there is a ceiling.</summary>
-    public bool OpenRoof => Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy or BuildingKind.FishingHut or BuildingKind.Armoury || Building.Kind == BuildingKind.Warehouse && Hall.Storeys == 1 || Hall.Round || Hall.Style.OpenFire && Building.Kind is BuildingKind.House or BuildingKind.Tavern && Hall.ChimneyX is null;
+    public bool OpenRoof => !Hall.Style.Flat && (Building.Kind is BuildingKind.Barn or BuildingKind.Chapel or BuildingKind.Smithy or BuildingKind.FishingHut or BuildingKind.Armoury || Building.Kind == BuildingKind.Warehouse && Hall.Storeys == 1 || Hall.Round || Hall.Style.OpenFire && Building.Kind is BuildingKind.House or BuildingKind.Tavern && Hall.ChimneyX is null);
     public float FloorOf(int storey) => storey * Hall.WallHeight + FloorLift;
 
     /// <summary>The floor of a storey between its outer walls. In a round hut this is the square whose corners touch the wall.</summary>
@@ -86,7 +86,7 @@ public sealed class InteriorPlan
     }
 
     /// <summary>Windmills have no rooms yet.</summary>
-    public static bool Fits(BuildingPlan building) => building.Kind is not (BuildingKind.PostMill or BuildingKind.TowerMill);
+    public static bool Fits(BuildingPlan building) => !building.OnMillHill;
 
     /// <summary>Openings to walk through between rooms, as deep as the walls they go through.</summary>
     public IEnumerable<(int Storey, Rect Area)> Doorways()

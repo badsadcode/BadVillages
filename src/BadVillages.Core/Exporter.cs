@@ -286,6 +286,7 @@ public static class Exporter
                 ["mole"] = quay.Mole is { } mole ? new JsonObject { ["area"] = Box(mole.Area), ["head"] = Numbers(mole.Head.X, mole.Head.Y, Mole.HeadRadius) } : null,
             };
         if (plan.Rampart is { } city) root["cityWall"] = Wall(city);
+        if (plan.Garrisons.Count > 0) root["garrisons"] = new JsonArray([.. plan.Garrisons.Select(g => (JsonNode)Area(g))]);
         if (plan.Castle is { } castle) root["castle"] = new JsonObject { ["level"] = MathF.Round(castle.Level, 4), ["area"] = Area(castle.Area), ["wall"] = castle.Wall is { } own ? WithButtresses(Wall(own), own) : null };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 

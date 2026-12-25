@@ -6,7 +6,7 @@ namespace BadVillages.Rendering;
 /// <summary>Ready-made viewpoints, used by the app's view buttons and by the command line's pictures.</summary>
 public static class Cameras
 {
-    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle"];
+    public static readonly string[] Names = ["overview", "corner", "top", "street", "lane", "green", "stream", "bridge", "yard", "wall", "harbour", "quay", "walkway", "castle", "garrison"];
 
     public static (Vector3 Eye, Vector3 Target) Get(Village village, string name)
     {
@@ -79,6 +79,23 @@ public static class Cameras
                 var seen = Vector2.Clamp((gateway?.Center ?? centre) + front * (span * 0.75f) + aside * span * 0.55f, new Vector2(-size / 2), new Vector2(size / 2));
                 return (new Vector3(seen.X, castle.Level + span * 0.42f, seen.Y), new Vector3(centre.X, castle.Level + 3.5f, centre.Y));
             case "castle": goto case "overview";
+            case "garrison" when plan.Garrisons.Count > 0:
+                // From the walk above the gate, or from where that would be, over the yard.
+                var garrison = plan.Garrisons[0];
+                var way = plan.Rampart?.Gates.Where(x => MathF.Abs(garrison.Distance(x.Area.Center)) < 12).Select(x => (Obb?)x.Area).FirstOrDefault();
+                Vector2 inside = garrison.Centre, above = way is { } w ? w.Center - w.AxisZ * 4 : garrison.Points[0];
+                // Beside the drill ground, if there is one.
+                if (plan.Catalog.Find("TrainingDummy") is { } dummy && plan.Instances.Where(i => i.Model == dummy).Select(i => new Vector2(i.Position.X, i.Position.Z)).ToList() is { Count: > 0 } drill) {
+                    inside = drill.Aggregate(Vector2.Zero, (sum, p) => sum + p) / drill.Count;
+                    var turned = plan.Instances.First(i => i.Model == dummy).Rotation;
+                    Vector2 Spot(float x, float z) => Vector3.Transform(new Vector3(x, 0, z), turned) is var v ? inside + new Vector2(v.X, v.Z) : inside;
+                    // The first corner where no house is in the way.
+                    var spots = new[] { Spot(9, 14), Spot(-9, 14), Spot(12, 6), Spot(-12, 6), Spot(9, -14), Spot(-9, -14) };
+                    var archer = spots.Where(p => garrison.Contains(p) && plan.Castle?.Area.Touches(new Obb(p, Vector2.One, 0), 5) != true && !plan.Buildings.Any(x => x.Footprint.Grow(2.5f).Contains(p))).DefaultIfEmpty(spots[0]).First();
+                    return (new Vector3(archer.X, t.HeightAt(archer) + 5.5f, archer.Y), new Vector3(inside.X, t.HeightAt(inside) + 1.5f, inside.Y));
+                }
+                return (new Vector3(above.X, t.HeightAt(above) + 9.5f, above.Y), new Vector3(inside.X, t.HeightAt(inside) + 1, inside.Y));
+            case "garrison": goto case "castle";
             case "yard":
                 var b = plan.Buildings.Where(x => x.Plan.Kind == BuildingKind.House).OrderBy(x => x.Footprint.Center.Length()).FirstOrDefault();
                 if (b is null) goto case "overview";

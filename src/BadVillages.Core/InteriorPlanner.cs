@@ -132,6 +132,8 @@ public sealed class InteriorPlanner
             case BuildingKind.FishingHut: Store(); break;
             case BuildingKind.Warehouse: Warehouse(); break;
             case BuildingKind.Keep: Stronghold(); break;
+            case BuildingKind.Barracks: Barracks(); break;
+            case BuildingKind.Armoury: Armoury(); break;
             case BuildingKind.House when _hall.Round: Hut(); break;
             case BuildingKind.House or BuildingKind.Tavern when _hall.ChimneyX is null: Longhouse(); break;
             default: House(); break;
@@ -471,6 +473,37 @@ public sealed class InteriorPlanner
         }
     }
 
+    /// <summary>Beds in two rows with their heads to the walls and a way between them. The end with the fire is where everybody sits.</summary>
+    private void Barracks()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Barracks, 0, inside));
+        int side = _hall.ChimneyX < 0 ? -1 : 1;
+        float End(float in_) => side > 0 ? inside.MaxX - in_ : inside.MinX + in_;
+        _places.Add((0, inside.Center));
+        Vector2 fire = Furniture.Get("WallFire").Half, bed = Furniture.Get("Bed").Half;
+        Put(0, inside, "WallFire", new Vector2(End(fire.Y + 0.01f), 0), -side * MathF.PI / 2);
+        Put(0, inside, "TableSet", new Vector2(End(1.05f), inside.MinZ + 0.95f), 0);
+        Put(0, inside, "TableSet", new Vector2(End(1.05f), inside.MaxZ - 0.95f), MathF.PI);
+        // Weapons by the other end, where the last man of the row can reach them.
+        foreach (int s in (int[])[1, -1]) Put(0, inside, "WeaponRack", new Vector2(side > 0 ? inside.MinX + 0.2f : inside.MaxX - 0.2f, s * 0.8f), side * MathF.PI / 2);
+        for (float x = 0.45f + bed.X; x < inside.Width - 2.4f; x += 1.42f)
+            foreach (bool back in (bool[])[true, false])
+                Put(0, inside, "Bed", new Vector2(side > 0 ? inside.MinX + x : inside.MaxX - x, back ? inside.MinZ + bed.Y + 0.03f : inside.MaxZ - bed.Y - 0.03f), back ? 0 : MathF.PI);
+        foreach (var name in (string[])["Barrel", "Chest", "Stool", "Bucket", "Chest"]) Against(0, inside, name, corner: name == "Barrel");
+    }
+
+    /// <summary>Spears and shields along every wall, and somewhere to mend and sharpen them.</summary>
+    private void Armoury()
+    {
+        var inside = InteriorPlan.Inside(_hall, 0);
+        _plan.Rooms.Add(new Room(RoomUse.Armoury, 0, inside));
+        _places.Add((0, inside.Center));
+        for (float x = inside.MinX + 0.85f; x < inside.MaxX - 0.8f; x += 1.6f) Put(0, inside, "WeaponRack", new Vector2(x, inside.MinZ + 0.19f), 0);
+        foreach (int s in (int[])[1, -1]) for (int i = 0; i < 2; i++) Put(0, inside, "WeaponRack", new Vector2(s * (inside.MaxX - 0.19f), (i == 0 ? -0.75f : 0.85f)), -s * MathF.PI / 2);
+        foreach (var name in (string[])["Workbench", "Grindstone", "Chest", "Chest", "Barrel", "Crate", "Crate", "Stool"]) Against(0, inside, name, corner: name is "Barrel" or "Crate");
+    }
+
     /// <summary>Nothing may stand where somebody steps on or off a stair.</summary>
     private void Landings(Stair s)
     {
@@ -507,6 +540,8 @@ public sealed class InteriorPlanner
             RoomUse.Nave => ["Altar", "CandleStand", "CandleStand", "Pew", "Pew", "Font", "Bench"],
             RoomUse.Entrance => ["Bench"],
             RoomUse.Hall => ["LongTable", "HighSeat", "WallFire", "WeaponRack", "CandleStand", "CandleStand", "Chest", "Bench"],
+            RoomUse.Barracks => ["Bed", "Bed", "Bed", "WeaponRack", "Bed", "Bed", "Bed", "Chest", "TableSet", "Bed", "Chest", "Barrel"],
+            RoomUse.Armoury => ["WeaponRack", "WeaponRack", "WeaponRack", "Workbench", "Chest", "WeaponRack", "Grindstone", "Crate", "Barrel", "Crate"],
             _ => ["Chest", "SpinningWheel", "Shelf", "Bed", "Bench", "Crate", "Stool"],
         };
         for (int i = 0; i < things.Length; i++)

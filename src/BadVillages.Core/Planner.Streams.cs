@@ -288,7 +288,8 @@ public sealed partial class Planner
         var half = new Vector2(plan.Half.X + 1.5f, plan.Half.Y + 3);
         var heart = Heart();
         var spots = new List<(float Cost, Obb Area)>();
-        foreach (var stream in _plan.Watercourses)
+        // The water around a fortress stands still, and soldiers keep the far bank clear.
+        foreach (var stream in _plan.Watercourses.Where(w => Garrisons.Count == 0 || !w.Line.IsLoop))
             for (float s = 10; s < stream.Line.Length - 10; s += 3)
                 foreach (int side in (int[])[1, -1])
                 {
@@ -320,7 +321,7 @@ public sealed partial class Planner
             _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Watermill, area));
             return true;
         }
-        _plan.Notes.Add("No room for a watermill on the stream. The mill stands on a hill instead.");
+        if (spots.Count > 0 || Garrisons.Count == 0 || _plan.Watercourses.Any(w => !w.Line.IsLoop)) _plan.Notes.Add("No room for a watermill on the stream. The mill stands on a hill instead.");
         return false;
     }
 

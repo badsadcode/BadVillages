@@ -21,6 +21,7 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         VillageShape.Grod => Grod(),
         VillageShape.Port => Port(),
         VillageShape.Castle => CastleTown(),
+        VillageShape.Fortress => Fortress(),
         _ => throw new ArgumentOutOfRangeException(nameof(recipe), recipe.Shape, "This shape has no sketch of its own."),
     };
 
@@ -154,6 +155,49 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
         var corners = Enumerable.Range(0, 6).Select(i => middle + Direction(towards + (i + 0.5f + (i is 0 or 5 ? 0 : rng.Signed() * 0.17f)) * MathF.PI / 3) * radius * (i is 0 or 5 ? 1.02f : rng.Range(0.92f, 1.14f)));
         var castle = new SketchShape(SketchKind.Castle, corners.ToList());
         return new Sketch([.. Market((middle, radius + slope + 4, market)).Shapes, castle]);
+    }
+
+    /// <summary>
+    /// A citadel inside an eight-sided wall with water around it. One road leads through both gates, another goes round
+    /// the citadel past the barracks. A road that passes in front of the bridge has room for a few houses.
+    /// </summary>
+    private Sketch Fortress()
+    {
+        var (radius, inner) = recipe.Settlement switch { Settlement.Hamlet => (50f, 17f), Settlement.Town => (72f, 25f), _ => (60f, 21f) };
+        // From the middle to the water, and to the far side of it. Towers stand on the corners.
+        float moat = radius + 5.5f + recipe.StreamWidth / 2, shore = recipe.Moat ? moat + recipe.StreamWidth / 2 + 2 : radius + 6, most = MathF.Max(_half - shore - 9, 0);
+        var (middle, angle) = Best(60, () =>
+        {
+            float a = rng.Range(0, MathF.Tau);
+            // Away from the side the road comes from, so that there is room in front of the gate.
+            return (Vector2.Clamp(-Direction(a) * _half * 0.24f + Off(0.03f), new Vector2(-most), new Vector2(most)), a);
+        }, t => Climb([t.Item1, .. Enumerable.Range(0, 16).Select(i => t.Item1 + Direction(i * MathF.PI / 8) * radius * (i % 2 == 0 ? 1.1f : 0.6f))]));
+        Vector2 front = Direction(angle), across = new(-front.Y, front.X);
+        Vector2 At(float x, float y) => middle + front * x + across * y;
+        // One side of either ring lies straight across the road.
+        IEnumerable<Vector2> Ring(float centre, float r, int sides) => Enumerable.Range(0, sides).Select(i => MathF.Tau * (i + 0.5f) / sides).Select(a => At(centre + MathF.Cos(a) * r, MathF.Sin(a) * r));
+
+        const int corners = 8;
+        float flat = MathF.Cos(MathF.PI / corners), back = -radius * (recipe.Settlement == Settlement.Hamlet ? 0.03f : 0.14f), gate = back + inner * MathF.Cos(MathF.PI / 6);
+        // Behind the barracks are the wall and a narrow passage, in front of them a small yard.
+        float walk = radius - (16.5f + recipe.StreetWidth / 2) / flat;
+        float ahead = MathF.Max(MathF.Abs(front.X), MathF.Abs(front.Y)), room = _half / ahead - Vector2.Dot(middle, front);
+        float crossing = shore + Within((room - shore) * 0.5f, 10, 42);
+        var junction = At(crossing, 0);
+        var ring = Ring(0, walk, corners).ToList();
+        float Keep(Vector2 p) => Vector2.Distance(p, middle) < shore + 12 ? 8 : 0;
+        List<Vector2> left = Way(junction - across * 16, Border(junction, -across), Keep), right = Way(junction + across * 16, Border(junction, across), Keep);
+        var shapes = new List<SketchShape>
+        {
+            new(SketchKind.Road, [.. Enumerable.Reverse(left), junction, .. right]),
+            new(SketchKind.Road, [junction, At(shore + 3, 0), At(radius * flat, 0), At(walk * flat, 0), At(gate + 12, 0), At(gate, 0), At(back + inner * 0.25f, 0)]),
+            new(SketchKind.Road, [.. ring.SelectMany((p, i) => new[] { p, (p + ring[(i + 1) % corners]) / 2 }), ring[0]]),
+        };
+        if (recipe.Moat) shapes.Add(new(SketchKind.Stream, Enumerable.Range(0, 21).Select(i => MathF.Tau * (i % 20 + 0.5f) / 20).Select(a => At(MathF.Cos(a) * moat, MathF.Sin(a) * moat))));
+        if (recipe.CityWall != CityWall.None) shapes.Add(new(SketchKind.Wall, Ring(0, radius, corners)));
+        shapes.Add(new(SketchKind.Garrison, Ring(0, radius - 2.5f, corners)));
+        shapes.Add(new(SketchKind.Castle, Ring(back, inner, 6)));
+        return new Sketch(shapes);
     }
 
     /// <summary>The road splits around a long green with a pond and joins again. Chapels like to stand in the middle of it.</summary>

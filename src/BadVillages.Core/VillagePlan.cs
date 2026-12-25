@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse, Castle }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse, Castle, Garrison }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -71,11 +71,15 @@ public sealed class VillagePlan
     /// <summary>Greens and squares: ground that stays free of plots.</summary>
     public IEnumerable<Polygon> Commons => Greens.Concat(Squares);
     /// <summary>Whether any of it is paved.</summary>
-    public bool Paved => Squares.Count > 0 || Quay is not null || Cobbled;
+    public bool Paved => Squares.Count > 0 || Quay is not null || Cobbled || PavedGarrison;
     /// <summary>Whether that includes the streets.</summary>
     public bool Cobbled => Recipe.Paving == StreetPaving.Cobbles || Recipe.Paving == StreetPaving.Usual && Recipe.Settlement == Settlement.Town;
+    /// <summary>Soldiers cobble the streets of their yard, unless the recipe says otherwise.</summary>
+    public bool PavedGarrison => Garrisons.Count > 0 && Recipe.Paving is StreetPaving.Usual or StreetPaving.Cobbles;
     /// <summary>Areas full of equal houses.</summary>
     public IReadOnlyList<RowQuarter> Quarters { get; init; } = [];
+    /// <summary>Areas where soldiers live.</summary>
+    public IReadOnlyList<Polygon> Garrisons { get; init; } = [];
     public List<Pond> Ponds { get; } = [];
     public List<Watercourse> Watercourses { get; } = [];
     /// <summary>Null away from the coast.</summary>

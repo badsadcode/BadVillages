@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse, Keep }
+public enum BuildingKind { House, Barn, Chapel, PostMill, TowerMill, WaterMill, Smithy, Tavern, FishingHut, Warehouse, Keep, Barracks, Armoury }
 public enum OpeningKind { Door, ChapelDoor, BarnDoor, Window, ShutteredWindow, ChapelWindow, Loft,
     /// <summary>A narrow slit in a thick wall, to shoot through.</summary>
     Loop }
@@ -337,6 +337,49 @@ public sealed record BuildingPlan
         hall = hall with { BaysX = 4, BaysZ = 3, Openings = openings };
         hall = Facade.Dress(hall, style.Facade is { } facade ? facade with { Dormers = 0, StoneGround = MathF.Max(facade.StoneGround, 0.6f) } : null, recipe.Facades, seed, recipe.Look == Look.Rich);
         return new BuildingPlan { Name = name, Kind = BuildingKind.Warehouse, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 2.2f, Clearance = MathF.Max(look.Overhang, look.GableOverhang) + 0.1f };
+    }
+
+    /// <summary>Long and low, with a window for every other bed and a fire at one end. Built like the homes here, but never round and never pretty.</summary>
+    public static BuildingPlan Barracks(BuildingStyle style, VillageRecipe recipe, string name, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var look = style.House with { Length = [12.4f, 13.4f], Depth = [5.9f, 6.3f], WallHeight = [2.5f, 2.6f], Overhang = MathF.Min(style.House.Overhang, 0.45f), GableOverhang = MathF.Min(style.House.GableOverhang, 0.35f), Hip = [0, 0], Sag = [0, 0.05f], Props = false, Prow = 0, Round = 0, OpenFire = false };
+        var hall = RollHall(look, recipe, rng, 1);
+        const int bays = 5;
+        int side = rng.Chance(0.5f) ? 1 : -1;
+        var openings = new List<Opening> { new(Face.Front, 0, 0, 0, 1.2f, 2, OpeningKind.Door) };
+        for (int i = 0; i < bays; i++)
+        {
+            float at = Bay(i, bays, hall.Width);
+            if (i != bays / 2) openings.Add(new(Face.Front, 0, at, 1.15f, 0.75f, 0.8f, OpeningKind.ShutteredWindow));
+            if (i % 2 == 0) openings.Add(new(Face.Back, 0, at, 1.25f, 0.7f, 0.65f, OpeningKind.ShutteredWindow));
+        }
+        hall = hall with { BaysX = bays, BaysZ = 2, Openings = openings, ChimneyX = Chimney(hall, side * (hall.Width / 2 - 0.75f)) };
+        hall = Facade.Dress(hall, style.Facade is { } facade ? facade with { Dormers = 0, FlowerBoxes = 0 } : null, recipe.Facades, seed, recipe.Look == Look.Rich);
+        return new BuildingPlan { Name = name, Kind = BuildingKind.Barracks, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 1.2f, Clearance = MathF.Max(look.Overhang, look.GableOverhang) + 0.1f };
+    }
+
+    /// <summary>For weapons: stone where people build of stone, windows too small and too high to climb through, and no thatch that could be set on fire.</summary>
+    public static BuildingPlan Armoury(BuildingStyle style, VillageRecipe recipe, ulong seed)
+    {
+        var rng = new Rng(seed);
+        var look = style.Barn with
+        {
+            Walls = style.Chapel.Walls == WallKind.Stone ? WallKind.Stone : style.House.Walls, Gable = style.Chapel.Walls == WallKind.Stone ? WallKind.Stone : style.Barn.Gable,
+            Roof = Math.Max(0, Array.FindIndex(style.Roofs, r => r != RoofKind.Thatch)), RoofThickness = 0.16f, Length = [7.4f, 8], Depth = [5.4f, 5.8f], WallHeight = [3, 3.1f], Hip = [0, 0], Sag = [0, 0], Overhang = MathF.Min(style.Barn.Overhang, 0.4f),
+        };
+        var hall = RollHall(look, recipe, rng, 1);
+        const float sill = 1.9f, width = 0.5f, height = 0.6f;
+        hall = hall with
+        {
+            BaysX = 3, BaysZ = 2,
+            Openings =
+            [
+                new(Face.Front, 0, 0, 0, 1.3f, 2.1f, OpeningKind.Door), new(Face.Front, 0, Bay(0, 3, hall.Width), sill, width, height, OpeningKind.Window), new(Face.Front, 0, Bay(2, 3, hall.Width), sill, width, height, OpeningKind.Window),
+                new(Face.Right, 0, 0, sill, width, height, OpeningKind.Window), new(Face.Left, 0, 0, sill, width, height, OpeningKind.Window),
+            ],
+        };
+        return new BuildingPlan { Name = "Armoury", Kind = BuildingKind.Armoury, Hall = hall, Half = Foundation(hall), DoorX = 0, DoorWidth = 1.3f, Clearance = look.Overhang };
     }
 
     /// <summary>A workshop with a wide door, open up to the roof, and a forge under its chimney. No thatch over the sparks.</summary>

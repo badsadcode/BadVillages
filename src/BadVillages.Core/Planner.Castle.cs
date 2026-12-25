@@ -101,37 +101,50 @@ public sealed partial class Planner
 
         void Place(int model, bool far, string name)
         {
-            var plan = _catalog.Models[model].Plan!;
-            var corners = castle.Area.Points;
-            (float Score, Obb Area)? best = null;
-            for (int i = 0; i < corners.Length; i++)
-            {
-                Vector2 a = corners[i], b = corners[(i + 1) % corners.Length], along = Vector2.Normalize(b - a), inward = new(-along.Y, along.X);
-                if (!castle.Area.Contains((a + b) / 2 + inward * 0.3f)) inward = -inward;
-                float yaw = MathF.Atan2(inward.X, inward.Y), length = Vector2.Distance(a, b);
-                for (float back = 1.6f; back < 5; back += 0.8f)
-                    for (float s = 1; s < length; s += 1)
-                    {
-                        var body = new Obb(a + along * s + inward * (back + plan.Half.Y), plan.Half, yaw);
-                        if (body.Corners().Any(c => !castle.Area.Contains(c)) || solids.Any(w => w.Grow(0.9f + plan.Clearance).Overlaps(body))) continue;
-                        var foot = body.ToWorld(plan.DoorX, plan.DoorZ + 1.6f);
-                        var end = way.MinBy(p => Vector2.Distance(p, foot));
-                        var room = body.Grow(plan.Clearance + 1.3f);
-                        if (way.Any(p => body.Distance(p) < _recipe.StreetWidth / 2 + 0.8f + plan.Clearance) || taken.Any(t => t.Overlaps(room)) || ways.Any(w => Crossed(w, body, 1.2f))) continue;
-                        var path = new Polyline([foot, end]);
-                        // The way out starts in front of the door, not around the corner of the house.
-                        if (Vector2.Dot(end - foot, inward) < -0.5f || taken.Any(t => Crossed(path, t, 1)) || !castle.Area.Contains(body.ToWorld(plan.DoorX, plan.DoorZ + Forecourt + 0.5f))) continue;
-                        float score = (far ? 1 : -0.4f) * Vector2.Distance(body.Center, gate.Area.Center) - back * 1.5f - Vector2.Distance(foot, end) * 0.2f;
-                        if (best is null || score > best.Value.Score) best = (score, body);
-                    }
-            }
-            if (best is not var (_, found)) { _plan.Notes.Add($"The castle has no room for the {name}."); return; }
-            _chosen[_plan.Plots.Count] = model;
-            _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Castle, new Obb(found.ToWorld(0, Forecourt / 2), found.Half + new Vector2(0, Forecourt / 2), found.Yaw)));
-            var start = found.ToWorld(plan.DoorX, plan.DoorZ + 1);
-            taken.Add(found);
-            ways.Add(new Polyline([start, way.MinBy(p => Vector2.Distance(p, start))]));
+            if (!StandAlong(castle.Area, solids, way, taken, ways, model, PlotKind.Castle, body => (far ? 1 : -0.4f) * Vector2.Distance(body.Center, gate.Area.Center))) _plan.Notes.Add($"The castle has no room for the {name}.");
         }
+    }
+
+    /// <summary>Puts a building with its back to one side of a yard and its door towards the middle, where whoever leaves it gets to the street in a straight line. False if there is no such place.</summary>
+    /// <param name="solids">The walls around the yard.</param>
+    /// <param name="way">Points on the streets in the yard.</param>
+    /// <param name="taken">What stands there already.</param>
+    /// <param name="ways">From the doors of those to the street.</param>
+    /// <param name="score">The place with the highest one wins.</param>
+    private bool StandAlong(Polygon yard, List<Obb> solids, List<Vector2> way, List<Obb> taken, List<Polyline> ways, int model, PlotKind kind, Func<Obb, float> score, Func<Obb, bool>? barred = null)
+    {
+        var plan = _catalog.Models[model].Plan!;
+        var corners = yard.Points;
+        (float Score, Obb Area)? best = null;
+        for (int i = 0; i < corners.Length; i++)
+        {
+            Vector2 a = corners[i], b = corners[(i + 1) % corners.Length], along = Vector2.Normalize(b - a), inward = new(-along.Y, along.X);
+            if (!yard.Contains((a + b) / 2 + inward * 0.3f)) inward = -inward;
+            float yaw = MathF.Atan2(inward.X, inward.Y), length = Vector2.Distance(a, b);
+            for (float back = 1.6f; back < 5; back += 0.8f)
+                for (float s = 1; s < length; s += 1)
+                {
+                    var body = new Obb(a + along * s + inward * (back + plan.Half.Y), plan.Half, yaw);
+                    if (body.Corners().Any(c => !yard.Contains(c)) || solids.Any(w => w.Grow(0.9f + plan.Clearance).Overlaps(body))) continue;
+                    var foot = body.ToWorld(plan.DoorX, plan.DoorZ + 1.6f);
+                    var end = way.MinBy(p => Vector2.Distance(p, foot));
+                    var room = body.Grow(plan.Clearance + 1.3f);
+                    if (way.Any(p => body.Distance(p) < _recipe.StreetWidth / 2 + 0.8f + plan.Clearance) || taken.Any(t => t.Overlaps(room)) || ways.Any(w => Crossed(w, body, 1.2f))) continue;
+                    var path = new Polyline([foot, end]);
+                    // The way out starts in front of the door, not around the corner of the house.
+                    if (Vector2.Dot(end - foot, inward) < -0.5f || taken.Any(t => Crossed(path, t, 1)) || !yard.Contains(body.ToWorld(plan.DoorX, plan.DoorZ + Forecourt + 0.5f))) continue;
+                    if (barred?.Invoke(body) == true) continue;
+                    float worth = score(body) - back * 1.5f - Vector2.Distance(foot, end) * 0.2f;
+                    if (best is null || worth > best.Value.Score) best = (worth, body);
+                }
+        }
+        if (best is not var (_, found)) return false;
+        _chosen[_plan.Plots.Count] = model;
+        _plan.Plots.Add(new Plot(_plan.Plots.Count, kind, new Obb(found.ToWorld(0, Forecourt / 2), found.Half + new Vector2(0, Forecourt / 2), found.Yaw)));
+        var start = found.ToWorld(plan.DoorX, plan.DoorZ + 1);
+        taken.Add(found);
+        ways.Add(new Polyline([start, way.MinBy(p => Vector2.Distance(p, start))]));
+        return true;
 
         static bool Crossed(Polyline way, Obb area, float margin) => Enumerable.Range(0, (int)(way.Length * 2) + 1).Any(i => area.Distance(way.At(MathF.Min(i / 2f, way.Length)).Position) < margin);
     }

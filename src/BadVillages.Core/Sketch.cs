@@ -5,15 +5,16 @@ using System.Text.Json.Serialization;
 
 namespace BadVillages.Core;
 
-/// <summary>Which sketch a village starts from. A gród is a stronghold of timber and earth on a headland in a lake, like Biskupin. A port has a stone quay for ships. A castle town lies at the foot of a castle on a hill.</summary>
-public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Grod, Port, Castle, Drawn }
+/// <summary>Which sketch a village starts from. A gród is a stronghold of timber and earth on a headland in a lake, like Biskupin. A port has a stone quay for ships. A castle town lies at the foot of a castle on a hill. A fortress has two walls, a moat and a garrison, and only a few houses outside.</summary>
+public enum VillageShape { Street, Crossroads, Ring, LongGreen, Market, Shore, Grod, Port, Castle, Fortress, Drawn }
 
 /// <summary>A road has plots along it, a track does not. Greens, ponds and squares are areas, a stream is a line that finds its own way down.
 /// A wall goes straight from corner to corner and closes around the village; the recipe says what it is made of.
 /// The sea lies on the smaller side of a coast, or all around one that closes. Rows are an area full of equal houses, wall to wall, with streets of its own.
 /// A quay goes straight from corner to corner and takes the place of the coast between its ends.
-/// A castle is an area with straight walls of its own, on ground that is raised for it.</summary>
-public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay, Castle }
+/// A castle is an area with straight walls of its own, on ground that is raised for it.
+/// A garrison is an area for soldiers, usually behind a wall: barracks along its sides, and nobody else's house.</summary>
+public enum SketchKind { Road, Track, Green, Pond, Stream, Square, Wall, Coast, Rows, Quay, Castle, Garrison }
 
 /// <summary>One line or area, as a few points in metres from the middle of the land. Curves run through every point.</summary>
 public sealed class SketchShape : IEquatable<SketchShape>
@@ -59,7 +60,7 @@ public sealed class SketchShape : IEquatable<SketchShape>
         if (closes) keep.Add(Enumerable.Range(0, n + 1).MaxBy(i => Vector2.DistanceSquared(line[i], line[0])));
         foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList()) Split(from, to);
         // Long bare stretches would let the curve swing out.
-        if (kind is not (SketchKind.Wall or SketchKind.Quay or SketchKind.Castle)) foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
+        if (kind is not (SketchKind.Wall or SketchKind.Quay or SketchKind.Castle or SketchKind.Garrison)) foreach (var (from, to) in keep.Zip(keep.Skip(1)).ToList())
             for (int k = 1, parts = (to - from) / 10; k <= parts; k++) keep.Add(from + (to - from) * k / (parts + 1));
         return new SketchShape(kind, keep.Select(i => line[i]));
 
@@ -78,12 +79,12 @@ public sealed class SketchShape : IEquatable<SketchShape>
     }
 
     public bool IsArea => Encloses(Kind);
-    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Wall or SketchKind.Rows or SketchKind.Castle;
+    public static bool Encloses(SketchKind kind) => kind is SketchKind.Green or SketchKind.Pond or SketchKind.Square or SketchKind.Wall or SketchKind.Rows or SketchKind.Castle or SketchKind.Garrison;
     /// <summary>A line that ends where it starts: a ring road, or a moat.</summary>
     public bool IsLoop => !IsArea && Points.Count > 3 && Points[0] == Points[^1];
     public string Name => Kind.ToString().ToLowerInvariant();
 
-    public Polyline ToLine() => Kind is SketchKind.Wall or SketchKind.Castle ? new Polyline([.. Points, Points[0]]) : Kind == SketchKind.Quay ? new Polyline(Points) : Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
+    public Polyline ToLine() => Kind is SketchKind.Wall or SketchKind.Castle or SketchKind.Garrison ? new Polyline([.. Points, Points[0]]) : Kind == SketchKind.Quay ? new Polyline(Points) : Polyline.Through(IsArea ? [.. Points, Points[0]] : Points, 2);
     public Polygon ToArea() => new(ToLine().Points[..^1]);
 
     public bool Equals(SketchShape? other) => other is not null && Kind == other.Kind && Points.SequenceEqual(other.Points);
@@ -129,7 +130,7 @@ public sealed class Sketch : IEquatable<Sketch>
         var result = new List<SketchShape>();
         foreach (var s in Shapes)
         {
-            var half = new Vector2(size / 2 - (s.Kind is SketchKind.Wall or SketchKind.Castle ? 6 : s.IsArea ? 3 : 0));
+            var half = new Vector2(size / 2 - (s.Kind is SketchKind.Wall or SketchKind.Castle or SketchKind.Garrison ? 6 : s.IsArea ? 3 : 0));
             if (s.Points.All(p => MathF.Max(MathF.Abs(p.X), MathF.Abs(p.Y)) > half.X)) continue;
             try { result.Add(new SketchShape(s.Kind, s.Points.Select(p => Vector2.Clamp(p, -half, half)))); }
             catch (FormatException) { } // squeezed to nothing at the border

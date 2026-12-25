@@ -138,12 +138,13 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, a *port*, or a *castle*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, a *port*, a *castle*, or a *fortress*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
 - **Coast**: a line from one side of the land to another. The sea fills the smaller part, and closing the line makes an island. There is one coast at a time, so a new one replaces the old.
 - **Castle**: a courtyard with straight walls. The land rises under it, and a street comes up to its gate. There is one at a time.
+- **Garrison**: an area for soldiers, with barracks, an armoury and a drill yard. Lead a road into it, and put a **City wall** around it.
 - **Rows**: an area that fills with equal houses, wall to wall, on log-paved streets of its own. Lead a road up to it. Homes go there first, so raise *Homes* if the rest of the village empties.
 - Right-drag and scroll still move the camera, and you can draw from any angle.
 
@@ -176,6 +177,16 @@ The **Castle** shape is a market town at the foot of a castle. The castle stands
 The keep has three or four storeys: stores, a great hall with a long table and a high seat, chambers, and stairs all the way up to the battlements. Its rooms can be changed like those of any building.
 
 With **Draw on the land**, the **Castle** tool puts one anywhere: straight walls from corner to corner. A street finds its way to the gate, unless you lead a road through the walls yourself. A stream that ends where it starts makes a moat.
+
+### A fortress
+
+![A fortress with its moat, the drill yard in front of the barracks, a citadel of brick, the gate, a barracks room and the armoury](docs/images/fortress.jpg)
+
+The **Fortress** shape is a place for soldiers. A citadel with its keep stands inside a second, eight-sided wall with a moat around it, and one road leads over the bridge and through both gates. Between the walls are barracks, as many as the **Barracks** slider says, an armoury, a stable, a storehouse, the smithy, and a yard with straw men and archery targets. A few people live outside, along the road. As a hamlet it is a small fort, as a town a large one with a town beside it. Untick **Moat** for a dry one.
+
+Barracks have two rows of beds, a fire to sit at and a rack for weapons. The armoury has spears and shields along its walls. Both can be entered and rearranged like any building.
+
+**Machicolations** are battlements that stand out from the wall on brackets, open to the ground in between, with small turrets hanging on the walls. A fortress has them, and any castle or city wall of dressed stone or brick can.
 
 ### A gród
 
@@ -226,7 +237,7 @@ An export writes, in metres and with +Y up:
 
 - `<name>_LOD0.glb` to `_LOD2.glb`: the whole village at three levels of detail.
 - With rich textures, `<name>_ground_earth.png`, `ground_grass_detail.png` and `ground_earth_detail.png`, for a ground that is sharp up close, and two more pictures where something is paved. See [docs/ground.md](docs/ground.md).
-- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates, towers and buttresses, and each building's door, the spot in front of it and its outline.
+- `<name>.layout.json`: where every object stands, plus the roads, tracks, greens, squares, ponds, streams (points run downstream, with the height of the water) and bridges, the coast with the height of the sea, the piers, the city wall and the castle with their gates, towers and buttresses, the garrison, and each building's door, the spot in front of it and its outline.
 - `<name>.village.json`: the recipe, to open again later.
 - Optional single models, `<Model>_LOD0.glb` and so on. They share `<style>_atlas.png`, and with rich textures `<style>_atlas_normal.png`; **keep both beside them**. With materials of your own they are called `<name>_atlas.png` instead.
 - Optional buildings to walk into, `<Model>_inside.glb` (`--interiors yes`), with the same atlas. See below.

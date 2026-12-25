@@ -184,7 +184,7 @@ public sealed record Materials
         if (Usable(Surface.Wall) is not { } wall) return plan;
         var walls = plan.Hall.Style.Walls;
         bool logs = walls == WallKind.Logs && !(wall is { Pattern: Pattern.Logs, Turned: false } && MathF.Abs(wall.Size - 1) < 0.06f);
-        bool shared = walls is WallKind.Boards or WallKind.Stone && walls == style.House.Walls && plan.Kind is BuildingKind.House or BuildingKind.Tavern;
+        bool shared = walls is WallKind.Boards or WallKind.Stone && walls == style.House.Walls && plan.Kind is BuildingKind.House or BuildingKind.Tavern or BuildingKind.Barracks;
         if (!logs && !shared) return plan;
         HallPlan Plastered(HallPlan h) => h with { Style = h.Style with { Walls = WallKind.Plaster, Gable = h.Style.Gable == walls ? WallKind.Plaster : h.Style.Gable }, Wings = [.. h.Wings.Select(w => w with { Hall = Plastered(w.Hall) })] };
         return plan with { Hall = Plastered(plan.Hall) };

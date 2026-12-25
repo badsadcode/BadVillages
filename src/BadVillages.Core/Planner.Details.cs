@@ -33,7 +33,7 @@ public sealed partial class Planner
         var buildings = _plan.Buildings.Where(b => b.Plot == plot.Id).ToList();
         if (plot.Kind == PlotKind.Green) { FurnishGreen(plot, rng); return; }
         if (buildings.Count == 0) return; // its landmark did not fit
-        if (plot.Kind == PlotKind.Castle) { FurnishBailey(buildings[0], rng); return; }
+        if (plot.Kind is PlotKind.Castle or PlotKind.Garrison) { FurnishBailey(buildings[0], rng); return; }
         if (plot.Kind == PlotKind.Hut) { FurnishHut(plot, buildings[0], rng); return; }
         if (plot.Kind is PlotKind.Windmill or PlotKind.Watermill)
         {

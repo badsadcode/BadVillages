@@ -115,6 +115,8 @@ public sealed partial class MainWindow : Window
             box.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("trades", r => r with { Trades = box.IsChecked == true ? r.Trades | trade : r.Trades & ~trade }); };
         StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
         LightBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("lighthouse", r => r with { Lighthouse = LightBox.IsChecked == true }); };
+        MoatBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("moat", r => r with { Moat = MoatBox.IsChecked == true }); };
+        CorbelBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("machicolations", r => r with { Machicolations = CorbelBox.IsChecked == true }); };
         SeaBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("sea", r => r with { Sea = SeaBox.IsChecked == true }); };
         Viewport.Editor = Sketcher;
         Viewport.Moved += Sketcher.InvalidateVisual;
@@ -275,15 +277,22 @@ public sealed partial class MainWindow : Window
         Houses.Show(r.Designs, r.HomeShape == HomeShape.Drawn);
         (YardFenceList.SelectedIndex, FarmFenceList.SelectedIndex, ChapelFenceList.SelectedIndex) = ((int?)r.YardFence + 1 ?? 0, (int?)r.FarmFence + 1 ?? 0, (int?)r.ChapelFence + 1 ?? 0);
         ShapeList.SelectedIndex = (int)r.Shape;
-        bool drawn = r.Shape == VillageShape.Drawn;
+        bool drawn = r.Shape == VillageShape.Drawn, fortress = r.Shape == VillageShape.Fortress;
         // A drawing has the streams that are in it.
-        StreamBox.IsEnabled = !drawn;
-        StreamBox.IsChecked = drawn ? r.Sketch?.Of(SketchKind.Stream).Any() == true : r.Stream;
-        ToolTip.SetTip(StreamBox, drawn ? "Draw on the land to add a stream here or take one away" : "With bridges, and a watermill instead of the windmill");
+        StreamBox.IsEnabled = !drawn && !fortress;
+        StreamBox.IsChecked = drawn ? r.Sketch?.Of(SketchKind.Stream).Any() == true : r.Stream && !fortress;
+        ToolTip.SetTip(StreamBox, drawn ? "Draw on the land to add a stream here or take one away" : fortress ? "A fortress has a moat instead" : "With bridges, and a watermill instead of the windmill");
         bool lake = r.Shape is VillageShape.Shore or VillageShape.Grod or VillageShape.Port;
-        SeaBox.IsEnabled = !drawn && !lake;
-        SeaBox.IsChecked = drawn ? r.Sketch?.Coast is not null : r.Sea || lake;
-        ToolTip.SetTip(SeaBox, drawn ? "Draw a coast on the land, or delete the one there is" : lake ? "This shape always lies by the water" : "A beach, piers and fishing boats on one side of the village");
+        SeaBox.IsEnabled = !drawn && !lake && !fortress;
+        SeaBox.IsChecked = drawn ? r.Sketch?.Coast is not null : r.Sea && !fortress || lake;
+        ToolTip.SetTip(SeaBox, drawn ? "Draw a coast on the land, or delete the one there is" : fortress ? "There is no room for a sea beside a fortress" : lake ? "This shape always lies by the water" : "A beach, piers and fishing boats on one side of the village");
+        MoatBox.IsEnabled = fortress;
+        MoatBox.IsChecked = fortress ? r.Moat : drawn && r.Sketch?.Of(SketchKind.Stream).Any(s => s.IsLoop) == true;
+        ToolTip.SetTip(MoatBox, fortress ? "Water all around the outer wall, with a bridge to the gate" : "Comes with the fortress. In a drawing, end a stream where it starts");
+        bool corbels = r.CityWall is CityWall.Ashlar or CityWall.Brick || r.WantsCastle() && r.CastleKind() is CityWall.Ashlar or CityWall.Brick;
+        CorbelBox.IsEnabled = corbels;
+        CorbelBox.IsChecked = corbels && r.Machicolations;
+        ToolTip.SetTip(CorbelBox, corbels ? "Battlements that stand out on brackets, open to the ground between them, and small turrets hanging on the walls" : "Only on walls of dressed stone or brick");
         bool quay = r.Shape == VillageShape.Port || drawn && r.Sketch?.Quay is not null;
         LightBox.IsEnabled = quay;
         LightBox.IsChecked = quay && r.Lighthouse;

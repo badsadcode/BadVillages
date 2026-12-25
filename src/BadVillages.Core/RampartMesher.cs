@@ -7,7 +7,8 @@ namespace BadVillages.Core;
 /// Pieces of a city wall. X runs along the wall, +Z points out of town, y = 0 is the ground. Panels are
 /// <see cref="Rampart.PanelLength"/> long; everything reaches far enough into the ground for the next one to stand lower.
 /// </summary>
-internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle style)
+/// <param name="machicolated">Parapets stand out from the wall on corbels, so that the foot of the wall can be reached from above. Only on walls with a walk of stone.</param>
+internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle style, bool machicolated = false)
 {
     private const float Deep = 2.2f, Parapet = 0.45f;
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
@@ -17,7 +18,14 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     private readonly float _walk = kind switch { CityWall.Ashlar => height - 1.65f, CityWall.Brick => height - 2.6f, CityWall.Timber => height - 1.5f, _ => height - 0.2f };
     /// <summary>Top of the outer face, below battlements, roof or coping.</summary>
     private readonly float _sill = kind switch { CityWall.Ashlar => height - 0.75f, CityWall.Brick => height - 1.15f, CityWall.Timber => height - 0.6f, _ => height - 0.2f };
+    /// <summary>How far the parapet stands out.</summary>
+    private readonly float _jut = machicolated && HasCorbels(kind) ? 0.8f : 0;
+    private float Out => _half + _jut;
+    /// <summary>Bottom of the parapet.</summary>
+    private float Hem => _jut > 0 ? _walk - 0.3f : _walk;
     private readonly Strip _roof = Atlas.Roof(!Rampart.OfStone(kind) ? 0 : Math.Max(0, Array.FindIndex(style.Roofs, r => r is RoofKind.Tiles or RoofKind.Slate or RoofKind.Shingles)));
+
+    public static bool HasCorbels(CityWall kind) => kind is CityWall.Ashlar or CityWall.Brick;
 
     // ---------------------------------------------------------------- pieces
 
@@ -34,7 +42,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         {
             var side = s > 0 ? Sides.Right : Sides.Left;
             Block(b, new(-x, _walk - 1.6f, -_half), new(x, _walk, _half), side, 1);
-            if (_sill > _walk) Block(b, new(-x, _walk, _half - Parapet), new(x, _sill, _half), side, 1);
+            if (_sill > _walk) Block(b, new(-x, Hem, Out - Parapet), new(x, _sill, Out), side, 1);
         }
         if (kind == CityWall.Ashlar) Foot(b, -x, x, 0.55f, 0.2f, lod);
         if (kind == CityWall.Brick)
@@ -43,7 +51,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             if (variant == 1)
             {
                 // A buttress, sloped at the top.
-                float top = _walk - 0.3f, z = _half, reach = _half + 0.55f;
+                float top = _walk - (_jut > 0 ? 1.1f : 0.3f), z = _half, reach = _half + 0.55f;
                 Block(b, new(-0.45f, -Deep, z), new(0.45f, top - 0.6f, reach), Sides.Front | Sides.Left | Sides.Right, lod);
                 using (b.Shade(0.8f)) b.Quad(new(-0.45f, top - 0.6f, reach), new(0.45f, top - 0.6f, reach), new(0.45f, top, z), new(-0.45f, top, z), Uv(0, 0), Uv(0.9f, 0), Uv(0.9f, 0.8f), Uv(0, 0.8f));
                 b.Triangle(new(0.45f, top - 0.6f, reach), new(0.45f, top - 0.6f, z), new(0.45f, top, z), Uv(0, 0), Uv(0.55f, 0), Uv(0.55f, 0.6f));
@@ -68,7 +76,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             return;
         }
         // How far each step stands out, where its front ends, and where its slope meets the next one.
-        float top = _walk - 0.5f, near = reach * 0.56f, middle = top * 0.42f;
+        float top = _walk - (_jut > 0 ? 1.2f : 0.5f), near = reach * 0.56f, middle = top * 0.42f;
         if (lod == 2) { Step(-Deep, reach, top * 0.6f, 0, top); return; }
         Step(-Deep, reach, middle, near, middle + 0.65f);
         Step(middle + 0.65f, near, top - 0.75f, 0, top);
@@ -98,10 +106,53 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     {
         if (kind == CityWall.Palisade) { Log(b, 0, 0, -1, height + 0.25f, 0.24f, lod); return; }
         if (kind == CityWall.Timber) { Bastion(b, lod); return; }
+        if (_jut > 0)
+        {
+            // The walk goes on over the corner, and a turret outside closes the gap between the parapets.
+            Drum(b, _half + 0.05f, -Deep, _walk - 0.02f, lod);
+            b.Lathe([new(_half + 0.05f, _walk - 0.02f), new(0, _walk - 0.015f)], HutMesher.Sides, Atlas.Stone);
+            Bartizan(b, lod);
+            return;
+        }
         float r = _half + 0.12f, top = _sill + 0.3f;
         Drum(b, r, -Deep, top, lod);
         if (kind == CityWall.Brick) Cone(b, _roof, r + 0.35f, top - 0.05f, height + 0.45f - top, lod);
         else using (b.Shade(1.1f)) Cone(b, Atlas.Stone, r + 0.06f, top, kind == CityWall.Ashlar ? 0.55f : 0.3f, lod);
+    }
+
+    /// <summary>A small round turret that hangs on the outside of a wall, whose middle is at z = 0. Half of the walk stays free behind it.</summary>
+    public void Bartizan(MeshBuilder b, int lod)
+    {
+        const float r = 1.25f;
+        float low = _walk - 0.55f, top = height + 0.95f;
+        using var _ = b.Push(Matrix4x4.CreateTranslation(0, 0, _half + 0.3f));
+        // Rings of stone, each a little wider than the one below.
+        int rings = lod == 0 ? 4 : lod == 1 ? 2 : 1;
+        for (int i = 0; i < rings; i++)
+        {
+            float y0 = low - 1.5f + 1.5f * i / rings, y1 = low - 1.5f + 1.5f * (i + 1) / rings, inner = 0.3f + (r - 0.3f) * i / rings, outer = 0.3f + (r - 0.3f) * (i + 1) / rings;
+            using (b.Shade(0.86f)) b.Lathe(lod == 2 ? [new(inner, y0), new(outer, y1)] : [new(inner, y0), new(outer - 0.05f, y0 + (y1 - y0) * 0.55f), new(outer, y1)], HutMesher.Sides, Atlas.Stone);
+        }
+        Drum(b, r, low, top, lod);
+        Cone(b, _roof, r + 0.28f, top - 0.08f, 2, lod);
+        if (lod == 2) return;
+        b.Picture(Atlas.Dark, new(0.36f, _walk + 0.02f, -r - 0.01f), -X * 0.72f, Y * 1.75f);
+        foreach (int side in (int[])[0, 2, HutMesher.Sides - 2]) using (b.Push(Matrix4x4.CreateRotationY(MathF.Tau * side / HutMesher.Sides))) Slit(b, 0, _walk + 0.95f, r);
+        if (lod == 0) Pennant(b, top + 1.85f);
+    }
+
+    /// <summary>Brackets under something that stands out from a face at <paramref name="z"/>, whose lower edge is at <paramref name="top"/>.</summary>
+    private void Corbels(MeshBuilder b, float x0, float x1, float z, float top, float reach, int lod)
+    {
+        if (lod == 2) return;
+        int count = Math.Max(2, (int)MathF.Round((x1 - x0) / 0.8f)), steps = lod == 0 ? 3 : 1;
+        const float half = 0.16f, high = 0.84f;
+        using var _ = b.Shade(0.9f);
+        for (int i = 0; i < count; i++)
+        {
+            float x = x0 + (x1 - x0) * (i + 0.5f) / count;
+            for (int s = 0; s < steps; s++) Block(b, new(x - half, top - high * (1 - s / (float)steps), z), new(x + half, top - high * (1 - (s + 1f) / steps), z + reach * (steps == 1 ? 0.7f : (s + 1f) / steps)), Sides.Front | Sides.Left | Sides.Right | Sides.Bottom, 1);
+        }
     }
 
     public void Tower(MeshBuilder b, int lod)
@@ -134,14 +185,16 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
                 {
                     float top = height + 2.6f;
                     Block(b, new(-half, -Deep, -half), new(half, top, half), Sides.Around, lod);
-                    Hip(b, half + 0.4f, half + 0.4f, top - 0.1f, 3.6f, lod);
+                    float wide = half + MathF.Min(_jut, 0.5f), hem = top - 2.15f;
+                    Hip(b, wide + 0.4f, wide + 0.4f, top - 0.1f, 3.6f, lod);
+                    if (_jut > 0) Overhang(b, half, half, wide - half, hem, top, lod);
                     if (lod == 2) break;
-                    Course(b, half, half, height + 0.35f);
+                    if (_jut == 0) Course(b, half, half, height + 0.35f);
                     Door(b, -half);
                     for (int turn = 0; turn < 4; turn++)
                         using (b.Push(Matrix4x4.CreateRotationY(turn * MathF.PI / 2)))
                         {
-                            foreach (int s in (int[])[1, -1]) Loophole(b, s * 0.85f, top - 1.5f, half);
+                            foreach (int s in (int[])[1, -1]) Loophole(b, s * 0.85f, top - 1.5f, wide);
                             if (turn == 0) { Slit(b, 0, 2, half); Slit(b, 0, 4, half); }
                         }
                     if (lod == 0) Pennant(b, top + 3.3f);
@@ -163,14 +216,16 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             float top = height + 2.6f, x = h + jamb;
             foreach (int s in (int[])[1, -1]) Block(b, new(s > 0 ? h : -x, -Deep, -z), new(s > 0 ? x : -h, top, z), Sides.Around, lod);
             Arch(b, 0, h, spring, rise, top, -z, z, lod);
-            Hip(b, x + 0.4f, z + 0.4f, top - 0.1f, 3.4f, lod);
+            float out_ = MathF.Min(_jut, 0.5f);
+            Hip(b, x + out_ + 0.4f, z + out_ + 0.4f, top - 0.1f, 3.4f, lod);
+            if (_jut > 0) Overhang(b, x, z, out_, top - 2.1f, top, lod);
             if (lod < 2)
             {
                 Course(b, x, z, spring + rise + 0.75f);
-                Course(b, x, z, top - 2.1f);
+                if (_jut == 0) Course(b, x, z, top - 2.1f);
                 foreach (int turn in (int[])[0, 2])
                     using (b.Push(Matrix4x4.CreateRotationY(turn * MathF.PI / 2)))
-                        foreach (int i in (int[])[-1, 0, 1]) Loophole(b, i * x * 0.55f, top - 1.5f, z);
+                        foreach (int i in (int[])[-1, 0, 1]) Loophole(b, i * x * 0.55f, top - 1.5f, z + out_);
                 foreach (int s in (int[])[1, -1]) Banner(b, s * (h + jamb / 2), spring + rise + 0.6f, z);
             }
         }
@@ -205,7 +260,15 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
                     if (lod < 2) { Slit(b, 0, 2, z); Slit(b, 0, top - 3.4f, z); Banner(b, 0, top - 3.7f, z); }
                 }
             Arch(b, 0, h, spring, rise, over, -deep, deep, lod);
-            Battlement(b, -h, h, deep, over - 0.9f, over, over + 0.75f, lod);
+            if (_jut == 0) Battlement(b, -h, h, deep, over - 0.9f, over, over + 0.75f, lod);
+            else
+            {
+                // Right above the doors is where it matters most.
+                Block(b, new(-h, over - 1.2f, deep), new(h, over, deep + _jut), Sides.Front | Sides.Bottom, lod);
+                Block(b, new(-h, over - 0.9f, deep - Parapet), new(h, over - 0.9f + 0.001f, deep + _jut - Parapet), Sides.Top, 1);
+                Battlement(b, -h, h, deep + _jut, over - 0.9f, over, over + 0.75f, lod);
+                Corbels(b, -h, h, deep, over - 1.2f, _jut, lod);
+            }
             Block(b, new(-h, over - 1, -deep), new(h, over - 0.9f, deep - Parapet), Sides.Top, lod);
         }
         if (lod == 2) return;
@@ -240,12 +303,12 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         foreach (int s in (int[])[1, -1])
         {
             Block(b, new(s > 0 ? h : -x, -Deep, -_half), new(s > 0 ? x : -h, _walk, _half), Sides.Around, lod);
-            if (_sill > _walk) Block(b, new(s > 0 ? h : -x, _walk, _half - Parapet), new(s > 0 ? x : -h, _sill, _half), Sides.Around, lod);
+            if (_sill > _walk) Block(b, new(s > 0 ? h : -x, Hem, Out - Parapet), new(s > 0 ? x : -h, _sill, Out), Sides.Around, lod);
             if (lod < 2) Block(b, new(s > 0 ? h + 0.25f : -x, -Deep, _half), new(s > 0 ? x : -h - 0.25f, crown, _half + 0.2f), Sides.Around | Sides.Top, lod);
             if (lod < 2) using (b.Push(Place(s * (h - 0.06f), 0.05f, -0.1f, s * 0.16f))) Leaf(b, h * 0.94f, crown - rise + 0.2f, lod);
         }
         Arch(b, 0, h, crown - rise, rise, _walk, -_half, _half, lod);
-        if (_sill > _walk) Block(b, new(-h, _walk, _half - Parapet), new(h, _sill, _half), Sides.Front, lod);
+        if (_sill > _walk) Block(b, new(-h, Hem, Out - Parapet), new(h, _sill, Out), Sides.Front, lod);
         Crown(b, -x, x, 0, lod);
     }
 
@@ -267,7 +330,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         foreach (int s in (int[])[1, -1])
         {
             Block(b, new(s > 0 ? h : -x, MathF.Min(bed, -Deep), -_half), new(s > 0 ? x : -h, _walk, _half), Sides.Around, lod);
-            if (_sill > _walk) Block(b, new(s > 0 ? h : -x, _walk, _half - Parapet), new(s > 0 ? x : -h, _sill, _half), Sides.Around, lod);
+            if (_sill > _walk) Block(b, new(s > 0 ? h : -x, Hem, Out - Parapet), new(s > 0 ? x : -h, _sill, Out), Sides.Around, lod);
         }
         for (int i = 0; i < arches; i++)
         {
@@ -283,7 +346,7 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
                 b.Box(Atlas.Iron, new(middle + at - 0.04f, bed + 0.6f, 0.1f), new(middle + at + 0.04f, top + 0.02f, 0.18f), lod == 0 ? Sides.Around : Sides.Front | Sides.Back);
             }
         }
-        if (_sill > _walk) Block(b, new(-h, _walk, _half - Parapet), new(h, _sill, _half), Sides.Front, lod);
+        if (_sill > _walk) Block(b, new(-h, Hem, Out - Parapet), new(h, _sill, Out), Sides.Front, lod);
         Crown(b, -x, x, 0, lod);
     }
 
@@ -291,7 +354,8 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
 
     private void Body(MeshBuilder b, float x0, float x1, float low, int lod)
     {
-        Block(b, new(x0, low, -_half), new(x1, _sill, _half), Sides.Front, lod);
+        Block(b, new(x0, low, -_half), new(x1, _jut > 0 ? _walk : _sill, _half), Sides.Front, lod);
+        if (_jut > 0) Block(b, new(x0, Hem, _half), new(x1, _sill, Out), Sides.Front, lod);
         Block(b, new(x0, low, -_half), new(x1, _walk, _half), Sides.Back, lod);
     }
 
@@ -299,20 +363,32 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     private void Crown(MeshBuilder b, float x0, float x1, int variant, int lod)
     {
         if (kind == CityWall.Fieldstone) { Coping(b, x0, x1, _walk, lod); return; }
-        Block(b, new(x0, _walk - 0.1f, -_half), new(x1, _walk, _half - Parapet), Sides.Top, lod);
+        Block(b, new(x0, _walk - 0.1f, -_half), new(x1, _walk, _jut > 0 ? _half : _half - Parapet), Sides.Top, lod);
+        if (_jut > 0)
+        {
+            // Between the brackets the walk is open to the ground.
+            Corbels(b, x0, x1, _half, Hem, _jut, lod);
+            Block(b, new(x0, Hem, Out - Parapet), new(x1, _walk, Out), Sides.Back | Sides.Bottom, 1);
+            if (lod == 2) Block(b, new(x0, _walk - 0.01f, _half), new(x1, _walk, Out - Parapet), Sides.Top | Sides.Bottom, 1);
+            else
+            {
+                int count = Math.Max(2, (int)MathF.Round((x1 - x0) / 0.8f));
+                for (int i = 0; i < count; i++) if (x0 + (x1 - x0) * (i + 0.5f) / count is var x) Block(b, new(x - 0.16f, Hem, _half), new(x + 0.16f, _walk, Out - Parapet), Sides.Top | Sides.Left | Sides.Right, 1);
+            }
+        }
         if (kind == CityWall.Ashlar)
         {
-            Battlement(b, x0, x1, _half, _walk, _sill, height, lod, variant == 1);
-            if (lod == 0) using (b.Shade(1.15f)) Block(b, new(x0, _walk - 0.12f, _half), new(x1, _walk + 0.06f, _half + 0.1f), Sides.Front | Sides.Top | Sides.Bottom, 1);
+            Battlement(b, x0, x1, Out, _walk, _sill, height, lod, variant == 1);
+            if (lod == 0) using (b.Shade(1.15f)) Block(b, new(x0, _walk - 0.12f, Out), new(x1, _walk + 0.06f, Out + 0.1f), Sides.Front | Sides.Top | Sides.Bottom, 1);
             return;
         }
         // A roof keeps the walk dry.
-        float eave = _sill - 0.12f, reach = _half + 0.4f;
-        Block(b, new(x0, _walk, _half - Parapet), new(x1, _sill, _half - Parapet), Sides.Back, lod);
+        float eave = _sill - 0.12f;
+        Block(b, new(x0, _walk, Out - Parapet), new(x1, _sill, Out - Parapet), Sides.Back, lod);
         int posts = Math.Max(1, (int)MathF.Round((x1 - x0) / 1.5f));
         foreach (int s in (int[])[1, -1])
         {
-            float v = MathF.Min(1, new Vector2(reach, height - eave).Length() / _roof.Height);
+            float reach = s > 0 ? Out + 0.4f : _half + 0.4f, v = MathF.Min(1, new Vector2(reach, height - eave).Length() / _roof.Height);
             Vector3 l = new(s > 0 ? x0 : x1, eave, s * reach), r = new(s > 0 ? x1 : x0, eave, s * reach), tr = r with { Y = height, Z = 0 }, tl = l with { Y = height, Z = 0 };
             b.Quad(l, r, tr, tl, _roof.Uv(l.X * s, 0), _roof.Uv(r.X * s, 0), _roof.Uv(r.X * s, v), _roof.Uv(l.X * s, v));
             if (lod < 2) using (b.Shade(0.45f)) b.Quad(r, l, tl, tr, Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(x1 - x0, 0), Atlas.Boards.Uv(x1 - x0, 0.5f), Atlas.Boards.Uv(0, 0.5f));
@@ -321,13 +397,14 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
         foreach (int s in (int[])[1, -1])
         {
             float x = s > 0 ? x1 : x0;
-            using (b.Shade(0.8f)) b.Triangle(new(x, eave, s * reach), new(x, eave, -s * reach), new(x, height, 0), Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(reach * 2, 0), Atlas.Boards.Uv(reach, 0.4f));
+            float reach = _half + 0.4f + _jut / 2, off = _jut / 2;
+            using (b.Shade(0.8f)) b.Triangle(new(x, eave, off + s * reach), new(x, eave, off - s * reach), new(x, height, 0), Atlas.Boards.Uv(0, 0), Atlas.Boards.Uv(reach * 2, 0), Atlas.Boards.Uv(reach, 0.4f));
         }
         for (int i = 0; i < posts; i++)
         {
             float x = x0 + (x1 - x0) * (i + 0.5f) / posts;
             b.Beam(new(x, _walk, -_half + 0.12f), new(x, _sill + 0.05f, -_half + 0.12f), X, 0.15f, 0.15f, false);
-            Loophole(b, x, _walk + 0.72f, _half);
+            Loophole(b, x, _walk + 0.72f, Out);
         }
         if (lod == 0) b.Beam(new(x0, _walk + 0.85f, -_half + 0.12f), new(x1, _walk + 0.85f, -_half + 0.12f), Y, 0.1f, 0.08f, false);
     }
@@ -362,10 +439,10 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
     /// <summary>A square tower with battlements that jut out a little.</summary>
     private void Turret(MeshBuilder b, float x, float z, float top, int lod)
     {
-        float sill = top - 0.75f, floor = sill - 0.95f, neck = floor - 0.45f, out_ = lod == 2 ? 0 : 0.2f;
-        Block(b, new(-x, -Deep, -z), new(x, lod == 2 ? sill : neck, z), Sides.Around, lod);
+        float sill = top - 0.75f, floor = sill - 0.95f, neck = floor - 0.45f, out_ = _jut > 0 ? 0.6f : lod == 2 ? 0 : 0.2f;
+        Block(b, new(-x, -Deep, -z), new(x, out_ == 0 ? sill : neck, z), Sides.Around, lod);
         float wx = x + out_, wz = z + out_;
-        if (lod < 2)
+        if (out_ > 0)
         {
             Block(b, new(-wx, neck, -wz), new(wx, sill, wz), Sides.Around, lod);
             using (b.Shade(0.6f)) Block(b, new(-wx, neck, -wz), new(wx, neck + 0.1f, wz), Sides.Bottom, 1);
@@ -376,7 +453,17 @@ internal sealed class RampartMesher(CityWall kind, float height, BuildingStyle s
             {
                 float along = turn % 2 == 0 ? wx : wz;
                 Battlement(b, -along, along, turn % 2 == 0 ? wz : wx, floor, sill, top, lod);
+                if (_jut > 0) Corbels(b, -along + out_, along - out_, turn % 2 == 0 ? z : x, neck, out_, lod);
             }
+    }
+
+    /// <summary>The top storey of a tower, wider than what is below it.</summary>
+    private void Overhang(MeshBuilder b, float x, float z, float out_, float low, float top, int lod)
+    {
+        Block(b, new(-x - out_, low, -z - out_), new(x + out_, top, z + out_), Sides.Around, lod);
+        using (b.Shade(0.6f)) Block(b, new(-x - out_, low, -z - out_), new(x + out_, low + 0.1f, z + out_), Sides.Bottom, 1);
+        for (int turn = 0; turn < 4; turn++)
+            using (b.Push(Matrix4x4.CreateRotationY(turn * MathF.PI / 2))) Corbels(b, turn % 2 == 0 ? -x : -z, turn % 2 == 0 ? x : z, turn % 2 == 0 ? z : x, low, out_, lod);
     }
 
     /// <summary>A wall over an opening with a round top, from the curve up to <paramref name="top"/>.</summary>

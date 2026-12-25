@@ -21,7 +21,7 @@ public static class GroundPainter
         var street = Distances(t, plan.Streets);
         var lane = Distances(t, plan.Tracks);
         var greens = Distances(t, plan.Greens);
-        var quarters = plan.Quarters.Count == 0 && plan.Castle is null ? null : Distances(t, [.. plan.Quarters.Select(q => q.Area), .. plan.Castle is { } castle ? new[] { castle.Area } : []]);
+        var quarters = plan.Quarters.Count == 0 && plan.Castle is null && plan.Garrisons.Count == 0 ? null : Distances(t, [.. plan.Quarters.Select(q => q.Area), .. plan.Garrisons, .. plan.Castle is { } castle ? new[] { castle.Area } : []]);
         var water = ToWater(plan);
         var paths = Distances(t, plan.Paths, 5);
         var channel = Channels(plan);
@@ -196,6 +196,8 @@ public static class GroundPainter
             var p = t.PointAt(i % Terrain.Side, i / Terrain.Side);
             float share = Curve.Smooth(half + 1.4f, half - 0.4f, squares[i]);
             if (quay is not null && plan.Sea!.Distance(p) > -1 && quay.Distance(p) < Quay.Apron + 3 && quay.Near(p) is var (away, beyond, _)) share = MathF.Max(share, Curve.Smooth(Quay.Apron + 1.2f, Quay.Apron - 0.2f, away) * Curve.Smooth(2.5f, 0.5f, beyond));
+            // As far as the bridge.
+            if (plan.PavedGarrison && street[i] < half + 2) foreach (var garrison in plan.Garrisons) share = MathF.Max(share, Curve.Smooth(10, 7, garrison.Distance(p, 12)) * Curve.Smooth(half + 0.7f, half - 0.3f, street[i]));
             if (town && street[i] < half + 6 && fronts.Count > 0)
             {
                 // Beyond the last houses the street goes on as earth.

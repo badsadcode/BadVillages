@@ -372,8 +372,8 @@ public sealed partial class Planner
         }
         if (wall.Kind == CityWall.Palisade) JoinWalk(wall, walk, castle);
         // An earthwork is too thick for its corners to look the same from all sides, and its gates are solid enough to end at.
-        bool earthwork = wall.Kind == CityWall.Timber;
-        foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(castle), joint, _terrain.HeightAt(joint), earthwork ? Outwards(joint) : 0);
+        bool earthwork = wall.Kind == CityWall.Timber, hanging = _recipe.Machicolations && RampartMesher.HasCorbels(wall.Kind);
+        foreach (var joint in earthwork ? wall.Joints : wall.Joints.Concat(wall.Gates.Where(g => !Solid(g)).SelectMany(g => new[] { g.Left, g.Right }))) Put(_catalog.WallJoint(castle), joint, _terrain.HeightAt(joint), earthwork || hanging ? Outwards(joint) : 0);
         float Outwards(Vector2 corner)
         {
             var sum = Vector2.Zero;
@@ -385,6 +385,7 @@ public sealed partial class Planner
             var foot = buttress.ToWorld(0, -buttress.Half.Y - Rampart.Thickness(wall.Kind) / 2);
             Put(_catalog.Buttress(), foot, _terrain.HeightAt(foot), buttress.Yaw);
         }
+        if (hanging) foreach (var (at, yaw) in Bartizans(wall)) Put(_catalog.Bartizan(castle), at, _terrain.HeightAt(at), yaw);
         foreach (var tower in wall.Towers)
         {
             var foot = tower.ToWorld(0, -Rampart.TowerOut(wall.Kind));
@@ -399,6 +400,27 @@ public sealed partial class Planner
             // In steps, so that several gates can share a model.
             Put(_catalog.WaterGate(gate.Passage, MathF.Round((bank - stream.LevelNear(gate.Area.Center)) * 4) / 4, castle), gate.Area.Center, bank, gate.Area.Yaw);
         }
+    }
+
+    /// <summary>One in the middle of every long stretch between towers and gates.</summary>
+    private static List<(Vector2 At, float Yaw)> Bartizans(Rampart wall)
+    {
+        const float least = 13;
+        var found = new List<(Vector2, float)>();
+        var others = wall.Towers.Concat(wall.Gates.Select(g => g.Area)).ToList();
+        foreach (var (from, to) in wall.Runs)
+        {
+            float length = Vector2.Distance(from, to), free = 0;
+            for (float s = 0; s <= length + 0.5f; s += 0.5f)
+            {
+                var p = Vector2.Lerp(from, to, MathF.Min(s / length, 1));
+                bool end = s + 0.5f > length + 0.5f || others.Any(o => o.Grow(0.3f).Contains(p));
+                if (!end) continue;
+                if (s - free >= least) found.Add((Vector2.Lerp(from, to, (free + s) / 2 / length), Rampart.Box(from, to, 1).Yaw));
+                free = s;
+            }
+        }
+        return found;
     }
 
     /// <summary>Makes one walk of the pieces behind the panels, so that nothing falls through at a bend and nobody gets stuck at a ledge.</summary>

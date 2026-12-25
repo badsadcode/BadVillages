@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 17;
+    public const int CurrentVersion = 18;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -76,6 +76,10 @@ public sealed record VillageRecipe
     public bool Stream { get; init; }
     /// <summary>Puts a sea beside a ready-made shape. A shore, a gród and a port always have one, and a drawn village has the coast somebody drew.</summary>
     public bool Sea { get; init; }
+    /// <summary>Parapets on brackets, with openings to drop things through, and small turrets that hang on the walls. For walls of dressed stone and brick, a castle's as well as a city's.</summary>
+    public bool Machicolations { get; init; }
+    /// <summary>Water all around a fortress. In a drawing it is a stream that ends where it starts.</summary>
+    public bool Moat { get; init; } = true;
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
@@ -88,7 +92,7 @@ public sealed record VillageRecipe
     }
 
     /// <summary>Whether this village asks for a castle.</summary>
-    public bool WantsCastle() => Shape == VillageShape.Castle || Shape == VillageShape.Drawn && Sketch?.Castle is not null;
+    public bool WantsCastle() => Shape is VillageShape.Castle or VillageShape.Fortress || Shape == VillageShape.Drawn && Sketch?.Castle is not null;
     /// <summary>What the castle is really built of.</summary>
     public CityWall CastleKind() => Rampart.OfStone(CityWall) && Rampart.OfStone(CastleWall) ? CityWall : CastleWall;
     /// <summary>The kind of wall whose stones the texture shows. Not one of stone if there are none.</summary>
@@ -151,6 +155,8 @@ public sealed record VillageRecipe
     public float CastleHill { get; init; } = 5;
     public float CastleHeight { get; init; } = 1.2f;
     public float Buttresses { get; init; } = 1.5f;
+    /// <summary>Only where there is a garrison.</summary>
+    public float Barracks { get; init; } = 6;
 
     public float Fences { get; init; } = 0.85f;
     public float FenceVariety { get; init; } = 0.5f;
@@ -174,6 +180,15 @@ public sealed record VillageRecipe
             (homes, size) = settlement switch { Settlement.Hamlet => (6, 200), Settlement.Town => (70, 300), _ => (26, 240) };
             return r with { Shape = shape, CastleHill = settlement switch { Settlement.Hamlet => 4, Settlement.Town => 6, _ => 5 }, Relief = MathF.Min(r.Relief, 10), Homes = homes, Size = size };
         }
+        if (shape == VillageShape.Fortress)
+        {
+            (homes, size) = settlement switch { Settlement.Hamlet => (3, 210), Settlement.Town => (26, 320), _ => (9, 260) };
+            return r with
+            {
+                Shape = shape, CityWall = CityWall.Ashlar, Machicolations = true, CastleHill = 2.5f, StreamWidth = settlement == Settlement.Hamlet ? 5 : 7, WallHeight = 1.1f, WallTowers = 30, Relief = MathF.Min(r.Relief, 7), StreetWidth = 5,
+                Barracks = settlement switch { Settlement.Hamlet => 3, Settlement.Town => 14, _ => 8 }, Homes = homes, Size = size,
+            };
+        }
         return shape != VillageShape.Grod ? r : r with
         {
             Shape = shape, CityWall = CityWall.Timber, StreetWidth = 3.5f, Beach = 3, Huts = 3, Piers = 2, Relief = MathF.Min(r.Relief, 8), Spacing = 2.5f, Farms = 0.6f,
@@ -185,7 +200,7 @@ public sealed record VillageRecipe
     public VillageRecipe Shaped(VillageShape shape)
     {
         VillageRecipe from = Usual(Settlement, Shape), to = Usual(Settlement, shape);
-        var result = this with { Shape = shape, CityWall = CityWall == from.CityWall ? to.CityWall : CityWall };
+        var result = this with { Shape = shape, CityWall = CityWall == from.CityWall ? to.CityWall : CityWall, Machicolations = Machicolations == from.Machicolations ? to.Machicolations : Machicolations };
         // Somebody who starts to draw keeps everything as it is.
         return shape == VillageShape.Drawn ? this with { Shape = shape } : Moved(result, from, to);
     }
@@ -313,6 +328,7 @@ public static class VillageParameters
         new("castlehill", "Castle", "Hill", "How far the castle's ground is raised above the land around it, in metres, if there is a castle", 0, 12, 0.5f, r => r.CastleHill, (r, v) => r with { CastleHill = v }),
         new("castleheight", "Castle", "Wall height", "Relative to what is usual for the kind of wall", 0.8f, 1.6f, 0.05f, r => r.CastleHeight, (r, v) => r with { CastleHeight = v }),
         new("buttresses", "Castle", "Buttresses", "How many lean against 10 metres of the castle's walls. Walls of logs get slanted props instead", 0, 3, 0.25f, r => r.Buttresses, (r, v) => r with { Buttresses = v }),
+        new("barracks", "Castle", "Barracks", "Houses for soldiers, where there is a garrison", 1, 16, 1, r => r.Barracks, (r, v) => r with { Barracks = v }),
         new("fences", "Details", "Fences", "Share of plots with a fence", 0, 1, 0.05f, r => r.Fences, (r, v) => r with { Fences = v }),
         new("fencevariety", "Details", "Fence variety", "How often a neighbour has another kind of fence, where the style decides", 0, 1, 0.05f, r => r.FenceVariety, (r, v) => r with { FenceVariety = v }),
         new("props", "Details", "Yard clutter", "Woodpiles, barrels, carts, haystacks", 0, 1, 0.05f, r => r.Props, (r, v) => r with { Props = v }),

@@ -92,6 +92,7 @@
               <ComboBoxItem Content="Timber and earth" />
             </ComboBox>
           </StackPanel>
+          <CheckBox x:Name="CorbelBox" Content="Machicolations" ToolTip.ShowOnDisabled="True" />
           <TextBlock Classes="group" Text="Fences" />
           <Grid ColumnDefinitions="58,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
             <TextBlock Text="Yards" VerticalAlignment="Center" /><ComboBox x:Name="YardFenceList" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Towards the street and behind town houses" />
@@ -109,11 +110,13 @@
             <ListBoxItem ToolTip.Tip="A stronghold in a lake, like Biskupin: rows of equal houses behind a rampart of timber and earth"><StackPanel><Path Data="M14,2 A12,8 0 1 1 13.9,2 M7,7 L21,7 M5,10 L23,10 M7,13 L21,13" /><TextBlock Text="Gród" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="A stone quay for large ships, with cranes, warehouses, a harbour tavern, and a lighthouse at the end of a mole"><StackPanel><Path Data="M14,1 L14,16 M10,5 L18,5 M5,11 C6,19 22,19 23,11 M3,13 L5,11 L7,13 M21,13 L23,11 L25,13" /><TextBlock Text="Port" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="A castle on a hill, with a keep, towers and a gatehouse, and a market town at its foot"><StackPanel><Path Data="M4,18 L4,7 L7,7 L7,9 L10,9 L10,3 L13,3 L13,5 L15,5 L15,3 L18,3 L18,9 L21,9 L21,7 L24,7 L24,18 L16,18 L16,13 L12,13 L12,18 Z" /><TextBlock Text="Castle" /></StackPanel></ListBoxItem>
+            <ListBoxItem ToolTip.Tip="A citadel inside a second wall with a moat, and barracks between the two. Only a few people live outside"><StackPanel><Path Data="M14,1 L20.4,3.6 L23,10 L20.4,16.4 L14,19 L7.6,16.4 L5,10 L7.6,3.6 Z M11,7 L17,7 L17,13 L11,13 Z M23,10 L28,10" /><TextBlock Text="Fortress" /></StackPanel></ListBoxItem>
             <ListBoxItem ToolTip.Tip="Your own lines"><StackPanel><Path Data="M6,17 L8,12 L19,2 L22,5 L11,15 Z M15,17 L24,17" /><TextBlock Text="Drawn" /></StackPanel></ListBoxItem>
           </ListBox>
           <WrapPanel ItemSpacing="7" Margin="2,4,0,0">
             <CheckBox x:Name="StreamBox" Content="Stream" ToolTip.ShowOnDisabled="True" />
             <CheckBox x:Name="SeaBox" Content="Sea" ToolTip.ShowOnDisabled="True" />
+            <CheckBox x:Name="MoatBox" Content="Moat" ToolTip.ShowOnDisabled="True" />
             <CheckBox x:Name="LightBox" Content="Lighthouse" ToolTip.ShowOnDisabled="True" />
           </WrapPanel>
           <Grid ColumnDefinitions="58,*" Margin="0,6,0,0">
@@ -170,6 +173,7 @@
             <ListBoxItem Content="Rows" ToolTip.Tip="An area full of equal houses, wall to wall, with streets of its own. Lead a road up to it" />
             <ListBoxItem Content="Quay" ToolTip.Tip="Straight from corner to corner along a coast, whose line it takes over. Ships, cranes and a mole come with it" />
             <ListBoxItem Content="Castle" ToolTip.Tip="Straight walls from corner to corner around a courtyard. The land rises under it, and a street comes up to its gate" />
+            <ListBoxItem Content="Garrison" ToolTip.Tip="An area for soldiers: barracks and an armoury along its sides, and open ground to drill on. Lead a road into it, and put a wall around it" />
           </ListBox>
           <Button x:Name="TraceWallButton" Content="Edit the wall" ToolTip.Tip="Turns the wall that was built around the village into a line you can change" />
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />

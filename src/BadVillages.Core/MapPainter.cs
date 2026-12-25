@@ -44,7 +44,7 @@ public static class MapPainter
         }
         foreach (var b in plan.Buildings)
         {
-            var color = b.Plan.Kind is BuildingKind.House or BuildingKind.Barn ? roof : chapel;
+            var color = b.Plan.Kind is BuildingKind.House or BuildingKind.Barn or BuildingKind.Barracks ? roof : chapel;
             foreach (var part in b.Blocks()) Fill(part.Grow(1.1f) with { Center = part.Center - new Vector2(0.9f) }, _ => new Vector3(0.12f, 0.14f, 0.10f));
             foreach (var part in b.Blocks()) Fill(part.Grow(0.7f), q => color * (q.Y > 0 ? 1.1f : 0.8f));
         }

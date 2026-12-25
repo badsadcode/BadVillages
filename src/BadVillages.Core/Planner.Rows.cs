@@ -50,22 +50,32 @@ public sealed partial class Planner
         {
             var area = quarter.Area;
             var spots = quarter.Plots.Select(p => p.Center).Concat(quarter.Ring.Points).Where(p => _terrain.Inside(p, 0)).Select(p => (At: p - area.Centre, Height: _terrain.HeightAt(p))).ToList();
-            if (spots.Count < 3) continue;
-            float mean = spots.Average(s => s.Height);
-            // As tilted as the land was, but never so much that rows would climb.
-            float x = spots.Sum(s => s.At.X * (s.Height - mean)) / MathF.Max(spots.Sum(s => s.At.X * s.At.X), 1), z = spots.Sum(s => s.At.Y * (s.Height - mean)) / MathF.Max(spots.Sum(s => s.At.Y * s.At.Y), 1);
-            var slope = new Vector2(x, z);
-            if (slope.Length() > 0.03f) slope *= 0.03f / slope.Length();
-            float fade = Math.Clamp(spots.Max(s => MathF.Abs(s.Height - mean)) * 4, 8, 34);
-            _terrain.Edit((p, h) =>
-            {
-                float outside = area.Distance(p, fade);
-                if (outside >= fade) return h;
-                float weight = Curve.Smooth(fade, 0, outside);
-                if (_sea is not null) weight *= Curve.Smooth(0, 5, _sea.Distance(p));
-                return h + (mean + Vector2.Dot(slope, p - area.Centre) - h) * weight;
-            });
+            LevelArea(area, spots, 0.03f);
         }
+    }
+
+    /// <summary>For an area where many things stand side by side.</summary>
+    /// <param name="steepest">Rise over run that stays, if the land had it.</param>
+    /// <param name="around">How far beyond the area the ground is as even as inside.</param>
+    private void LevelArea(Polygon area, List<Vector2> places, float steepest, float around) => LevelArea(area, places.Select(p => (At: p - area.Centre, Height: _terrain.HeightAt(p))).ToList(), steepest, around);
+
+    private void LevelArea(Polygon area, List<(Vector2 At, float Height)> spots, float steepest, float around = 0)
+    {
+        if (spots.Count < 3) return;
+        float mean = spots.Average(s => s.Height);
+        // As tilted as the land was, but never so much that rows would climb.
+        float x = spots.Sum(s => s.At.X * (s.Height - mean)) / MathF.Max(spots.Sum(s => s.At.X * s.At.X), 1), z = spots.Sum(s => s.At.Y * (s.Height - mean)) / MathF.Max(spots.Sum(s => s.At.Y * s.At.Y), 1);
+        var slope = new Vector2(x, z);
+        if (slope.Length() > steepest) slope *= steepest / slope.Length();
+        float fade = Math.Clamp(spots.Max(s => MathF.Abs(s.Height - mean)) * 4, 8, 34);
+        _terrain.Edit((p, h) =>
+        {
+            float outside = area.Distance(p, fade + around) - around;
+            if (outside >= fade) return h;
+            float weight = Curve.Smooth(fade, 0, outside);
+            if (_sea is not null) weight *= Curve.Smooth(0, 5, _sea.Distance(p));
+            return h + (mean + Vector2.Dot(slope, p - area.Centre) - h) * weight;
+        });
     }
 
     /// <summary>Fills the quarters from the far end, so that whatever stays empty is near the way in.</summary>

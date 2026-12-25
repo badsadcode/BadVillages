@@ -206,6 +206,17 @@ public sealed class Catalog
     public int Keep() => Find("Keep") ?? _building(BuildingPlan.Keep(_style, _recipe, CastleKey("Keep", 100)));
     public int GuardHouse() => Find("GuardHouse") ?? _building(BuildingPlan.House(_style, _recipe with { HomeShape = HomeShape.Rectangles, BuildingScale = 1 }, "GuardHouse", CastleKey("GuardHouse", 101)));
     public int Stable() => Find("Stable") ?? _building(BuildingPlan.Barn(_style, _recipe with { BuildingScale = 1 }, "Stable", CastleKey("Stable", 102)));
+    /// <summary>The buildings of a garrison. Its horses stand in the same kind of stable.</summary>
+    public int Barracks(int variant) => Find("Barracks" + (char)('A' + variant)) ?? _building(BuildingPlan.Barracks(_style, _recipe, "Barracks" + (char)('A' + variant), CastleKey("Barracks" + (char)('A' + variant), 103 + variant)));
+    public int Storehouse() => Find("Storehouse") ?? _building(BuildingPlan.Warehouse(_style, _recipe, "Storehouse", CastleKey("Storehouse", 106)));
+    public int Armoury() => Find("Armoury") ?? _building(BuildingPlan.Armoury(_style, _recipe, CastleKey("Armoury", 105)));
+    public void NeedDrill()
+    {
+        if (Find("TrainingDummy") is not null) return;
+        var straw = Array.IndexOf(_style.Roofs, RoofKind.Thatch) is >= 0 and var thatch ? Atlas.Roof(thatch) : Atlas.Straw;
+        Three("TrainingDummy", ModelKind.Prop, 25, 90, (b, lod) => DrillMesher.Dummy(b, straw, lod));
+        Three("ArcheryTarget", ModelKind.Prop, 25, 90, (b, lod) => DrillMesher.Target(b, straw, lod));
+    }
     private ulong CastleKey(string name, int number) => Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), number);
 
     /// <summary>Two metres of a street paved with logs.</summary>
@@ -259,6 +270,7 @@ public sealed class Catalog
     public int WalkLanding(bool castle = false) => Rampart(castle, "WallLanding", (b, m, lod) => m.Landing(b, lod));
     public int WalkStep() => Rampart(false, "WallStep", (b, _, lod) => RampartMesher.WalkStep(b, lod));
     public int Buttress() => Rampart(true, "Buttress", (b, m, lod) => m.Buttress(b, lod));
+    public int Bartizan(bool castle) => Rampart(castle, "Bartizan", (b, m, lod) => m.Bartizan(b, lod));
     public int WallTower(bool castle = false) => Rampart(castle, "WallTower", (b, m, lod) => m.Tower(b, lod));
     public int WallGate(GateKind kind, float passage, bool castle = false) => Rampart(castle, kind == GateKind.Street ? "WallGate" : "WallPostern", (b, m, lod) => { if (kind == GateKind.Street) m.Gate(b, passage, lod); else m.Postern(b, passage, lod); });
     /// <param name="water">How far the water is below the banks.</param>
@@ -268,7 +280,7 @@ public sealed class Catalog
     {
         if (castle) name = "Castle" + name;
         if (Find(name) is { } known) return known;
-        var mesher = new RampartMesher(castle ? _recipe.CastleKind() : _recipe.CityWall, castle ? Core.Rampart.UsualHeight(_recipe.CastleKind()) * _recipe.CastleHeight : Core.Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _style);
+        var mesher = new RampartMesher(castle ? _recipe.CastleKind() : _recipe.CityWall, castle ? Core.Rampart.UsualHeight(_recipe.CastleKind()) * _recipe.CastleHeight : Core.Rampart.UsualHeight(_recipe.CityWall) * _recipe.WallHeight, _style, _recipe.Machicolations);
         return Register(new Model(name, ModelKind.Wall, [.. new[] { 50f, 130, float.PositiveInfinity }.Select((d, lod) => new ModelLod(PropMesher.Make(b => make(b, mesher, lod)), d))]));
     }
 

@@ -162,7 +162,7 @@ public sealed class InteriorReading
         }
         yield return new Room(building.Kind switch
         {
-            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, BuildingKind.FishingHut or BuildingKind.Warehouse or BuildingKind.Keep => RoomUse.Store, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
+            BuildingKind.Barn => RoomUse.Barn, BuildingKind.Chapel => RoomUse.Nave, BuildingKind.WaterMill => RoomUse.Mill, BuildingKind.Smithy => RoomUse.Forge, BuildingKind.Barracks => RoomUse.Barracks, BuildingKind.Armoury => RoomUse.Armoury, BuildingKind.FishingHut or BuildingKind.Warehouse or BuildingKind.Keep => RoomUse.Store, _ => tavern ? RoomUse.Taproom : RoomUse.Living,
         }, 0, InteriorPlan.Inside(hall, 0));
         for (int i = 0; i < hall.Wings.Count; i++) yield return new Room(tavern ? RoomUse.Kitchen : i == 0 ? RoomUse.Chamber : RoomUse.Pantry, 0, hall.Wings[i].Inside(hall));
         for (int storey = 1; storey < hall.Storeys; storey++) yield return new Room(building.Kind == BuildingKind.Warehouse ? RoomUse.Store : building.Kind == BuildingKind.Keep && storey == 1 ? RoomUse.Hall : RoomUse.Chamber, storey, InteriorPlan.Inside(hall, storey));

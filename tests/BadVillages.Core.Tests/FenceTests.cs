@@ -21,7 +21,7 @@ public class FenceTests
                 Assert.All(model.Lods, l => VillageTests.CheckMesh($"{style.Id} {model.Name}", l.Mesh));
                 int[] cost = [.. model.Lods.Select(l => l.Mesh.TriangleCount)];
                 Assert.True(cost[0] >= cost[1] && cost[1] >= cost[2], $"{model.Name}: {string.Join(", ", cost)}");
-                Assert.InRange(cost[0], 2, part == "Fence" ? 170 : 260);
+                Assert.InRange(cost[0], 2, part == "Fence" ? 200 : 260);
                 Assert.InRange(cost[2], 2, 60);
                 // Rails hang between their posts.
                 if (part != "Fence") Assert.True(model.Lods[0].Mesh.Vertices.Min(v => v.Position.Y) < -0.1f, $"{model.Name} floats");
@@ -62,7 +62,7 @@ public class FenceTests
     public void VarietyMixesWhatSuitsTheStyle(string id)
     {
         var style = BuildingStyle.Find(id);
-        FenceKind[] fitting = [style.YardFence, style.ChapelFence, FenceKind.Rail, .. style.OtherFences.Yard, .. style.OtherFences.Farm, .. style.OtherFences.Chapel];
+        FenceKind[] fitting = [style.YardFence, style.ChapelFence, FenceKind.Rail, .. style.OtherFences.Yard, .. style.OtherFences.Farm, .. style.OtherFences.Chapel, .. style.DryStone.Length > 0 ? [FenceKind.DryStone] : Array.Empty<FenceKind>()];
         var seen = new HashSet<FenceKind>();
         for (ulong seed = 1; seed <= 6; seed++)
         {
@@ -71,7 +71,7 @@ public class FenceTests
             Assert.All(mixed, f => Assert.Contains(f.Kind, fitting));
             Assert.InRange(mixed.Select(f => f.Kind).Distinct().Count(), 1, 7);
             seen.UnionWith(mixed.Select(f => f.Kind));
-            Assert.All(Planner.Plan(recipe with { FenceVariety = 0 }).Fences, f => Assert.True(f.Kind == style.YardFence || f.Kind == style.ChapelFence || f.Kind == FenceKind.Rail));
+            Assert.All(Planner.Plan(recipe with { FenceVariety = 0 }).Fences, f => Assert.True(f.Kind == style.YardFence || f.Kind == style.ChapelFence || f.Kind == (style.DryStone.Contains(FenceKind.Rail) ? FenceKind.DryStone : FenceKind.Rail) || f.Kind == FenceKind.DryStone && style.DryStone.Contains(style.YardFence)));
         }
         Assert.True(seen.Count >= 4, $"{id} shows only {string.Join(", ", seen)}");
     }
@@ -81,6 +81,14 @@ public class FenceTests
     {
         Assert.Equal(0, VillageRecipe.FromJson("""{"version":8,"seed":3}""").FenceVariety);
         Assert.Equal(0.7f, VillageRecipe.FromJson("""{"version":9,"fenceVariety":0.7}""").FenceVariety);
+        // Dry stone walls came later. Places from before keep the walls they have.
+        var recipe = new VillageRecipe { Style = "highland", Seed = 3 };
+        var old = VillageRecipe.FromJson("""{"version":18,"style":"highland","seed":3}""");
+        Assert.DoesNotContain(Planner.Plan(old).Fences, f => f.Kind == FenceKind.DryStone);
+        Assert.Contains(Planner.Plan(recipe).Fences, f => f.Kind == FenceKind.DryStone);
+        Assert.Equal(Planner.Plan(old).Fences.Select(f => (f.From, f.To)), Planner.Plan(recipe).Fences.Select(f => (f.From, f.To)));
+        Assert.True(VillageRecipe.FromJson(recipe.ToJson()).DryStone);
+        Assert.False(VillageRecipe.FromJson(old.ToJson()).DryStone);
         Assert.Throws<FormatException>(() => new VillageRecipe { YardFence = (FenceKind)99 }.Checked());
     }
 }

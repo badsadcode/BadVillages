@@ -76,7 +76,7 @@ Settlements are one planner with other numbers: `VillageRecipe.Usual` holds what
 
 ## Fences (built)
 
-`Planner.PickFence` decides per plot, with dice of its own. A new kind is a value at the end of `FenceKind`, a panel, post and gate in `FenceMesher`, a name in the app's `FenceNames`, and an entry in `otherFences` of the styles it suits. Models are only made for kinds that a village uses.
+`Planner.PickFence` decides per plot, with dice of its own. A new kind is a value at the end of `FenceKind`, a panel, post and gate in `FenceMesher` (or a file of its own, like `DryStoneMesher`), a name in the app's `FenceNames`, and an entry in `otherFences` of the styles it suits. Models are only made for kinds that a village uses. Do not add a kind to `otherFences` of a style that is already out there: it changes the draw for every saved recipe. `dryStone` shows the way around that: it swaps kinds after the draw, and recipes from before it leave it off.
 
 ## City walls (built)
 

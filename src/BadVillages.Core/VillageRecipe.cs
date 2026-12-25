@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 18;
+    public const int CurrentVersion = 19;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -69,6 +69,8 @@ public sealed record VillageRecipe
     public FenceKind? FarmFence { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FenceKind? ChapelFence { get; init; }
+    /// <summary>Whether styles that have dry stone walls build them. Off in recipes from before there were any, so that their villages stay the same.</summary>
+    public bool DryStone { get; init; } = true;
     public VillageShape Shape { get; init; }
     /// <summary>What streets are covered with.</summary>
     public StreetPaving Paving { get; init; }
@@ -257,6 +259,7 @@ public sealed record VillageRecipe
         if (node is JsonObject earlier && earlier["version"] is JsonValue v && v.TryGetValue(out int saved) && saved < 9 && !earlier.ContainsKey("fenceVariety")) earlier["fenceVariety"] = 0;
         if (node is JsonObject plain && plain["version"] is JsonValue w && w.TryGetValue(out int written) && written < 10 && !plain.ContainsKey("homeShape")) plain["homeShape"] = "rectangles";
         if (node is JsonObject bare && bare["version"] is JsonValue x && x.TryGetValue(out int kept) && kept < 17 && !bare.ContainsKey("buttresses")) bare["buttresses"] = 0;
+        if (node is JsonObject walled && walled["version"] is JsonValue y && y.TryGetValue(out int stored) && stored < 19 && !walled.ContainsKey("dryStone")) walled["dryStone"] = false;
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
         return recipe.Checked() with { Version = CurrentVersion };

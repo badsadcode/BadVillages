@@ -10,6 +10,7 @@
   "roofs": ["turf", "shingles"],
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
+  "dryStone": ["stoneWall"],
   "otherFences": {"yard": ["roundpole", "stakes", "wattle"], "farm": ["stoneWall", "roundpole"], "chapel": ["roundpole", "stakes"]},
   "trees": ["birch", "birch", "conifer", "birch"],
   "shrine": true,

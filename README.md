@@ -108,7 +108,11 @@ You can also draw it: *Draw on the land* has a **City wall** tool. The wall runs
 
 ![Tall boards, stakes, crossed rails, a hedge, zigzag rails, leaning poles, iron railings and a plastered wall](docs/images/fences.jpg)
 
-There are fourteen kinds: pickets, wattle, rails, stone walls, tall boards, stakes, crossed rails, zigzag rails, leaning poles, hedges, iron railings, plastered walls, bamboo and heaped thorn bushes. Left to the style, neighbours differ: each style has a few kinds that suit it, and **Fence variety** says how often a plot uses one of those instead of the usual fence. In a town, that adds about 6 to 8 draw calls. Or pick one kind for yards, for farms or for the chapel (`--yardfence hedge --farmfence stakes --chapelfence iron`). **Fences** still sets how many plots have one at all.
+There are fifteen kinds: pickets, wattle, rails, stone walls, tall boards, stakes, crossed rails, zigzag rails, leaning poles, hedges, iron railings, plastered walls, bamboo, heaped thorn bushes and dry stone walls. Left to the style, neighbours differ: each style has a few kinds that suit it, and **Fence variety** says how often a plot uses one of those instead of the usual fence. In a town, that adds about 6 to 8 draw calls. Or pick one kind for yards, for farms or for the chapel (`--yardfence hedge --farmfence stakes --chapelfence iron`). **Fences** still sets how many plots have one at all.
+
+![An English farm behind a dry stone wall](docs/images/drystone.jpg)
+
+**Dry stone walls**, as in Scotland and northern England, are stacked without mortar: wide at the foot, with long stones that go right through and a row of stones on edge along the top. Highland, stone hut, English and Viking turf villages have them around yards and farms. Their chapels keep the plain stone wall, and `--yardfence stonewall` brings it back elsewhere. Every other style can have dry stone too: `--farmfence drystone`.
 
 ### Smithy, tavern and facades
 
@@ -116,7 +120,7 @@ A village has a **smithy** and a **tavern** unless you untick them. The tavern s
 
 The **Facades** slider says how much houses may differ: colours of walls, roofs and shutters, dormers and flower boxes, and per style timber patterns and stone ground floors, or carved window crowns and crossed boards on the ridge. It never changes a house's size, doors or where its windows are. Only the house *models* differ, so for more variety raise **House models** too, at one draw call each.
 
-Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures, and only the style's usual fences.
+Recipes saved by earlier versions keep their village exactly as it was: no trades, plain facades, simple textures, only the style's usual fences, and no dry stone walls.
 
 ### Rich textures
 

@@ -33,7 +33,7 @@ public sealed partial class MainWindow : Window
     private string? _pictures;
 
     /// <summary>In the order of <see cref="FenceKind"/>, after leaving it to the style.</summary>
-    private static readonly string[] FenceNames = ["As in the style", "Pickets", "Wattle", "Rails", "Stone wall", "Tall boards", "Stakes", "Crossed rails", "Zigzag rails", "Leaning poles", "Hedge", "Iron railings", "Plastered wall", "Bamboo", "Thorn bushes"];
+    private static readonly string[] FenceNames = ["As in the style", "Pickets", "Wattle", "Rails", "Stone wall", "Tall boards", "Stakes", "Crossed rails", "Zigzag rails", "Leaning poles", "Hedge", "Iron railings", "Plastered wall", "Bamboo", "Thorn bushes", "Dry stone wall"];
 
     /// <summary>For the XAML previewer.</summary>
     public MainWindow() : this(null) { }

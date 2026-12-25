@@ -23,6 +23,7 @@
   "roofs": ["slate", "thatch"],
   "yardFence": "stoneWall",
   "chapelFence": "stoneWall",
+  "dryStone": ["stoneWall", "rail"],
   "otherFences": { "yard": ["hedge", "picket"], "farm": ["stoneWall"], "chapel": ["iron", "hedge"] },
   "trees": ["broadleaf", "conifer", "birch", "fruit"],
   "facade": {

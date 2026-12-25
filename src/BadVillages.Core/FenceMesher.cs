@@ -136,6 +136,8 @@ internal static class FenceMesher
                 break;
             }
 
+            case FenceKind.DryStone: DryStoneMesher.Panel(b, lod); break;
+
             default: throw new ArgumentOutOfRangeException(nameof(kind));
         }
 
@@ -163,6 +165,7 @@ internal static class FenceMesher
                 b.Box(Atlas.Stone, new(-0.14f, -Buried, -0.14f), new(0.14f, 0.26f, 0.14f));
                 b.Box(Atlas.Iron, new(-0.03f, 0.26f, -0.03f), new(0.03f, 1.45f, 0.03f));
                 break;
+            case FenceKind.DryStone: DryStoneMesher.Post(b, lod); break;
             // Only fills corners and steps.
             case FenceKind.Plaster: Plastered(b, style, new(-0.17f, -Buried - 0.2f, -0.17f), new(0.17f, 1.36f, 0.17f), Sides.Around); break;
             default: PropMesher.Post(b, 0.14f, PropMesher.FenceHeight + 0.05f, lod); break;
@@ -177,6 +180,7 @@ internal static class FenceMesher
             using (b.Push(Place(s * side, 0, 0)))
                 switch (kind)
                 {
+                    case FenceKind.DryStone: DryStoneMesher.Pier(b, lod); break;
                     case FenceKind.Iron: Pillar(b, Atlas.Stone, 0.24f, 1.75f, lod); break;
                     case FenceKind.Plaster:
                         Plastered(b, style, new(-0.26f, -Buried - 0.2f, -0.26f), new(0.26f, 1.85f, 0.26f), Sides.Around);
@@ -197,8 +201,8 @@ internal static class FenceMesher
             return;
         }
         // Woven, hedged and walled yards get a gate of pales or boards.
-        var leaf = kind switch { FenceKind.Hedge or FenceKind.Stakes => FenceKind.Picket, FenceKind.Zigzag or FenceKind.Roundpole or FenceKind.Thorns => FenceKind.Rail, FenceKind.Plaster => FenceKind.Boards, _ => kind };
-        using (b.Push(Matrix4x4.CreateScale(0.7f, 1, 1) * Place(-side - 0.02f, 0, -0.78f - (kind == FenceKind.Plaster ? 0.24f : 0), MathF.PI / 2 - 0.12f)))
+        var leaf = kind switch { FenceKind.Hedge or FenceKind.Stakes => FenceKind.Picket, FenceKind.Zigzag or FenceKind.Roundpole or FenceKind.Thorns => FenceKind.Rail, FenceKind.Plaster => FenceKind.Boards, FenceKind.DryStone => FenceKind.Crossed, _ => kind };
+        using (b.Push(Matrix4x4.CreateScale(0.7f, 1, 1) * Place(-side - 0.02f, 0, -0.78f - (kind is FenceKind.Plaster or FenceKind.DryStone ? 0.24f : 0), MathF.PI / 2 - 0.12f)))
             PropMesher.FencePanel(b, leaf, style, less);
     }
 

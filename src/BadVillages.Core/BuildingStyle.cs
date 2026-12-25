@@ -29,6 +29,8 @@ public enum FenceKind
     Bamboo,
     /// <summary>A heap of cut thorn bushes, as around cattle.</summary>
     Thorns,
+    /// <summary>Stacked without mortar, with a row of stones on edge along the top.</summary>
+    DryStone,
 }
 
 /// <summary>Fences that suit a style besides its usual ones.</summary>
@@ -125,6 +127,8 @@ public sealed record BuildingStyle
     public required RoofKind[] Roofs { get; init; }
     public required FenceKind YardFence { get; init; }
     public required FenceKind ChapelFence { get; init; }
+    /// <summary>Fences around yards and farms that are dry stone walls instead, unless the recipe is older than those. See <see cref="VillageRecipe.DryStone"/>.</summary>
+    public FenceKind[] DryStone { get; init; } = [];
     public FenceChoice OtherFences { get; init; } = new();
     public required TreeKind[] Trees { get; init; }
     /// <summary>Wayside shrine at the village entrance.</summary>

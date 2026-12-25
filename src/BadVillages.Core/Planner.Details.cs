@@ -160,6 +160,7 @@ public sealed partial class Planner
             var rng = Stream(60000 + plot.Id * 4 + use);
             if (rng.Chance(_recipe.FenceVariety)) kind = here[(int)(rng.Value() * 0.999f * here.Length)];
         }
+        if (wish is null && use < 2 && _recipe.DryStone && _style.DryStone.Contains(kind)) kind = FenceKind.DryStone;
         _catalog.NeedFence(kind);
         return kind;
     }

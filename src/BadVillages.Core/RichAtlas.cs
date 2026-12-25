@@ -224,18 +224,21 @@ public static class RichAtlas
         return new Dot(tone, 0.012f * Curve.Smooth(0, 0.10f, side) + 0.004f * grain + 0.005f * adze - 0.013f * crack);
     }
 
+    internal const int StonesAcross = 14, StonesUp = 6;
+
+    /// <summary>The middle of one of the stones of <see cref="Atlas.Stone"/>, in metres from its lower left corner.</summary>
+    internal static Vector2 Middle(int cx, int cy)
+    {
+        int c = ((cx % StonesAcross) + StonesAcross) % StonesAcross;
+        return new Vector2(cx + 0.5f + ((cy & 1) - 0.5f) * 0.5f + (Noise.Hash(c, cy + 9, 1) - 0.5f) * 0.62f, cy + 0.5f + (Noise.Hash(c, cy + 9, 2) - 0.5f) * 0.42f) * new Vector2(Atlas.Stone.Width / StonesAcross, Atlas.Stone.Height / StonesUp);
+    }
+
     private static Dot Stones(float u, float v, Vector3 color)
     {
         // Every stone owns what is nearest to its middle. Distances are in metres, so the joints are equally wide everywhere.
-        const int across = 14, up = 6;
-        var size = new Vector2(Atlas.Stone.Width / across, Atlas.Stone.Height / up);
+        const int across = StonesAcross, up = StonesUp;
         var here = new Vector2(u * Atlas.Stone.Width, v * Atlas.Stone.Height) + new Vector2(Noise.Value(u * 60, v * 16, 25, 60), Noise.Value(u * 60, v * 16, 26, 60)) * 0.010f;
         int column = (int)(u * across), row = (int)(v * up);
-        Vector2 Middle(int cx, int cy)
-        {
-            int c = ((cx % across) + across) % across;
-            return new Vector2(cx + 0.5f + ((cy & 1) - 0.5f) * 0.5f + (Noise.Hash(c, cy + 9, 1) - 0.5f) * 0.62f, cy + 0.5f + (Noise.Hash(c, cy + 9, 2) - 0.5f) * 0.42f) * size;
-        }
         float first = 99; (int X, int Y) own = default;
         for (int cy = row - 2; cy <= row + 2; cy++)
             for (int cx = column - 2; cx <= column + 2; cx++)

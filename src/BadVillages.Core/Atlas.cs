@@ -85,6 +85,9 @@ public static class Atlas
         _ => new Material { Pattern = Pattern.Fieldstone, Color = Lighter(style.Colors["stone"], 1), Wear = 0.5f },
     };
 
+    /// <summary>What the stones of a wall look like from afar, for single stones that came out of it.</summary>
+    internal static Vector3 MasonryColor(CityWall wall, BuildingStyle style) => style.Colors.TryGetValue("masonry", out var own) ? Image.Color(own) : Patterns.Average(MasonryOf(wall, style));
+
     private static string Lighter(string color, float by)
     {
         var c = Vector3.Clamp(Image.Color(color) * by * 255, Vector3.Zero, new Vector3(255));

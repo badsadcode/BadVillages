@@ -38,8 +38,10 @@ internal readonly record struct Arch(float X, float Half, float Sill, float Spri
 /// Walls stand along X with their front at +Z, on y = 0. Close up a block has bevelled edges, from further away it is flat,
 /// and from very far the blocks are twice as large.
 /// </summary>
-internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
+/// <param name="stone">Its colour, as a tint for the pale swatch in the atlas; see <see cref="Match"/>.</param>
+internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod, Vector3? stone = null)
 {
+    private readonly Vector3 _stone = stone ?? Stone;
     private static readonly Vector3 X = Vector3.UnitX, Y = Vector3.UnitY, Z = Vector3.UnitZ;
     private static readonly Vector3 Stone = new(0.36f, 0.335f, 0.275f), Moss = new(0.62f, 0.78f, 0.36f);
     private const float Bevel = 0.035f;
@@ -48,6 +50,13 @@ internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
     private List<List<Vector2[]>> _blocks = [];
     private List<float> _lines = [];
     private float _thick;
+
+    /// <summary>The tint for stones that lie in a wall painted in an sRGB colour. Joints make a wall darker than its stones.</summary>
+    public static Vector3 Match(Vector3 color)
+    {
+        static float Part(float c, float swatch) => MathF.Pow(c / swatch, 2.2f) * 1.05f;
+        return new(Part(color.X, 0.88f), Part(color.Y, 0.86f), Part(color.Z, 0.80f));
+    }
 
     // ---------------------------------------------------------------- walls
 
@@ -180,17 +189,46 @@ internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
             if (lod == 2 || top(a.X + side * (a.Half + 0.2f)) < a.Spring) continue;
             // Slender columns on both sides, under the arch.
             foreach (int front in (int[])[1, -1])
-                using (b.Push(Matrix4x4.CreateTranslation(a.X + side * (a.Half - 0.02f), 0, front * (_thick / 2 - 0.02f))))
-                using (Tone(Rng.Key(seed, 6000 + side)))
-                {
-                    int sides = lod == 0 ? 8 : 5;
-                    float low = a.Sill, cap = a.Spring;
-                    if (lod == 0) b.Lathe([new(0.17f, low), new(0.17f, low + 0.1f), new(0.1f, low + 0.2f), new(0.1f, cap - 0.3f), new(0.19f, cap - 0.08f), new(0.19f, cap)], sides, Atlas.Lime); else b.Lathe([new(0.12f, low), new(0.12f, cap)], sides, Atlas.Lime);
-                }
+                Shaft(a, side, front, seed);
         }
         if (a.Sill < 0.1f) return;
         Slab(new(a.X - a.Half - 0.28f, a.Sill - 0.2f, -_thick / 2 - 0.11f), new(a.X + a.Half + 0.28f, a.Sill, _thick / 2 + 0.11f), Rng.Key(seed, 6100));
     }
+
+    private void Shaft(Arch a, int side, int front, ulong seed)
+    {
+        using var _ = b.Push(Matrix4x4.CreateTranslation(a.X + side * (a.Half - 0.02f), 0, front * (_thick / 2 - 0.02f)));
+        using var __ = Tone(Rng.Key(seed, 6000 + side));
+        int sides = lod == 0 ? 8 : 5;
+        float low = a.Sill, cap = a.Spring;
+        if (lod == 0) b.Lathe([new(0.17f, low), new(0.17f, low + 0.1f), new(0.1f, low + 0.2f), new(0.1f, cap - 0.3f), new(0.19f, cap - 0.08f), new(0.19f, cap)], sides, Atlas.Lime); else b.Lathe([new(0.12f, low), new(0.12f, cap)], sides, Atlas.Lime);
+    }
+
+    /// <summary>The stones of an arch, set into a wall that something else has built.</summary>
+    /// <param name="wide">Of the stones, outwards from the opening.</param>
+    /// <param name="holds">Whether the wall still carries a place.</param>
+    public void Voussoirs(Arch a, float thick, float wide, Func<Vector2, bool> holds, bool shafts, ulong seed)
+    {
+        _thick = thick;
+        float swept = MathF.Acos((a.Radius - a.Half) / a.Radius) * a.Radius;
+        int n = Math.Max(2, (int)MathF.Round(swept / (lod == 0 ? 0.42f : 0.7f)));
+        foreach (int side in (int[])[1, -1])
+        {
+            if (!holds(new(a.X + side * (a.Half + wide / 2), a.Spring - 0.05f))) continue;
+            for (int i = 0; i < n; i++)
+            {
+                if (!holds(a.On(side, (i + 0.5f) / n, wide * 0.7f))) break;
+                Vector2 p = a.On(side, i / (float)n, -0.015f), q = a.On(side, i / (float)n, wide), r = a.On(side, (i + 1f) / n, wide), s = a.On(side, (i + 1f) / n, -0.015f);
+                Prism(side > 0 ? [p, q, r, s] : [q, p, s, r], thick / 2 + 0.05f, Rng.Key(seed, 5000 + side * 40 + i), (_, _) => true);
+            }
+            if (shafts && lod == 0) foreach (int front in (int[])[1, -1]) Shaft(a, side, front, seed);
+        }
+        if (a.Sill > 0.1f && holds(new(a.X, a.Sill - 0.1f)) && holds(new(a.X - a.Half - 0.1f, a.Sill - 0.1f)) && holds(new(a.X + a.Half + 0.1f, a.Sill - 0.1f))) Slab(new(a.X - a.Half - 0.14f, a.Sill - 0.14f, -thick / 2 - 0.08f), new(a.X + a.Half + 0.14f, a.Sill + 0.02f, thick / 2 + 0.08f), Rng.Key(seed, 6100));
+    }
+
+    /// <summary>A block through a wall, from its front to its back.</summary>
+    public void Through(float x0, float x1, float y0, float y1, float thick, float tilt, ulong seed) =>
+        Prism([new(x0, y0), new(x1, y0), new(x1, y1 - tilt), new(x0, y1 + tilt)], thick / 2, seed, (p, q) => p.Y > y0 + 0.01f || q.Y > y0 + 0.01f);
 
     /// <summary>Two lights under a round window with four leaves.</summary>
     public void Tracery(Arch a, ulong seed)
@@ -246,7 +284,7 @@ internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
 
     private static float Wear(ulong seed, int n) => Noise.Hash(n, 77, seed);
 
-    private IDisposable Tone(ulong seed) => b.Shade(Stone * (0.66f + 0.62f * Wear(seed, 1)) * new Vector3(1, 0.97f + 0.05f * Wear(seed, 2), 0.88f + 0.2f * Wear(seed, 3)));
+    private IDisposable Tone(ulong seed) => b.Shade(_stone * (0.66f + 0.62f * Wear(seed, 1)) * new Vector3(1, 0.97f + 0.05f * Wear(seed, 2), 0.88f + 0.2f * Wear(seed, 3)));
 
     private void Face(Vector3 p, Vector3 q, Vector3 r, Vector3 s, float u = 0.1f, float v = 0.1f)
     {
@@ -435,13 +473,17 @@ internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
     // ---------------------------------------------------------------- what grows
 
     /// <summary>Ivy that hangs from the top of the last wall, on one of its faces.</summary>
-    public void Vines(float x0, float x1, int side, float amount, ulong seed)
+    public void Vines(float x0, float x1, int side, float amount, ulong seed) => Vines(x0, x1, side, amount, seed, _lines[^1], _thick, Covered);
+
+    /// <param name="high">Not lower than the highest place of the wall.</param>
+    /// <param name="covered">Whether there is wall behind a place.</param>
+    public void Vines(float x0, float x1, int side, float amount, ulong seed, float high, float thick, Func<Vector2, bool> covered)
     {
         int strands = (int)MathF.Round((x1 - x0) * amount);
         for (int i = 0; i < strands; i++)
         {
-            float x = x0 + (x1 - x0) * (i + 0.15f + 0.7f * Wear(seed, i * 9)) / strands, y = _lines[^1];
-            while (y > 0.2f && !Covered(new(x, y))) y -= 0.1f;
+            float x = x0 + (x1 - x0) * (i + 0.15f + 0.7f * Wear(seed, i * 9)) / strands, y = high;
+            while (y > 0.2f && !covered(new(x, y))) y -= 0.1f;
             if (y <= 0.2f) continue;
             float length = MathF.Min(y, 0.8f + 3.6f * Wear(seed, i * 9 + 1) * Wear(seed, i * 9 + 2) + 0.4f), step = lod == 0 ? 0.13f : lod == 1 ? 0.3f : 0.75f, sway = Wear(seed, i * 9 + 3) * 6;
             for (float down = -0.12f; down < length; down += step)
@@ -451,17 +493,19 @@ internal sealed class Stonework(MeshBuilder b, Vector3 leaf, int lod)
                 {
                     var leafy = Rng.Key(seed, i * 4096 + (int)((down + 0.2f) * 100) * 2 + k);
                     var at = new Vector2(x + (Wear(leafy, 1) - 0.5f) * 2 * wide + 0.12f * MathF.Sin(down * 1.7f + sway), y - down - 0.1f * Wear(leafy, 2));
-                    if (!Covered(down > 0.1f ? at : at with { Y = MathF.Min(at.Y, y) - 0.12f })) continue;
+                    if (!covered(down > 0.1f ? at : at with { Y = MathF.Min(at.Y, y) - 0.12f })) continue;
                     at.Y = MathF.Max(at.Y, lod == 0 ? 0.2f : lod == 1 ? 0.4f : 0.65f); // leaves grow with the distance, and must not reach into the ground
-                    Leaf(new Vector3(at, side * (_thick / 2 + 0.07f + 0.09f * Wear(leafy, 3))), new Vector3(0, 0, side), leafy, 1);
+                    Leaf(new Vector3(at, side * (thick / 2 + 0.07f + 0.09f * Wear(leafy, 3))), new Vector3(0, 0, side), leafy);
                 }
             }
         }
     }
 
-    private void Leaf(Vector3 at, Vector3 out_, ulong seed, float scale)
+    private void Leaf(Vector3 at, Vector3 out_, ulong seed) => Leaf(b, leaf, at, out_, seed, lod == 0 ? 1 : lod == 1 ? 1.7f : 2.8f);
+
+    public static void Leaf(MeshBuilder b, Vector3 leaf, Vector3 at, Vector3 out_, ulong seed, float scale)
     {
-        float s = scale * (0.13f + 0.09f * Wear(seed, 5)) * (lod == 0 ? 1 : lod == 1 ? 1.7f : 2.8f), roll = (Wear(seed, 6) - 0.5f) * 1.7f;
+        float s = scale * (0.13f + 0.09f * Wear(seed, 5)), roll = (Wear(seed, 6) - 0.5f) * 1.7f;
         var right = Vector3.Normalize(Vector3.Cross(Y, out_));
         Vector3 up = Y * MathF.Cos(roll) + right * MathF.Sin(roll), across = right * MathF.Cos(roll) - Y * MathF.Sin(roll);
         up += out_ * (0.35f * (Wear(seed, 7) - 0.75f));

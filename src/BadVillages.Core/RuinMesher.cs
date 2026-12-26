@@ -22,6 +22,9 @@ internal sealed class RuinMesher
     private readonly Collapse _fall;
     private readonly Vector3 _leaf;
     private readonly ulong _seed;
+    private readonly Stonework _stones;
+    /// <summary>How the openings of churches of stone end: 0 straight, 1 round, more pointed.</summary>
+    private readonly float _arched;
     private bool Worn => _plan.Decay == Decay.Worn;
 
     /// <summary>Whether anything can be made of it. Wind pumps and lookouts are too slight to leave a ruin.</summary>
@@ -45,7 +48,20 @@ internal sealed class RuinMesher
         var h = plan.Hall;
         _fall = new Collapse(plan.Decay, _seed, new Vector2(h.Width, h.Depth) / 2, MathF.Min(h.TopHeight, 7.5f));
         _leaf = PropMesher.LeafTint(Image.Color(style.Colors["leaf"]), 0.62f, -0.04f);
+        // A keep is built like the castle's walls.
+        var stone = plan.Kind == BuildingKind.Keep && Rampart.OfStone(plan.Castle) ? Atlas.MasonryColor(plan.Castle, style) : Image.Color(style.Colors["stone"]);
+        _stones = new(_b, _leaf, lod, Stonework.Match(stone) * Weathered * (plan.Kind == BuildingKind.Keep && plan.Castle == CityWall.Brick ? 0.85f : 1));
+        _arched = plan.Kind == BuildingKind.Chapel && style.Crosses && h.Style.Walls == WallKind.Stone ? style.Steeple == SteepleKind.Low ? 1 : 1.6f : 0;
     }
+
+    /// <summary>Under an arch there has to be more room than under a lintel.</summary>
+    private float PassageHeight => _arched > 0 ? 2.4f : 2.1f;
+
+    private Hole Cut(Opening o, float limit = float.PositiveInfinity) => new(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, MathF.Min(o.Sill + o.Height, limit), Arched(o) ? _arched : 0);
+    private bool Arched(Opening o) => _arched > 0 && o.Kind is OpeningKind.Door or OpeningKind.ChapelWindow or OpeningKind.Window or OpeningKind.Loft;
+
+    /// <summary>Everything on a wall that is not its two faces.</summary>
+    private void Dress(RuinWall wall, Crumble crumble) => wall.Dress(_b, _stones, crumble == Crumble.Steps, Worn || crumble is Crumble.Courses or Crumble.Splinters ? 0 : 0.55f);
 
     private void Build()
     {
@@ -54,7 +70,7 @@ internal sealed class RuinMesher
         {
             case BuildingKind.Chapel:
                 ChapelPlinths(_b, _plan, _lod);
-                using (_b.Push(ChapelHall(_plan))) Hall(h, new Opening(Face.Right, 0, 0, 0, 1.1f, 2.1f, OpeningKind.Door));
+                using (_b.Push(ChapelHall(_plan))) Hall(h, new Opening(Face.Right, 0, 0, 0, 1.1f, PassageHeight, OpeningKind.Door));
                 Belfry();
                 break;
             case BuildingKind.PostMill:
@@ -135,8 +151,9 @@ internal sealed class RuinMesher
                 var part = end ? wall with { Width = wall.Width - 2 * t } : wall;
                 var holes = h.Openings.Where(o => o.Face == face && o.Storey == storey).Concat(storey == 0 ? more.Where(o => o.Face == face) : []).ToList();
                 float Top(float x) => Left(wall.At(x, 0, -t / 2)) - floor;
-                var left = new RuinWall(part, t, holes.Select(o => new Hole(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, MathF.Min(o.Sill + o.Height, h.WallHeight - 0.05f))), Top, _ => h.WallHeight, stuff.Crumble, Rng.Key(_seed, (int)face * 7 + storey * 31 + (wing ? 900 : 0)), _lod);
+                var left = new RuinWall(part, t, holes.Select(o => Cut(o, h.WallHeight - 0.05f)), Top, _ => h.WallHeight, stuff.Crumble, Rng.Key(_seed, (int)face * 7 + storey * 31 + (wing ? 900 : 0)), _lod);
                 left.Build(_b, stuff.Outside, stuff.Inside, stuff.Core);
+                Dress(left, stuff.Crumble);
                 if (!keep && kind is WallKind.Timber or WallKind.Boards) Posts(h, wall, face, storey, t, Top, holes, left.Whole);
                 if (left.Whole && _lod == 0 && kind == WallKind.Logs && !wing) LogCorners(_b, wall, h.WallHeight);
                 if (_lod == 0 && !keep) foreach (var o in holes) Frame(o, wall, left, t);
@@ -168,8 +185,9 @@ internal sealed class RuinMesher
         var loft = h.Openings.Where(o => o.Face == face && o.Storey == h.Storeys).ToList();
         // Cut at the peak, and where a hip begins.
         float flat = MathF.Max(0, wall.Width / 2 - Limit(0) / h.Pitch);
-        var part = new RuinWall(wall, t, loft.Select(o => new Hole(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, o.Sill + o.Height)), z => left(wall.At(z, 0)) - h.TopHeight, Limit, stuff.Crumble, Rng.Key(_seed, 60 + (int)face), _lod, 0, [0, flat, -flat]);
+        var part = new RuinWall(wall, t, loft.Select(o => Cut(o)), z => left(wall.At(z, 0)) - h.TopHeight, Limit, stuff.Crumble, Rng.Key(_seed, 60 + (int)face), _lod, 0, [0, flat, -flat]);
         part.Build(_b, stuff.Outside, stuff.Inside, stuff.Core);
+        Dress(part, stuff.Crumble);
         if (_lod == 0) foreach (var o in loft) Frame(o, wall, part, t);
     }
 
@@ -198,7 +216,7 @@ internal sealed class RuinMesher
     /// <summary>What is left around a hole where a door or a window was.</summary>
     private void Frame(Opening o, Wall wall, RuinWall left, float t)
     {
-        if (o.Kind == OpeningKind.Loop) return;
+        if (o.Kind == OpeningKind.Loop || Arched(o)) return;
         float x0 = o.Along - o.Width / 2, x1 = o.Along + o.Width / 2, top = o.Sill + o.Height;
         bool l = left.Solid(x0 - 0.1f, top), r = left.Solid(x1 + 0.1f, top);
         if (l) _b.Box(Atlas.Wood, wall.At(x0, o.Sill, 0.03f), wall.At(x0 + 0.07f, top, 0.03f), t + 0.06f);
@@ -403,8 +421,9 @@ internal sealed class RuinMesher
         {
             var wall = HutMesher.Side(i, r);
             var holes = h.Openings.Where(o => HutMesher.Side(o.Face) == i).ToList();
-            var left = new RuinWall(wall, t, holes.Select(o => new Hole(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, MathF.Min(o.Sill + o.Height, h.WallHeight - 0.05f))), x => wall.At(x, 0) is var p ? _fall.At(new(p.X, p.Z)) : 0, _ => h.WallHeight, stuff.Crumble, Rng.Key(_seed, i), _lod);
+            var left = new RuinWall(wall, t, holes.Select(o => Cut(o, h.WallHeight - 0.05f)), x => wall.At(x, 0) is var p ? _fall.At(new(p.X, p.Z)) : 0, _ => h.WallHeight, stuff.Crumble, Rng.Key(_seed, i), _lod);
             left.Build(_b, stuff.Outside, stuff.Inside, stuff.Core, !left.Whole);
+            Dress(left, stuff.Crumble);
             stands[i] = left.Whole;
             if (_lod == 0) foreach (var o in holes) Frame(o, wall, left, t);
             left.Ivy(_b, _leaf, Rng.Key(_seed, 40 + i), Worn ? 0.35f : 0.5f, _lod);
@@ -463,11 +482,12 @@ internal sealed class RuinMesher
                 var wall = WallOf(face, wide, wide, 0);
                 var part = face is Face.Right or Face.Left ? wall with { Width = wide - 2 * t } : wall;
                 var holes = new List<Opening> { new(face, 0, 0, height - 1.75f, 1.2f, 1.2f, OpeningKind.Loft) };
-                if (face == Face.Front) { holes.Add(new(face, 0, 0, 0, 1.3f, 2.4f, OpeningKind.Door)); if (_style.Crosses) holes.Add(new(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.Window)); }
-                if (face == Face.Back) holes.Add(new(face, 0, 0, 0, 1.1f, 2.1f, OpeningKind.Door));
+                if (face == Face.Front) { holes.Add(new(face, 0, 0, 0, 1.3f, _arched > 0 ? 2.75f : 2.4f, OpeningKind.Door)); if (_style.Crosses) holes.Add(new(face, 0, 0, 3.6f, 0.8f, 1.5f, OpeningKind.Window)); }
+                if (face == Face.Back) holes.Add(new(face, 0, 0, 0, 1.1f, PassageHeight, OpeningKind.Door));
                 float limit = Worn ? spire : height;
-                var left = new RuinWall(part, t, holes.Where(o => o.Sill < limit).Select(o => new Hole(o.Along - o.Width / 2, o.Along + o.Width / 2, o.Sill, o.Sill + o.Height)), x => wall.At(x, 0, -t / 2) is var p ? fall.At(new(p.X, p.Z)) : 0, _ => limit, stuff.Crumble, Rng.Key(_seed, 80 + (int)face), _lod);
+                var left = new RuinWall(part, t, holes.Where(o => o.Sill < limit).Select(o => Cut(o)), x => wall.At(x, 0, -t / 2) is var p ? fall.At(new(p.X, p.Z)) : 0, _ => limit, stuff.Crumble, Rng.Key(_seed, 80 + (int)face), _lod);
                 left.Build(_b, stuff.Outside, stuff.Inside, stuff.Core);
+                Dress(left, stuff.Crumble);
                 if (_lod == 0) foreach (var o in holes.Where(o => o.Sill < 0.1f)) Frame(o, wall, left, t);
                 left.Ivy(_b, _leaf, Rng.Key(_seed, 90 + (int)face), Worn ? 0.45f : 0.62f, _lod);
             }
@@ -499,6 +519,7 @@ internal sealed class RuinMesher
             // The same strips go on above, as far as they stand.
             var high = new RuinWall(wall, t, holes, Top, _ => height, Crumble.Steps, Rng.Key(_seed, i), _lod, 1.6f);
             high.Build(_b, outside, stone.Tinted(new(0.8f)), stone.Tinted(new(0.85f)), true);
+            Dress(high.Whole ? low : high, Crumble.Steps);
             low.Ivy(_b, _leaf, Rng.Key(_seed, 40 + i), 0.55f, _lod);
         }
         // Mills get narrower towards the top.

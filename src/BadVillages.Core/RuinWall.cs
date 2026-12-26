@@ -19,7 +19,26 @@ internal enum Crumble
 }
 
 /// <summary>A hole in a wall, from X0 to X1 and Y0 to Y1.</summary>
-internal readonly record struct Hole(float X0, float X1, float Y0, float Y1);
+/// <param name="Point">Shape of the arch that ends it, as in <see cref="BadVillages.Core.Arch"/>, or 0 for a straight lintel.</param>
+internal readonly record struct Hole(float X0, float X1, float Y0, float Y1, float Point = 0)
+{
+    public Arch Arch
+    {
+        get
+        {
+            var a = new Arch((X0 + X1) / 2, (X1 - X0) / 2, Y0, 0, Point);
+            return a with { Spring = Y1 - a.Rise() };
+        }
+    }
+
+    /// <summary>Its upper end at a place along the wall.</summary>
+    public float Head(float x)
+    {
+        if (Point <= 0) return Y1;
+        float half = (X1 - X0) / 2, r = half * Point, d = MathF.Min(half, MathF.Abs(x - (X0 + X1) / 2)) + r - half;
+        return Arch.Spring + MathF.Sqrt(MathF.Max(0, r * r - d * d));
+    }
+}
 
 /// <summary>
 /// A wall with two faces and a ragged top. It is made of upright strips, each with its own height, so a hole in it,
@@ -27,12 +46,15 @@ internal readonly record struct Hole(float X0, float X1, float Y0, float Y1);
 /// </summary>
 internal sealed class RuinWall
 {
-    private readonly record struct Part(float Low, float Left, float Right);
-    private readonly record struct Column(float X0, float X1, List<Part> Parts);
+    private readonly record struct Part(float Low, float LowRight, float Left, float Right);
+    private readonly record struct Column(float X0, float X1, float Limit, List<Part> Parts);
 
     private readonly List<Column> _columns = [];
     private readonly BuildingMesher.Wall _wall;
     private readonly float _thickness;
+    private readonly List<Hole> _holes;
+    private readonly ulong _seed;
+    private readonly int _lod;
     /// <summary>From far away nobody sees the sides of a window.</summary>
     private readonly bool _far;
     /// <summary>Whether nothing of it has fallen.</summary>
@@ -43,12 +65,19 @@ internal sealed class RuinWall
     /// <param name="limit">How high it was built.</param>
     public RuinWall(BuildingMesher.Wall wall, float thickness, IEnumerable<Hole> holes, Func<float, float> top, Func<float, float> limit, Crumble crumble, ulong seed, int lod, float low = 0, IEnumerable<float>? cuts = null)
     {
-        (_wall, _thickness, _far) = (wall, thickness, lod == 2);
+        (_wall, _thickness, _far, _seed, _lod) = (wall, thickness, lod == 2, seed, lod);
         float half = wall.Width / 2, step = (crumble switch { Crumble.Steps => 0.5f, Crumble.Smooth => 0.6f, Crumble.Courses => 0.9f, _ => 0.34f }) * (lod == 0 ? 1 : lod == 1 ? 1.8f : 4.5f);
         var open = holes.Where(h => h.X1 > -half && h.X0 < half).ToList();
+        _holes = open;
         var xs = new SortedSet<float> { -half, half };
         foreach (float c in cuts ?? []) if (MathF.Abs(c) < half) xs.Add(c);
         foreach (var h in open) { xs.Add(MathF.Max(-half, h.X0)); xs.Add(MathF.Min(half, h.X1)); }
+        foreach (var h in open.Where(h => h.Point > 0))
+        {
+            int n = lod == 0 ? 4 : lod == 1 ? 2 : 1;
+            var a = h.Arch;
+            for (int i = 1; i <= n; i++) foreach (int side in (int[])[1, -1]) xs.Add(i == n ? a.X : a.On(side, i / (float)n).X);
+        }
         var fixed_ = xs.ToArray();
         for (int i = 0; i < fixed_.Length - 1; i++)
         {
@@ -79,20 +108,21 @@ internal sealed class RuinWall
             }
             left = MathF.Min(left, l); right = MathF.Min(right, r);
             var parts = new List<Part>();
-            float from = low;
+            float from = low, from2 = low;
             foreach (var h in open.Where(h => middle > h.X0 && middle < h.X1).OrderBy(h => h.Y0))
             {
-                Add(from, MathF.Min(left, h.Y0), MathF.Min(right, h.Y0));
+                Add(from, from2, MathF.Min(left, h.Y0), MathF.Min(right, h.Y0));
                 // Nothing stays above an opening without something to rest on.
-                from = MathF.Min(left, right) > h.Y1 + 0.22f || Whole ? h.Y1 : float.PositiveInfinity;
+                (from, from2) = (h.Head(x0), h.Head(x1));
+                if (MathF.Min(left, right) <= (h.Point > 0 ? MathF.Max(from, from2) + 0.12f : h.Y1 + 0.22f) && !Whole) from = from2 = float.PositiveInfinity;
             }
-            Add(from, left, right);
-            _columns.Add(new(x0, x1, parts));
+            Add(from, from2, left, right);
+            _columns.Add(new(x0, x1, MathF.Min(l, r), parts));
 
-            void Add(float bottom, float a, float c)
+            void Add(float bottom, float bottom2, float a, float c)
             {
-                if (MathF.Max(a, c) < bottom + 0.03f) return;
-                parts.Add(new(bottom, MathF.Max(a, bottom), MathF.Max(c, bottom)));
+                if (a < bottom + 0.03f && c < bottom2 + 0.03f) return;
+                parts.Add(new(bottom, bottom2, MathF.Max(a, bottom), MathF.Max(c, bottom2)));
             }
         }
     }
@@ -104,7 +134,7 @@ internal sealed class RuinWall
     {
         foreach (var c in _columns)
             if (x >= c.X0 && x <= c.X1)
-                foreach (var p in c.Parts) if (y >= p.Low - 1e-3f && y <= p.Left + (p.Right - p.Left) * (x - c.X0) / (c.X1 - c.X0)) return true;
+                foreach (var p in c.Parts) if ((x - c.X0) / (c.X1 - c.X0) is var t && y >= p.Low + (p.LowRight - p.Low) * t - 1e-3f && y <= p.Left + (p.Right - p.Left) * t) return true;
         return false;
     }
 
@@ -114,16 +144,19 @@ internal sealed class RuinWall
         var back = _wall.At(0, 0, -_thickness);
         for (int i = 0; i < _columns.Count; i++)
         {
-            var (x0, x1, parts) = _columns[i];
+            var (x0, x1, _, parts) = _columns[i];
             foreach (var p in parts)
             {
-                outside(b, _wall.Origin, right, up, Shape(new(x0, p.Low), new(x1, p.Low), new(x1, p.Right), new(x0, p.Left)));
-                inside(b, back, -right, up, Shape(new(-x1, p.Low), new(-x0, p.Low), new(-x0, p.Left), new(-x1, p.Right)));
+                outside(b, _wall.Origin, right, up, Shape(new(x0, p.Low), new(x1, p.LowRight), new(x1, p.Right), new(x0, p.Left)));
+                inside(b, back, -right, up, Shape(new(-x1, p.LowRight), new(-x0, p.Low), new(-x0, p.Left), new(-x1, p.Right)));
                 var along = _wall.At(x1, p.Right) - _wall.At(x0, p.Left);
                 float length = along.Length();
                 if (length > 0.004f)
                     using (b.Shade(0.9f)) core(b, _wall.At(x0, p.Left) - along / length * x0, along / length, -out_, [new(x0, 0), new(x0 + length, 0), new(x0 + length, _thickness), new(x0, _thickness)]);
-                if (p.Low > 0.01f && !_far) using (b.Shade(0.6f)) core(b, _wall.At(0, p.Low, -_thickness), right, out_, [new(x0, 0), new(x1, 0), new(x1, _thickness), new(x0, _thickness)]);
+                if (p.Low <= 0.01f || _far) continue;
+                var under = _wall.At(x1, p.LowRight) - _wall.At(x0, p.Low);
+                float span = under.Length();
+                using (b.Shade(0.6f)) core(b, _wall.At(x0, p.Low, -_thickness) - under / span * x0, under / span, out_, [new(x0, 0), new(x0 + span, 0), new(x0 + span, _thickness), new(x0, _thickness)]);
             }
             if (i == 0 && ends) Side([], parts, x0);
             if (i < _columns.Count - 1) { if (!_far || !Whole) Side(parts, _columns[i + 1].Parts, x1); } else if (ends) Side(parts, [], x1);
@@ -132,7 +165,7 @@ internal sealed class RuinWall
         // Where one side of a line is solid and the other is not.
         void Side(List<Part> before, List<Part> after, float x)
         {
-            var a = before.Select(p => (p.Low, High: p.Right)).ToList();
+            var a = before.Select(p => (Low: p.LowRight, High: p.Right)).ToList();
             var c = after.Select(p => (p.Low, High: p.Left)).ToList();
             foreach (var (low, high) in Without(a, c)) core(b, _wall.At(x, 0), -out_, up, [new(0, low), new(_thickness, low), new(_thickness, high), new(0, high)]);
             foreach (var (low, high) in Without(c, a)) core(b, _wall.At(x, 0, -_thickness), out_, up, [new(0, low), new(_thickness, low), new(_thickness, high), new(0, high)]);
@@ -145,6 +178,71 @@ internal sealed class RuinWall
             return left;
         }
         static Vector2[] Shape(Vector2 a, Vector2 b, Vector2 c, Vector2 d) => d.Y - a.Y < 0.004f ? [a, b, c] : c.Y - b.Y < 0.004f ? [a, b, d] : [a, b, c, d];
+    }
+
+    /// <summary>
+    /// What masons made of it: loose blocks along the broken top and in the broken edges, stones around arches, and ivy that hangs from where the wall ends.
+    /// </summary>
+    /// <param name="blocks">Whether it is a wall of blocks at all, or only something for ivy to hang from.</param>
+    /// <param name="ivy">Strands in a metre.</param>
+    /// <param name="hollow">Whether its inner face can be seen.</param>
+    public void Dress(MeshBuilder b, Stonework stones, bool blocks, float ivy, bool hollow = true)
+    {
+        var way = new Matrix4x4(_wall.Right.X, _wall.Right.Y, _wall.Right.Z, 0, 0, 1, 0, 0, _wall.Out.X, _wall.Out.Y, _wall.Out.Z, 0, 0, 0, 0, 1) { Translation = _wall.At(0, 0, -_thickness / 2) };
+        using var _ = b.Push(way);
+        if (blocks && !_far)
+        {
+            if (!Whole) Loosened(b, stones);
+            foreach (var h in _holes.Where(h => h.Point > 0))
+            {
+                var a = h.Arch;
+                stones.Voussoirs(a, _thickness, Math.Clamp(a.Half * 0.5f, 0.2f, 0.32f), p => Inside(p.X, p.Y), h.Y0 < 0.1f && a.Half > 0.6f, Rng.Key(_seed, 400 + (int)(h.X0 * 10)));
+            }
+        }
+        if (Whole || _far || ivy <= 0 || _columns.Count == 0) return;
+        float high = _columns.Max(c => c.Parts.Count == 0 ? 0 : MathF.Max(c.Parts[^1].Left, c.Parts[^1].Right)), half = _wall.Width / 2;
+        stones.Vines(-half, half, 1, ivy, _seed + 61, high, _thickness, p => Inside(p.X, p.Y));
+        if (_lod == 0 && hollow) stones.Vines(-half, half, -1, ivy * 0.5f, _seed + 62, high, _thickness, p => Inside(p.X, p.Y));
+    }
+
+    private void Loosened(MeshBuilder b, Stonework stones)
+    {
+        float Top(int i) => i < 0 || i >= _columns.Count || _columns[i].Parts.Count == 0 ? 0 : (_columns[i].Parts[^1].Left + _columns[i].Parts[^1].Right) / 2;
+        // Something is on top of a wall that stands to its full height, and a window sill is no broken edge.
+        bool Broken(int i) => i < _columns.Count && Top(i) > 0.12f && Top(i) < _columns[i].Limit - 0.1f && !_holes.Any(h => MathF.Abs(h.Y0 - Top(i)) < 0.01f && (_columns[i].X0 + _columns[i].X1) / 2 is var x && x > h.X0 && x < h.X1);
+        for (int i = 0; i < _columns.Count; i++)
+        {
+            if (!Broken(i)) continue;
+            int first = i;
+            // Slivers between the edges of windows share a block.
+            while (_columns[i].X1 - _columns[first].X0 < 0.36f && Broken(i + 1) && MathF.Abs(Top(i + 1) - Top(first)) < 0.35f) i++;
+            var seed = Rng.Key(_seed, 700 + first);
+            float x0 = _columns[first].X0, x1 = _columns[i].X1, low = Enumerable.Range(first, i - first + 1).Min(Top), limit = Enumerable.Range(first, i - first + 1).Min(k => _columns[k].Limit);
+            if (x1 - x0 < 0.16f) continue;
+            float top = Enumerable.Range(first, i - first + 1).Max(Top);
+            // Thick walls take more than one stone from front to back.
+            int deep = Math.Max(1, (int)MathF.Round(_thickness / (_lod == 0 ? 0.95f : 1.8f)));
+            for (int k = 0; k < deep; k++)
+            {
+                float high = MathF.Min(limit - 0.03f, top + 0.13f + 0.17f * Noise.Hash(1 + k * 4, first, _seed)), over = 0.05f + 0.05f * Noise.Hash(2 + k * 4, first, _seed), tilt = MathF.Min(limit - high, 0.05f * (Noise.Hash(3 + k * 4, first, _seed) - 0.5f));
+                using (b.Push(Matrix4x4.CreateTranslation(0, 0, _thickness * ((k + 0.5f) / deep - 0.5f))))
+                    stones.Through(x0 - (first > 0 ? 0.02f : 0), x1 + (i < _columns.Count - 1 ? 0.02f : 0), low - 0.14f, high, _thickness / deep + (deep == 1 ? over : over - 0.06f), tilt, Rng.Key(seed, k));
+            }
+        }
+        if (_lod > 0) return;
+        // Every other stone still sticks out where the wall broke off.
+        for (int i = 0; i < _columns.Count - 1; i++)
+        {
+            float x = _columns[i].X1, a = Top(i), c = Top(i + 1), low = MathF.Min(a, c), high = MathF.Max(a, c);
+            int side = a > c ? 1 : -1;
+            if (_holes.Any(h => MathF.Abs(h.X0 - x) < 0.3f || MathF.Abs(h.X1 - x) < 0.3f)) continue;
+            int n = 0;
+            for (float y = low + 0.42f; y < high - 0.45f; y += 0.62f, n++)
+            {
+                float reach = 0.1f + 0.13f * Noise.Hash(i, n, _seed + 6), tall = 0.26f + 0.08f * Noise.Hash(i, n, _seed + 7);
+                stones.Through(side > 0 ? x - 0.3f : x - reach, side > 0 ? x + reach : x + 0.3f, y, y + tall, _thickness + 0.05f, 0, Rng.Key(_seed, 800 + i * 20 + n));
+            }
+        }
     }
 
     /// <summary>Leaves that climb a face, thickest near the ground.</summary>
@@ -166,13 +264,21 @@ internal sealed class RuinWall
             for (int i = 0; i < nx; i++)
             {
                 if (!Grows(i, k)) continue;
-                Vector3 p = Corner(i, k), q = Corner(i + 1, k), r = Corner(i + 1, k + 1), s = Corner(i, k + 1), m = (p + q + r + s) / 4 + _wall.Out * (0.08f + 0.1f * Noise.Hash(i, k, seed + 12));
+                Vector3 p = Corner(i, k), q = Corner(i + 1, k), r = Corner(i + 1, k + 1), s = Corner(i, k + 1);
                 float u = i * cell, v = Noise.Hash(i, k, seed + 13) * 0.6f;
                 using var _ = b.Shade(tint * (0.78f + 0.4f * Noise.Hash(i, k, seed + 14)));
                 var leaf = Atlas.Leaf;
                 if (lod > 0) { b.Triangle(p, q, r, leaf.Uv(u, v), leaf.Uv(u + cell, v), leaf.Uv(u + cell, v + 0.3f)); b.Triangle(p, r, s, leaf.Uv(u, v), leaf.Uv(u + cell, v + 0.3f), leaf.Uv(u, v + 0.3f)); continue; }
-                foreach (var (a, c, shade) in new[] { (p, q, 0.7f), (q, r, 0.95f), (r, s, 1.1f), (s, p, 0.9f) })
-                    using (b.Shade(shade)) b.Triangle(a, c, m, leaf.Uv(u, v), leaf.Uv(u + cell, v), leaf.Uv(u + cell / 2, v + 0.3f));
+                // Leaves over their own shadow.
+                using (b.Shade(0.65f)) { b.Triangle(p, q, r, leaf.Uv(u, v), leaf.Uv(u + cell, v), leaf.Uv(u + cell, v + 0.3f)); b.Triangle(p, r, s, leaf.Uv(u, v), leaf.Uv(u + cell, v + 0.3f), leaf.Uv(u, v + 0.3f)); }
+                for (int n = 0; n < 3; n++)
+                {
+                    var one = Rng.Key(seed, (i * 512 + k) * 4 + n);
+                    float x = Noise.Hash(n, 1, one), y = Noise.Hash(n, 2, one);
+                    var at = Vector3.Lerp(Vector3.Lerp(p, q, x), Vector3.Lerp(s, r, x), 0.15f + 0.85f * y);
+                    at.Y = MathF.Max(at.Y, _wall.Origin.Y + ground + 0.42f);
+                    Stonework.Leaf(b, Vector3.One, at + _wall.Out * (0.07f + 0.06f * y), _wall.Out, one, 1.6f);
+                }
             }
     }
 }

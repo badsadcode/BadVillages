@@ -303,7 +303,7 @@ public sealed class Catalog
     public int Rubble() => Find("Rubble") ?? Register(new Model("Rubble", ModelKind.Prop, [new(PropMesher.Make(b => RuinMesher.Heap(b, Atlas.Stone, Vector3.Zero, 1, 0.45f, 97, 0)), 28), new(PropMesher.Make(b => RuinMesher.Heap(b, Atlas.Stone, Vector3.Zero, 1, 0.45f, 97, 1)), 130)]));
     /// <summary>A piece of the abbey, for building with it by hand; see <see cref="AbbeyKit.Names"/>. No village has them.</summary>
     public int Piece(string name) => Find("Abbey" + name) ?? Three("Abbey" + name, ModelKind.Part, 40, 120, (b, lod) => AbbeyKit.Build(b, name, Ivy, lod));
-    public int Ancient(Ancient kind) => Find("Ancient" + kind) ?? Three("Ancient" + kind, ModelKind.Part, 55, 150, (b, lod) => AncientMesher.Build(b, kind, Ivy, lod));
+    public int Ancient(Ancient kind) => Find("Ancient" + kind) ?? Three("Ancient" + kind, ModelKind.Part, 55, 150, (b, lod) => AncientMesher.Build(b, kind, Ivy, lod, Image.Color(_style.Colors["stone"])));
 
     /// <param name="water">How far the water is below the banks.</param>
     public int WaterGate(float passage, float water, bool castle = false) => Rampart(castle, $"WaterGate{(int)MathF.Round(passage * 100)}_{(int)MathF.Round(water * 100)}", (b, m, lod) => m.WaterGate(b, passage, water, lod));

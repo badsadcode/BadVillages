@@ -24,19 +24,20 @@ public static class AncientMesher
     /// <summary>Half the ground it covers.</summary>
     public static Vector2 Half(Ancient kind) => kind switch { Ancient.Temple => new(6.2f, 9.6f), Ancient.Rotunda => new(5.6f, 5.6f), Ancient.StoneCircle => new(8.4f, 8.4f), Ancient.Abbey => new(8.2f, 9.9f), _ => new(8, 9.4f) };
 
-    public static void Build(MeshBuilder b, Ancient kind, Vector3 leaf, int lod)
+    public static void Build(MeshBuilder b, Ancient kind, Vector3 leaf, int lod, Vector3? stone = null)
     {
+        var stones = new Stonework(b, leaf, lod, stone is { } color ? Stonework.Match(color) : null);
         switch (kind)
         {
-            case Ancient.Temple: Temple(b, leaf, lod); break;
+            case Ancient.Temple: Temple(b, stones, leaf, lod); break;
             case Ancient.Rotunda: Rotunda(b, leaf, lod); break;
             case Ancient.StoneCircle: Circle(b, lod); break;
             case Ancient.Abbey: AbbeyKit.Abbey(b, leaf, lod); break;
-            default: Pyramid(b, leaf, lod); break;
+            default: Pyramid(b, stones, leaf, lod); break;
         }
     }
 
-    private static void Temple(MeshBuilder b, Vector3 leaf, int lod)
+    private static void Temple(MeshBuilder b, Stonework stones, Vector3 leaf, int lod)
     {
         const float x = 4.7f, z = 8, high = 4.7f;
         const int across = 6, along = 9;
@@ -74,6 +75,7 @@ public static class AncientMesher
             var stone = Skins.Of(Atlas.Stone);
             var cella = new RuinWall(part, t, holes, at => 0.5f + 1.5f * MathF.Max(0, Noise.Value(at * 0.4f + (int)face * 3, 2, 620) + 0.25f) + (face == Face.Back ? 0.9f : 0), _ => 3.6f, Crumble.Steps, (ulong)(621 + (int)face), lod);
             cella.Build(b, stone.Tinted(Marble), stone.Tinted(Marble * 0.85f), stone.Tinted(Marble * 0.9f));
+            cella.Dress(b, stones, true, 0.6f);
             cella.Ivy(b, leaf, (ulong)(630 + (int)face), 0.5f, lod);
         }
         b.Box(Atlas.Stone, new(-0.7f, floor, -4.1f), new(0.7f, floor + 0.9f, -2.8f));
@@ -127,7 +129,7 @@ public static class AncientMesher
         Rock(b, new(0, 0.3f, 1), new(1.3f, 0.45f, 0.6f), 746, 0, lod);
     }
 
-    private static void Pyramid(MeshBuilder b, Vector3 leaf, int lod)
+    private static void Pyramid(MeshBuilder b, Stonework stones, Vector3 leaf, int lod)
     {
         const int tiers = 4;
         const float tall = 1.45f, first = 7.6f, back = 1.55f, stair = 1.7f;
@@ -142,6 +144,7 @@ public static class AncientMesher
                 float worn = Noise.Hash(i, (int)face, 801) * 4;
                 var side = new RuinWall(part, t, [], at => tall + 0.12f - 1.3f * MathF.Max(0, Noise.Value(at * 0.45f + worn, i * 2.7f, (ulong)(802 + (int)face)) - 0.25f), _ => tall, Crumble.Steps, (ulong)(810 + i * 4 + (int)face), lod, i == 0 ? -Deep : -0.1f);
                 side.Build(b, stone.Tinted(new(0.95f, 0.93f, 0.82f)), stone.Tinted(new(0.6f)), stone.Tinted(new(0.85f)));
+                side.Dress(b, stones, true, 0.35f, false);
                 side.Ivy(b, leaf, (ulong)(830 + i * 4 + (int)face), 0.6f, lod);
             }
             float inner = half - t + 0.05f, y = low + tall - 0.12f;
@@ -165,6 +168,7 @@ public static class AncientMesher
             Hole[] holes = face == Face.Front ? [new(-0.6f, 0.6f, 0, 2)] : [];
             var shrine = new RuinWall(part, w, holes, at => face == Face.Front ? 3 : 1.7f + 1.1f * Noise.Value(at * 0.8f, (int)face * 3, 860), _ => 2.6f, Crumble.Steps, (ulong)(861 + (int)face), lod);
             shrine.Build(b, stone.Tinted(new(0.95f, 0.93f, 0.82f)), stone.Tinted(new(0.75f)), stone.Tinted(new(0.85f)));
+            shrine.Dress(b, stones, true, 0.6f);
             shrine.Ivy(b, leaf, (ulong)(870 + (int)face), 0.58f, lod);
         }
     }

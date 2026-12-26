@@ -30,7 +30,7 @@ What a facade can have is listed per style in the `facade` block of its JSON: ti
 `BuildingPlan.Decay` has three stages, not a sliding scale: copies share a mesh, so each stage of a house is another model and another draw call.
 
 - `Planner.Ruins.cs` runs last. It picks what falls, with dice of its own, and only swaps, adds and removes instances, so ruins never move anything. `Catalog.Ruin` makes the model of a stage when it is first needed.
-- `Collapse` says how high the walls still stand at any place of a building. `RuinWall` cuts one wall down to that: upright strips with a height each, so holes, broken edges and ends are all the same thing. `Crumble` is how a material breaks, and `Skin` is what covers a face.
+- `Collapse` says how high the walls still stand at any place of a building. `RuinWall` cuts one wall down to that: upright strips with a height each, so holes, broken edges and ends are all the same thing. `Crumble` is how a material breaks, and `Skin` is what covers a face. `RuinWall.Dress` then adds what `Stonework` makes: blocks along the broken top, stones around arches (a `Hole` with a `Point`), and hanging ivy. Blocks take their colour from `Stonework.Match`, so they follow the style and any material somebody picked.
 - `RuinMesher` builds what is left from the same plan as `BuildingMesher`. A new kind of building works by itself if it is a `HallPlan`; anything else needs a branch in `Build`, or has to be left out in `Fits`.
 - City walls are in `RampartRuins.cs`. Each end of a panel stands at one of three heights, and `Planner.Fallen` gives the same answer to both panels that meet there.
 

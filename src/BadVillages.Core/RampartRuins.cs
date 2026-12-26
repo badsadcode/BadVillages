@@ -20,6 +20,23 @@ internal sealed partial class RampartMesher
         return (stones.Tinted(new(0.93f, 0.95f, 0.88f)), stones.Tinted(new(0.8f)), Crumble.Steps);
     }
 
+    /// <summary>For heaps, which are painted in the style's own stone.</summary>
+    private Vector3 Fallen
+    {
+        get
+        {
+            Vector3 wall = Atlas.MasonryColor(kind, style), stone = Image.Color(style.Colors["stone"]);
+            return kind == CityWall.Brick ? new(MathF.Pow(wall.X / stone.X, 2.2f), MathF.Pow(wall.Y / stone.Y, 2.2f), MathF.Pow(wall.Z / stone.Z, 2.2f)) : Vector3.One;
+        }
+    }
+
+    /// <summary>What masons made of a wall, in its own stone. Banks of earth only get the ivy.</summary>
+    private void Dress(MeshBuilder b, RuinWall wall, Vector3 leaf, Crumble crumble, int lod)
+    {
+        if (crumble == Crumble.Splinters) return;
+        wall.Dress(b, new Stonework(b, leaf, lod, Stonework.Match(Atlas.MasonryColor(kind, style)) * (kind == CityWall.Brick ? 0.8f : 1)), crumble == Crumble.Steps, 0.5f);
+    }
+
     /// <param name="left">Step at the -X end, from 0 for whole to 2.</param>
     public void RuinedPanel(MeshBuilder b, int left, int right, Vector3 leaf, int lod)
     {
@@ -46,6 +63,7 @@ internal sealed partial class RampartMesher
         float Top(float at) => _walk * Share(at) + _walk * 0.22f * Rough(at);
         var standing = new RuinWall(wall, _half * 2, [], Top, _ => _walk, crumble, seed, lod, -Deep);
         standing.Build(b, outside, outside, core);
+        Dress(b, standing, leaf, crumble, lod);
         standing.Ivy(b, leaf, seed + 40, 0.52f, lod);
         // The parapet goes first.
         if (_jut == 0 && kind != CityWall.Fieldstone && left != right && lod < 2)
@@ -55,7 +73,7 @@ internal sealed partial class RampartMesher
         }
         if (left + right < 2 || lod == 2) return;
         var strip = kind == CityWall.Timber ? Atlas.Boards : Atlas.Stone;
-        foreach (int s in (int[])[1, -1]) RuinMesher.Heap(b, strip, new(s * 0.7f, 0, s * (_half + 0.5f)), 1.05f, 0.6f, seed + (ulong)(s + 3), lod);
+        foreach (int s in (int[])[1, -1]) RuinMesher.Heap(b, strip, new(s * 0.7f, 0, s * (_half + 0.5f)), 1.05f, 0.6f, seed + (ulong)(s + 3), lod, Fallen);
     }
 
     /// <summary>A corner where the wall has come down.</summary>
@@ -91,11 +109,12 @@ internal sealed partial class RampartMesher
             Hole[] holes = back ? [new(-0.45f, 0.45f, 0, 2)] : front || (Face)i == Face.Right && !round ? [new(-0.16f, 0.16f, 2.2f, 3.3f)] : [];
             var standing = new RuinWall(part, t, holes, x => wall.At(x, 0, -t / 2) is var p ? fall.At(new(p.X, p.Z)) : 0, _ => full, crumble, (ulong)(520 + i), lod, -Deep);
             standing.Build(b, outside, outside, core, !round || !standing.Whole);
+            Dress(b, standing, leaf, crumble, lod);
             standing.Ivy(b, leaf, (ulong)(540 + i), 0.5f, lod);
         }
         float inner = half - t * 0.5f;
         if (round) b.Lathe([new(inner, 0.02f), new(0, 0.35f)], HutMesher.Sides, Atlas.Soil); else b.Box(Atlas.Soil, new(-inner, -0.3f, -inner), new(inner, 0.1f, inner), Sides.Top);
-        if (lod < 2) { RuinMesher.Heap(b, Atlas.Stone, new(0.5f, 0.08f, 0.6f), 0.85f, 0.6f, 77, lod); RuinMesher.Heap(b, Atlas.Stone, new(-0.7f, 0.08f, 0.1f), 0.6f, 0.4f, 78, lod); }
+        if (lod < 2) { RuinMesher.Heap(b, Atlas.Stone, new(0.5f, 0.08f, 0.6f), 0.85f, 0.6f, 77, lod, Fallen); RuinMesher.Heap(b, Atlas.Stone, new(-0.7f, 0.08f, 0.1f), 0.6f, 0.4f, 78, lod, Fallen); }
     }
 
     /// <summary>Both sides of a gate, the arch between them gone. The way through stays free.</summary>
@@ -120,6 +139,7 @@ internal sealed partial class RampartMesher
             // The beginning of the arch hangs on where the wall is high enough.
             var left = new RuinWall(wall, z * 2, [], x => stands * (1 + 0.16f * Noise.Value(x * 1.3f, s * 4, 88)) - 0.5f * MathF.Max(0, -s * x) / jamb, _ => full, crumble, (ulong)(560 + s), lod, -Deep);
             left.Build(b, outside, outside, core);
+            Dress(b, left, leaf, crumble, lod);
             left.Ivy(b, leaf, (ulong)(570 + s), 0.55f, lod);
             if (lod < 2 && stands > 3.4f && kind != CityWall.Timber)
                 for (int i = 0; i < 3; i++)

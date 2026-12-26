@@ -38,7 +38,7 @@ public class RuinTests
         {
             var meshes = Enumerable.Range(0, 3).Select(lod => PropMesher.Make(b => AncientMesher.Build(b, kind, Vector3.One * 0.5f, lod))).ToList();
             Assert.All(meshes, m => VillageTests.CheckMesh(kind + " " + style.Id, m));
-            Assert.InRange(meshes[0].TriangleCount, 100, kind == Ancient.Abbey ? 32_000 : 8000);
+            Assert.InRange(meshes[0].TriangleCount, 100, kind == Ancient.Abbey ? 32_000 : 13_000);
             Assert.InRange(meshes[2].TriangleCount, 20, kind == Ancient.Abbey ? 4000 : 1500);
             var half = AncientMesher.Half(kind);
             Assert.All(meshes[0].Vertices, v => Assert.True(MathF.Abs(v.Position.X) <= half.X + 0.05f && MathF.Abs(v.Position.Z) <= half.Y + 0.05f, $"{kind} reaches {v.Position}"));
@@ -68,6 +68,20 @@ public class RuinTests
         {
             var mesh = PropMesher.Make(b => AbbeyKit.Build(b, name, Vector3.One, 0));
             Assert.DoesNotContain(mesh.Vertices, v => MathF.Abs(v.Position.X) < 0.75f && v.Position.Y is > 0.4f and < 2.2f);
+        }
+    }
+
+    [Theory, InlineData("highland"), InlineData("medieval"), InlineData("mediterranean")]
+    public void PeopleCanWalkIntoRuinedChurches(string style)
+    {
+        foreach (float decay in new[] { 0.5f, 1 })
+        {
+            var village = Village.Generate(new VillageRecipe { Seed = 3, Style = style, Ruins = 1, Decay = decay, Landmark = Landmark.Chapel }, 512);
+            foreach (var m in village.Models.Where(m => m.Plan is { Kind: BuildingKind.Chapel, Decay: Decay.Broken or Decay.Ruined }))
+            {
+                float front = m.Plan!.Half.Y, back = front - m.Plan.TowerWidth;
+                Assert.DoesNotContain(m.Lods[0].Mesh.Vertices, v => MathF.Abs(v.Position.X) < 0.35f && v.Position.Y is > 0.5f and < 1.85f && (MathF.Abs(v.Position.Z - front) < 0.7f || MathF.Abs(v.Position.Z - back) < 0.7f));
+            }
         }
     }
 
@@ -156,7 +170,7 @@ public class RuinTests
             bool ruin = m.Plan is { Decay: not Decay.None } || m.Name.Contains("Ruin") || m.Name.EndsWith("Broken");
             if (!ruin) continue;
             for (int i = 1; i < m.Lods.Count; i++) Assert.True(m.Lods[i].Mesh.TriangleCount <= m.Lods[i - 1].Mesh.TriangleCount, $"{m.Name} LOD{i} is no cheaper");
-            Assert.InRange(m.Lods[0].Mesh.TriangleCount, 2, village.Recipe.Detail == HouseDetail.Wonky ? 14_000 : 5500);
+            Assert.InRange(m.Lods[0].Mesh.TriangleCount, 2, village.Recipe.Detail == HouseDetail.Wonky ? 20_000 : m.Name.StartsWith("Chapel") || m.Name.StartsWith("Keep") ? 11_000 : 7500);
             Assert.InRange(m.Lods[^1].Mesh.TriangleCount, 2, 1500);
         }
     }

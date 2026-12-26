@@ -164,7 +164,7 @@ public sealed record Materials
             Vector3 average = Patterns.Average(grass), dry = Image.Color(style.Colors["grassDry"]) - Image.Color(style.Colors["grass"]);
             (colors["grass"], colors["grassDry"]) = (Hex(average), Hex(average + dry * 0.5f));
         }
-        Set(Surface.Wall, "wall"); Set(Surface.Boards, "boards"); Set(Surface.Stone, "stone"); Set(Surface.Roof, "roof0"); Set(Surface.Roof2, "roof1");
+        Set(Surface.Wall, "wall"); Set(Surface.Boards, "boards"); Set(Surface.Stone, "stone"); Set(Surface.Masonry, "masonry"); Set(Surface.Roof, "roof0"); Set(Surface.Roof2, "roof1");
         Set(Surface.Timber, "wood"); Set(Surface.Earth, "dirt"); Set(Surface.Paving, "paving");
         return style with { Colors = colors };
 

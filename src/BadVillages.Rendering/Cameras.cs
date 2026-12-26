@@ -117,7 +117,7 @@ public static class Cameras
             case "ancient":
                 if (plan.Ancients.Count == 0) goto case "overview";
                 var site = plan.Ancients[0].Area;
-                return Clear(site.Center, t.RangeIn(site).Max + 2.4f, from x in new[] { 8f, -8 } from far in new[] { 13f, 10 } select site.ToWorld(x, site.Half.Y + far));
+                return Clear(site.Center, t.RangeIn(site).Max + 2.4f, from x in new[] { -8f, 8 } from far in new[] { 9f, 13 } select site.ToWorld(x, site.Half.Y + far));
             default: throw new ArgumentException($"Unknown view '{name}'. Available: {string.Join(", ", Names)}.");
         }
 

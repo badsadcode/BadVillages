@@ -38,6 +38,7 @@
                   </StackPanel>
                   <CheckBox x:Name="InteriorsBox" Content="Buildings to walk into" ToolTip.Tip="One GLB per building with rooms, doors and furniture. With &quot;The one shown&quot;, only that building" />
                   <CheckBox x:Name="SlotsBox" Margin="24,0,0,0" IsEnabled="{Binding #InteriorsBox.IsChecked}" Content="Without furniture, only its places" ToolTip.Tip="For games that bring their own furniture. Every piece and fire stays as an empty node that says what it is and how large it may be" />
+                  <CheckBox x:Name="KitBox" Content="Pieces to build ruins with" ToolTip.Tip="Arches, walls, columns, steps, paving and rubble of a ruined abbey, one GLB each, in a folder of their own" />
                   <Button x:Name="ExportNowButton" Classes="primary" Content="Choose folder and export" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" ToolTip.Tip="Ctrl+E" />
                 </StackPanel>
               </Flyout>
@@ -135,6 +136,14 @@
               <ComboBoxItem Content="The whole place" /><ComboBoxItem Content="Only the castle" /><ComboBoxItem Content="All but the castle" />
             </ComboBox>
           </Grid>
+          <TextBlock Text="Ancient places" Classes="muted" Margin="2,8,0,0" ToolTip.Tip="Which may stand on free land. How many is a slider under Ruins" />
+          <WrapPanel ItemSpacing="7" Margin="2,0,0,0">
+            <CheckBox x:Name="AbbeyBox" Content="Abbey" ToolTip.Tip="A church without a roof, with a great window, arches and a broken tower" />
+            <CheckBox x:Name="TempleBox" Content="Temple" />
+            <CheckBox x:Name="RotundaBox" Content="Round temple" />
+            <CheckBox x:Name="CircleBox" Content="Stone circle" />
+            <CheckBox x:Name="PyramidBox" Content="Pyramid" />
+          </WrapPanel>
           <TextBlock Classes="group" Text="Seed" />
           <Grid ColumnDefinitions="*,Auto,Auto">
             <NumericUpDown x:Name="SeedBox" Minimum="0" Maximum="999999999" FormatString="0" ShowButtonSpinner="False" MinWidth="0" />

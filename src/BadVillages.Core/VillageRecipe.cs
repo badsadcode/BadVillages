@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 21;
+    public const int CurrentVersion = 22;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -171,6 +171,8 @@ public sealed record VillageRecipe
     public float Decay { get; init; } = 0.6f;
     /// <summary>Temples and stone circles that are much older than the village.</summary>
     public float Ancient { get; init; }
+    /// <summary>Which ones. Those that were not asked for never stand.</summary>
+    public AncientKinds AncientKinds { get; init; } = AncientKinds.All;
 
     public float Fences { get; init; } = 0.85f;
     public float FenceVariety { get; init; } = 0.5f;
@@ -275,6 +277,8 @@ public sealed record VillageRecipe
         if (node is JsonObject furnished && furnished["version"] is JsonValue z && z.TryGetValue(out int then) && then < 20 && !furnished.ContainsKey("styleFurniture")) furnished["styleFurniture"] = false;
         var recipe = node.Deserialize<VillageRecipe>(Json) ?? throw new FormatException("The recipe is empty.");
         if (recipe.Version > CurrentVersion) throw new FormatException($"This recipe was saved by a newer BadVillages (format {recipe.Version}).");
+        // There was no abbey before, and its place would go to it from something else.
+        if (recipe.Version < 22) recipe = recipe with { AncientKinds = AncientKinds.All & ~AncientKinds.Abbey };
         return recipe.Checked() with { Version = CurrentVersion };
     }
 
@@ -291,6 +295,7 @@ public sealed record VillageRecipe
         foreach (var fence in new[] { YardFence, FarmFence, ChapelFence }.OfType<FenceKind>()) if (!Enum.IsDefined(fence)) throw new FormatException($"Unknown fence '{fence}'.");
         if (!Enum.IsDefined(Shape)) throw new FormatException($"Unknown shape '{Shape}'.");
         if (!Enum.IsDefined(Paving)) throw new FormatException($"Unknown paving '{Paving}'.");
+        if ((AncientKinds & ~AncientKinds.All) != 0) throw new FormatException($"Unknown ancient places '{AncientKinds}'.");
         if (!Enum.IsDefined(RuinsIn)) throw new FormatException($"Unknown place of ruins '{RuinsIn}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");

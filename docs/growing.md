@@ -36,6 +36,8 @@ What a facade can have is listed per style in the `facade` block of its JSON: ti
 
 Ancient places have no sound version. Add one to `Ancient` and to `AncientMesher`: `Half` is the ground it covers, and its foundation has to reach 2.2 m down for slopes.
 
+The abbey is put together in `AbbeyKit.cs` from the same calls that make its single pieces, so a new piece is one line in `Pieces`. `Stonework` lays the stones: `Wall` takes a function that says how high the wall still stands, and the arches in it. Courses are moved so that one begins where an arch does, and blocks are cut straight behind the stones of the arch, which cover the difference.
+
 ## New shapes
 
 A shape is a method in `Sketcher` that returns a `Sketch`, a name in `VillageShape` and an icon in the app. The planner, the export and the drawing tools need no change. Streams, bridges and the watermill are in `Planner.Streams.cs`; the order of its steps in `Planner.Run` matters and is explained at the top of the file. A moat around a castle is already a stream that ends where it starts.

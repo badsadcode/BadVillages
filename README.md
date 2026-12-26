@@ -214,9 +214,19 @@ Any village, castle or city wall can fall into ruin, in every style. **Ruins** i
 
 Ruins only swap models. Plots, streets and ground stay those of the sound village, so the same seed gives the place before and after. Ruins are open and hollow: walk in through the door or over the wall. They have no separate interior.
 
-**Ancient ruins** are something else: places much older than the village, on free land around it. There are a temple with half its columns standing, a round one with an altar, a circle of standing stones, and a stepped pyramid with a shrine on top. The layout file lists where they are, under `ancients`.
+**Ancient ruins** are something else: places much older than the village, on free land around it. There are a temple with half its columns standing, a round one with an altar, a circle of standing stones, a stepped pyramid with a shrine on top, and the abbey below. Tick the ones that may stand under **Ancient places** (`--ancientkinds abbey,temple`). The layout file lists where they are, under `ancients`.
 
     badvillages export --shape castle --ruins 0.75 --decay 0.55 --ruinsin castle --ancient 2 --style highland --seed 4 --out ruins
+
+### A ruined abbey, and its pieces
+
+![A ruined abbey, and five of the pieces it is made of](docs/images/abbey.jpg)
+
+The abbey has lost its roof but not its great window. An arcade runs along one side, a broken bell tower stands on the other, and there are pillars, an altar and what is left of the floor in between. Every stone is modelled, with worn edges, and the ivy hangs from the top of the walls in single leaves. You can walk in under the arches.
+
+The same stonework comes as 24 single pieces, to build ruins of your own in a game engine: arches, doorways, the window, walls, piers, columns, steps, paving, rubble and loose stones. Wall pieces are 4 m wide and 0.8 m thick (the window is 8 m by 0.95 m), and stand on y = 0 with their middle at the origin. They share the texture of the village they were exported with. In the app, tick **Pieces to build ruins with** in the export menu, or:
+
+    badvillages kit --style highland --out ruin-kit
 
 ### A gród
 
@@ -322,7 +332,7 @@ Seed 767765, default settings, one atlas material and one ground material (water
 | Draw calls, merged layout | 17 | 17 |
 | Draw calls with neither | 1,260 | 1,264 |
 
-Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A ruin is open on both sides, so it has more: usually 800 to 3,000, and up to 5,500 for a large tavern. Ruins of wonky houses take up to 14,000. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A port village is about 210,000 triangles and a port town 250,000, both in under 90 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
+Shadows add their own draw calls. A house is about 320 to 1,400 triangles at LOD0, depending on its facade, a round hut about 290, and a tavern up to 1,750. A ruin is open on both sides, so it has more: usually 800 to 3,000, and up to 5,500 for a large tavern. Ruins of wonky houses take up to 14,000. The abbey is the most expensive model of all, with 30,000 triangles up close, 9,000 from 55 m and 4,000 from 150 m. Its pieces have 26 to 2,300, and the window 6,000. A stream adds about 8,500 triangles at LOD0, mostly ground, since its banks need finer ground. A city wall adds about 12,000 to 40,000 around a town, and 5 or more draw calls. A sea with its harbour adds about 15,000, and about 20 draw calls. A port village is about 210,000 triangles and a port town 250,000, both in under 90 draw calls. A gród of 38 homes is about 150,000 triangles in 65 to 70 draw calls, and takes about 3 s to generate from a cold start where a village takes 1.7 s. A village takes about 0.3 to 0.4 s to generate once warm.
 
 ## Known limits
 

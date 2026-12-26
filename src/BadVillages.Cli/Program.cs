@@ -44,6 +44,7 @@ static int Run(string[] args)
     if (options.Remove("machicolations", out var corbels)) recipe = recipe with { Machicolations = corbels is "yes" or "no" ? corbels == "yes" : throw new FormatException("--machicolations is yes or no.") };
     if (options.Remove("stylefurniture", out var pieces)) recipe = recipe with { StyleFurniture = pieces is "yes" or "no" ? pieces == "yes" : throw new FormatException("--stylefurniture is yes or no.") };
     if (options.Remove("ruinsin", out var fallen)) recipe = recipe with { RuinsIn = Enum.TryParse<RuinPlace>(fallen, true, out var where) && Enum.IsDefined(where) ? where : throw new FormatException("--ruinsin is everywhere, castle or village.") };
+    if (options.Remove("ancientkinds", out var sites)) recipe = recipe with { AncientKinds = Enum.TryParse<AncientKinds>(sites, true, out var old) && (old & ~AncientKinds.All) == 0 ? old : throw new FormatException("--ancientkinds is all, or a list like abbey,temple of: temple, rotunda, stonecircle, pyramid, abbey.") };
     if (options.Remove("lighthouse", out var light)) recipe = recipe with { Lighthouse = light is "yes" or "no" ? light == "yes" : throw new FormatException("--lighthouse is yes or no.") };
     foreach (var p in VillageParameters.All)
         if (options.Remove(p.Key, out var value))
@@ -85,6 +86,12 @@ static int Run(string[] args)
             files = [.. files.Distinct()];
             Stats(village);
             Console.WriteLine($"Wrote {files.Count} files, {files.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
+            return 0;
+        case "kit":
+            var parts = AbbeyKit.Names.Select(village.Plan.Catalog.Piece).ToList();
+            var made = Exporter.WriteModels(village, folder, parts);
+            foreach (int piece in parts) Console.WriteLine($"    {village.Models[piece].Name,-20} {string.Join(" / ", village.Models[piece].Lods.Select(l => l.Mesh.TriangleCount))}");
+            Console.WriteLine($"Wrote {parts.Count} parts, {made.Count} files, {made.Sum(f => new FileInfo(f).Length) / 1e6:0.0} MB, to {Path.GetFullPath(folder)}");
             return 0;
         case "render":
             Render(village, folder, views, size, int.Parse(level), Enum.Parse<ViewMode>(mode, true));
@@ -134,6 +141,7 @@ static void Render(Village village, string folder, string views, string size, in
     {
         // A model's name works as a view too, and a building's inside with a word behind it.
         var words = name.Split(':');
+        if (AbbeyKit.Names.FirstOrDefault(n => ("Abbey" + n).Equals(words[0], StringComparison.OrdinalIgnoreCase)) is { } part) village.Plan.Catalog.Piece(part);
         int model = village.Models.ToList().FindIndex(m => m.Name.Equals(words[0], StringComparison.OrdinalIgnoreCase));
         ViewScene scene;
         Vector3 eye, target;
@@ -210,13 +218,14 @@ static void Help()
           render   PNG pictures.  --views {string.Join(',', Cameras.Names)},HouseA,HouseA:ground  --size-px 1600x900  --lod 0  --mode shaded|wireframe|levels
           sheet    Every model at every level of detail, and the texture atlas
 
+          kit      Pieces of a ruined abbey to build with by hand, a GLB for each: arches, walls, columns, steps, paving, rubble
           texture  A generated surface as a colour picture and a normal map that repeat.  --material bricks,color=#a05040  --textures 1024
 
                    A building's inside: HouseA:open, HouseA:ground and HouseA:upper (or Keep:1, Keep:2) without what is above, HouseA:indoors from within
 
         Every command takes --out <folder>, --recipe <file>, --name, --seed, --settlement hamlet|village|town, --style {string.Join('|', BuildingStyle.All.Select(s => s.Id))}, --look rich|simple, --landmark none|chapel|windmill|both, --trades none|smithy|tavern|all, --citywall {string.Join('|', Enum.GetNames<CityWall>()).ToLowerInvariant()}, --castlewall {string.Join('|', Enum.GetNames<CityWall>().Skip(1)).ToLowerInvariant()}, --detail {string.Join('|', Enum.GetNames<HouseDetail>()).ToLowerInvariant()}, --houses {string.Join('|', Enum.GetNames<HomeShape>()).ToLowerInvariant()},
         --yardfence, --farmfence, --chapelfence style|{string.Join('|', Enum.GetNames<FenceKind>()).ToLowerInvariant()},
-        --shape street|crossroads|ring|longgreen|market|shore|grod|port|castle|fortress|drawn (drawn takes the lines from the recipe file), --streets usual|earth|cobbles|logs, --stream yes|no, --sea yes|no (shore, grod and port always have one), --lighthouse yes|no (only beside a quay), --moat yes|no (only around a fortress), --machicolations yes|no (on walls of ashlar and brick), --stylefurniture yes|no (or the same in every style), --ruinsin everywhere|castle|village (which part --ruins and --decay are about), and:
+        --shape street|crossroads|ring|longgreen|market|shore|grod|port|castle|fortress|drawn (drawn takes the lines from the recipe file), --streets usual|earth|cobbles|logs, --stream yes|no, --sea yes|no (shore, grod and port always have one), --lighthouse yes|no (only beside a quay), --moat yes|no (only around a fortress), --machicolations yes|no (on walls of ashlar and brick), --stylefurniture yes|no (or the same in every style), --ruinsin everywhere|castle|village (which part --ruins and --decay are about), --ancientkinds all, or a list of temple,rotunda,stonecircle,pyramid,abbey, and:
 
         """);
     Console.WriteLine($"""

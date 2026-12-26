@@ -4,7 +4,11 @@ using static BadVillages.Core.Shapes;
 namespace BadVillages.Core;
 
 /// <summary>Places nobody in the village has built, and nobody remembers who did.</summary>
-public enum Ancient { Temple, Rotunda, StoneCircle, Pyramid }
+public enum Ancient { Temple, Rotunda, StoneCircle, Pyramid, Abbey }
+
+/// <summary>Which of them may stand around a village.</summary>
+[Flags]
+public enum AncientKinds { None = 0, Temple = 1, Rotunda = 2, StoneCircle = 4, Pyramid = 8, Abbey = 16, All = Temple | Rotunda | StoneCircle | Pyramid | Abbey }
 
 /// <summary>
 /// Temples, stone circles and stepped pyramids, much older than the village. They were never whole here: each is modelled as the ruin it is.
@@ -18,7 +22,7 @@ public static class AncientMesher
     private static readonly Vector3 Marble = new(0.86f, 0.83f, 0.74f);
 
     /// <summary>Half the ground it covers.</summary>
-    public static Vector2 Half(Ancient kind) => kind switch { Ancient.Temple => new(6.2f, 9.6f), Ancient.Rotunda => new(5.6f, 5.6f), Ancient.StoneCircle => new(8.4f, 8.4f), _ => new(8, 9.4f) };
+    public static Vector2 Half(Ancient kind) => kind switch { Ancient.Temple => new(6.2f, 9.6f), Ancient.Rotunda => new(5.6f, 5.6f), Ancient.StoneCircle => new(8.4f, 8.4f), Ancient.Abbey => new(8.2f, 9.9f), _ => new(8, 9.4f) };
 
     public static void Build(MeshBuilder b, Ancient kind, Vector3 leaf, int lod)
     {
@@ -27,6 +31,7 @@ public static class AncientMesher
             case Ancient.Temple: Temple(b, leaf, lod); break;
             case Ancient.Rotunda: Rotunda(b, leaf, lod); break;
             case Ancient.StoneCircle: Circle(b, lod); break;
+            case Ancient.Abbey: AbbeyKit.Abbey(b, leaf, lod); break;
             default: Pyramid(b, leaf, lod); break;
         }
     }

@@ -152,9 +152,9 @@ public sealed partial class Planner
     private void PlaceAncients()
     {
         int wanted = (int)_recipe.Ancient;
-        if (wanted == 0) return;
+        if (wanted == 0 || _recipe.AncientKinds == AncientKinds.None) return;
         var rng = Stream(8300);
-        var kinds = Enum.GetValues<Ancient>().OrderBy(k => Noise.Hash((int)k, 1, Rng.Key(_seed, 8301))).ToArray();
+        var kinds = Enum.GetValues<Ancient>().Where(k => ((int)_recipe.AncientKinds >> (int)k & 1) != 0).OrderBy(k => Noise.Hash((int)k, 1, Rng.Key(_seed, 8301))).ToArray();
         var solids = _plan.Ramparts.SelectMany(r => r.Solids()).ToList();
         for (int n = 0; n < wanted; n++)
         {
@@ -164,14 +164,15 @@ public sealed partial class Planner
                 var kind = kinds[(n + turn) % kinds.Length];
                 var half = AncientMesher.Half(kind);
                 Obb? best = null;
-                float least = 1.7f;
-                for (int attempt = 0; attempt < 400; attempt++)
+                // The abbey is large, but its foundation is deep.
+                float steep = kind switch { Ancient.StoneCircle => 0.8f, Ancient.Abbey => 1.95f, _ => 1.6f }, least = MathF.Max(steep, 1.6f) + 0.1f;
+                for (int attempt = 0; attempt < (kind == Ancient.Abbey ? 3000 : 400); attempt++)
                 {
                     float room = _terrain.Size / 2 - 3;
                     var area = new Obb(new Vector2(rng.Signed(), rng.Signed()) * room, half, rng.Range(0, MathF.Tau));
                     var (low, high) = _terrain.RangeIn(area);
                     float score = high - low - 0.02f * high;
-                    if (high - low > (kind == Ancient.StoneCircle ? 0.8f : 1.6f) || score >= least || !Empty(area)) continue;
+                    if (high - low > steep || score >= least || !Empty(area)) continue;
                     (best, least) = (area, score);
                 }
                 if (best is not { } place) continue;

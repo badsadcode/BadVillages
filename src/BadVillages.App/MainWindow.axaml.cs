@@ -116,6 +116,7 @@ public sealed partial class MainWindow : Window
         StreamBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("stream", r => r with { Stream = StreamBox.IsChecked == true }); };
         FurnitureBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("furniture", r => r with { StyleFurniture = FurnitureBox.IsChecked == true }); };
         LightBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("lighthouse", r => r with { Lighthouse = LightBox.IsChecked == true }); };
+        foreach (var (box, kind) in Sites) box.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("ancientkinds", r => r with { AncientKinds = box.IsChecked == true ? r.AncientKinds | kind : r.AncientKinds & ~kind }); };
         RuinList.SelectionChanged += (_, _) => { if (!_updating && RuinList.SelectedIndex >= 0) _session.Edit("ruinsin", r => r with { RuinsIn = (RuinPlace)RuinList.SelectedIndex }); };
         MoatBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("moat", r => r with { Moat = MoatBox.IsChecked == true }); };
         CorbelBox.IsCheckedChanged += (_, _) => { if (!_updating) _session.Edit("machicolations", r => r with { Machicolations = CorbelBox.IsChecked == true }); };
@@ -270,6 +271,7 @@ public sealed partial class MainWindow : Window
         RichBox.IsChecked = r.Look == Look.Rich;
         FurnitureBox.IsChecked = r.StyleFurniture;
         RuinList.SelectedIndex = (int)r.RuinsIn;
+        foreach (var (box, kind) in Sites) box.IsChecked = r.AncientKinds.HasFlag(kind);
         SmithyBox.IsChecked = r.Trades.HasFlag(Trades.Smithy);
         TavernBox.IsChecked = r.Trades.HasFlag(Trades.Tavern);
         WallList.SelectedIndex = (int)r.CityWall;
@@ -487,12 +489,14 @@ public sealed partial class MainWindow : Window
         Status($"Saved {string.Join(" and ", written.Select(Path.GetFileName))}. It repeats every {Patterns.TileMetres(material).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} m");
     }
 
+    private (CheckBox Box, AncientKinds Kind)[] Sites => [(AbbeyBox, AncientKinds.Abbey), (TempleBox, AncientKinds.Temple), (RotundaBox, AncientKinds.Rotunda), (CircleBox, AncientKinds.StoneCircle), (PyramidBox, AncientKinds.Pyramid)];
+
     private async Task Export()
     {
         bool modelsOnly = ModelsOnlyOption.IsChecked == true, ground = GroundBox.IsChecked == true;
         int which = ModelsBox.SelectedIndex;
-        bool inside = InteriorsBox.IsChecked == true, slots = SlotsBox.IsChecked == true;
-        if (modelsOnly && which == 0 && !inside) which = 1;
+        bool inside = InteriorsBox.IsChecked == true, slots = SlotsBox.IsChecked == true, kit = KitBox.IsChecked == true;
+        if (modelsOnly && which == 0 && !inside && !kit) which = 1;
         if (which == 3 && _shown == "") { Status("Pick a model above the 3D view first, then export \"The one shown\"."); return; }
         var layout = MergedOption.IsChecked == true ? VillageLayout.Merged : VillageLayout.Instanced;
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Choose a folder for the GLB files", SuggestedStartLocation = await StartFolder() });
@@ -510,6 +514,7 @@ public sealed partial class MainWindow : Window
             string folderForModels = modelsOnly ? folder : Path.Combine(folder, "models");
             if (models.Count > 0) files.AddRange(Exporter.WriteModels(village, folderForModels, models));
             if (inside) files.AddRange(Exporter.WriteInteriors(village, folderForModels, which == 3 ? models : Enumerable.Range(0, village.Models.Count), slots));
+            if (kit) files.AddRange(Exporter.WriteModels(village, Path.Combine(folder, "ruin-kit"), [.. AbbeyKit.Names.Select(village.Plan.Catalog.Piece)]));
             return files.Distinct().ToList();
         });
         Status($"Exported {written.Count} files to {folder}");

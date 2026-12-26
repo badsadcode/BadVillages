@@ -31,18 +31,58 @@ public class RuinTests
         }
     }
 
-    [Theory, InlineData(Ancient.Temple), InlineData(Ancient.Rotunda), InlineData(Ancient.StoneCircle), InlineData(Ancient.Pyramid)]
+    [Theory, InlineData(Ancient.Temple), InlineData(Ancient.Rotunda), InlineData(Ancient.StoneCircle), InlineData(Ancient.Pyramid), InlineData(Ancient.Abbey)]
     public void AncientPlacesAreSoundInEveryStyle(Ancient kind)
     {
         foreach (var style in BuildingStyle.All)
         {
             var meshes = Enumerable.Range(0, 3).Select(lod => PropMesher.Make(b => AncientMesher.Build(b, kind, Vector3.One * 0.5f, lod))).ToList();
             Assert.All(meshes, m => VillageTests.CheckMesh(kind + " " + style.Id, m));
-            Assert.InRange(meshes[0].TriangleCount, 100, 8000);
-            Assert.InRange(meshes[2].TriangleCount, 20, 1500);
+            Assert.InRange(meshes[0].TriangleCount, 100, kind == Ancient.Abbey ? 32_000 : 8000);
+            Assert.InRange(meshes[2].TriangleCount, 20, kind == Ancient.Abbey ? 4000 : 1500);
             var half = AncientMesher.Half(kind);
             Assert.All(meshes[0].Vertices, v => Assert.True(MathF.Abs(v.Position.X) <= half.X + 0.05f && MathF.Abs(v.Position.Z) <= half.Y + 0.05f, $"{kind} reaches {v.Position}"));
         }
+    }
+
+    [Fact]
+    public void PiecesOfTheAbbeyFitTogether()
+    {
+        foreach (var name in AbbeyKit.Names)
+        {
+            var meshes = Enumerable.Range(0, 3).Select(lod => PropMesher.Make(b => AbbeyKit.Build(b, name, Vector3.One * 0.5f, lod))).ToList();
+            Assert.All(meshes, m => VillageTests.CheckMesh(name, m));
+            Assert.InRange(meshes[0].TriangleCount, 12, 7000);
+            Assert.True(meshes[1].TriangleCount <= meshes[0].TriangleCount && meshes[2].TriangleCount <= meshes[1].TriangleCount, name);
+            // Nothing hangs in the air or sinks into the ground.
+            Assert.All(meshes, m => Assert.InRange(m.Bounds.Min.Y, -0.25f, 0.05f));
+            // Stones stay on their piece of the grid; only ivy may reach over.
+            if (name is "Arch" or "ArchWide" or "WallTall" or "WallBroken" or "Lancet") Assert.All(meshes, m => { Assert.InRange(m.Bounds.Min.X, -2.4f, -1.85f); Assert.InRange(m.Bounds.Max.X, 1.85f, 2.4f); });
+        }
+    }
+
+    [Fact]
+    public void PeopleCanWalkThroughTheArches()
+    {
+        foreach (var name in new[] { "Arch", "ArchWide", "ArchBare" })
+        {
+            var mesh = PropMesher.Make(b => AbbeyKit.Build(b, name, Vector3.One, 0));
+            Assert.DoesNotContain(mesh.Vertices, v => MathF.Abs(v.Position.X) < 0.75f && v.Position.Y is > 0.4f and < 2.2f);
+        }
+    }
+
+    [Fact]
+    public void OnlyTheAncientPlacesAskedForStand()
+    {
+        for (ulong seed = 1; seed <= 6; seed++)
+        {
+            var plan = Planner.Plan(new VillageRecipe { Seed = seed, Homes = 6, Ancient = 2, AncientKinds = AncientKinds.Abbey | AncientKinds.StoneCircle });
+            Assert.All(plan.Ancients, a => Assert.True(a.Kind is Ancient.Abbey or Ancient.StoneCircle));
+        }
+        Assert.Empty(Planner.Plan(new VillageRecipe { Ancient = 3, AncientKinds = AncientKinds.None }).Ancients);
+        // Recipes from before there was an abbey keep what they had.
+        Assert.Equal(AncientKinds.All & ~AncientKinds.Abbey, VillageRecipe.FromJson("""{"version": 21, "ancient": 3}""").AncientKinds);
+        Assert.Equal(AncientKinds.Abbey, VillageRecipe.FromJson(new VillageRecipe { AncientKinds = AncientKinds.Abbey }.ToJson()).AncientKinds);
     }
 
     [Fact]
@@ -84,7 +124,7 @@ public class RuinTests
                     Assert.DoesNotContain(plan.Plots, p => p.Area.Overlaps(area));
                     Assert.All(area.Samples(1.5f), p => Assert.False(plan.IsWet(p)));
                     var (low, high) = plan.Terrain.RangeIn(area);
-                    Assert.True(high - low < 1.7f, $"{kind} floats");
+                    Assert.True(high - low < 2, $"{kind} floats");
                 }
                 if (plan.Ancients.Count < 3) Assert.Contains(plan.Notes, n => n.Contains("ancient"));
             }

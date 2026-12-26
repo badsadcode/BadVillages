@@ -240,6 +240,8 @@ internal sealed class RuinWall
             for (float y = low + 0.42f; y < high - 0.45f; y += 0.62f, n++)
             {
                 float reach = 0.1f + 0.13f * Noise.Hash(i, n, _seed + 6), tall = 0.26f + 0.08f * Noise.Hash(i, n, _seed + 7);
+                // Under what is left of a lintel there is a way through, and nothing to stick out from.
+                if (!Inside(x - side * 0.1f, y) || !Inside(x - side * 0.1f, y + tall)) continue;
                 stones.Through(side > 0 ? x - 0.3f : x - reach, side > 0 ? x + reach : x + 0.3f, y, y + tall, _thickness + 0.05f, 0, Rng.Key(_seed, 800 + i * 20 + n));
             }
         }
@@ -250,6 +252,7 @@ internal sealed class RuinWall
     {
         if (amount <= 0) return;
         float cell = lod == 0 ? 0.48f : lod == 1 ? 0.8f : 1.5f, half = _wall.Width / 2;
+        var right = _wall.Right;
         int nx = (int)(_wall.Width / cell), ny = 1 + (int)((_columns.Count == 0 ? 0 : _columns.Max(c => c.Parts.Count == 0 ? 0 : c.Parts.Max(p => MathF.Max(p.Left, p.Right)))) / cell);
         bool Grows(int i, int k)
         {
@@ -277,6 +280,8 @@ internal sealed class RuinWall
                     float x = Noise.Hash(n, 1, one), y = Noise.Hash(n, 2, one);
                     var at = Vector3.Lerp(Vector3.Lerp(p, q, x), Vector3.Lerp(s, r, x), 0.15f + 0.85f * y);
                     at.Y = MathF.Max(at.Y, _wall.Origin.Y + ground + 0.42f);
+                    // Leaves are large, and those beside a door must not close it.
+                    if (_holes.Any(h => h.Y0 < 0.1f && Vector3.Dot(at - _wall.Origin, right) is var a && a > h.X0 - 0.18f && a < h.X1 + 0.18f && at.Y - _wall.Origin.Y < h.Y1 + 0.3f)) continue;
                     Stonework.Leaf(b, Vector3.One, at + _wall.Out * (0.07f + 0.06f * y), _wall.Out, one, 1.6f);
                 }
             }

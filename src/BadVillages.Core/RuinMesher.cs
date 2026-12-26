@@ -363,12 +363,14 @@ internal sealed class RuinMesher
         var strip = kind == WallKind.Stone || _plan.Kind == BuildingKind.Keep ? Atlas.Stone : kind == WallKind.Plaster ? Atlas.Stone : Atlas.For(kind);
         float x = h.Width / 2 - 0.75f, z = h.Depth / 2 - 0.75f;
         int count = (int)(2 + h.Width * h.Depth / 11);
+        // Where people come in, from outside or from the next room.
+        Opening[] ways = [.. h.Openings.Where(o => o.Storey == 0 && o.Sill < 0.1f), .. wing ? [new Opening(Face.Left, 0, 0, 0, 1.1f, 2, OpeningKind.Door)] : _plan.Kind == BuildingKind.Chapel ? [new Opening(Face.Right, 0, 0, 0, 1.1f, 2, OpeningKind.Door)] : h.Wings.Select(Passage)];
         for (int i = 0; i < count; i++)
         {
             var at = new Vector3(rng.Range(-x, x), 0.02f, rng.Range(-z, z));
             // Heaps lie against the walls they came from.
             if (rng.Chance(0.7f)) { if (rng.Chance(z / (x + z))) at.X = rng.Chance(0.5f) ? x : -x; else at.Z = rng.Chance(0.5f) ? z : -z; }
-            if (_plan.Hall.Openings.Where(o => o.Sill == 0).Any(o => MathF.Abs(o.Along - at.X) < 1.1f && at.Z > 0)) continue;
+            if (_plan.Hall.Openings.Where(o => o.Sill == 0).Any(o => MathF.Abs(o.Along - at.X) < 1.1f && at.Z > 0) || InTheWay(at, 1.1f, 1.7f)) continue;
             float r = rng.Range(0.5f, 1.05f), high = r * rng.Range(0.32f, 0.55f);
             if (!wood) Heap(_b, strip, at, r, high, Rng.Key(_seed, 200 + i), _lod);
         }
@@ -377,8 +379,15 @@ internal sealed class RuinMesher
         {
             float length = rng.Range(1.4f, MathF.Min(3.4f, h.Depth * 0.7f)), yaw = rng.Range(0, MathF.PI), reach = length / 2;
             Vector3 at = new(rng.Range(-1, 1) * MathF.Max(0, x + 0.4f - reach), 0, rng.Range(-1, 1) * MathF.Max(0, z + 0.4f - reach)), way = new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw)) * reach;
-            using (_b.Shade(0.75f)) _b.Beam(at - way + Y * 0.1f, at + way + Y * rng.Range(0.1f, 0.75f), Y, 0.15f, 0.15f);
+            float lifted = rng.Range(0.1f, 0.75f);
+            bool Blocks(Vector3 middle) => Enumerable.Range(0, 13).Any(k => InTheWay(middle + way * (k / 6f - 1), 0.55f, 1.4f));
+            // One that fell into a doorway was pulled aside, or carried off.
+            if (Blocks(at)) at = new(-at.X, 0, -at.Z);
+            if (Blocks(at)) continue;
+            using (_b.Shade(0.75f)) _b.Beam(at - way + Y * 0.1f, at + way + Y * lifted, Y, 0.15f, 0.15f);
         }
+
+        bool InTheWay(Vector3 p, float beside, float inside) => ways.Any(o => WallOf(o.Face, h.Width, h.Depth, 0) is var wall && p - wall.At(o.Along, 0) is var d && MathF.Abs(Vector3.Dot(d, wall.Right)) < beside && Vector3.Dot(d, wall.Out) > -inside);
     }
 
     /// <summary>A low heap of what a wall was made of, with a few larger pieces on it.</summary>

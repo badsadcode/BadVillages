@@ -85,6 +85,41 @@ public class RuinTests
         }
     }
 
+    /// <summary>A fallen beam or a hanging vine in a doorway is a wall to somebody who walks, once an engine makes the mesh solid.</summary>
+    [Theory, MemberData(nameof(Styles))]
+    public void NothingBlocksTheDoorsOfRuins(string style)
+    {
+        var blocked = new List<string>();
+        for (ulong seed = 1; seed <= 3; seed++)
+            foreach (float decay in new[] { 0, 0.5f, 1 })
+            {
+                var village = Village.Generate(new VillageRecipe { Seed = seed, Style = style, Ruins = 1, Decay = decay, Landmark = Landmark.None, Trades = Trades.All, HomeModels = 6 }, 512);
+                foreach (var m in village.Models.Where(m => m.Plan is { Kind: not (BuildingKind.Chapel or BuildingKind.TowerMill or BuildingKind.PostMill), Decay: not Decay.None } p && !p.Hall.Round))
+                {
+                    var h = m.Plan!.Hall;
+                    var into = Matrix4x4.CreateTranslation(m.Plan.Shift.X, 0, m.Plan.Shift.Y);
+                    foreach (var o in h.Openings.Where(o => o.Kind == OpeningKind.Door && o.Storey == 0 && o.Sill < 0.1f))
+                    {
+                        var wall = BuildingMesher.WallOf(o.Face, h.Width, h.Depth, 0);
+                        Vector3 foot = Vector3.Transform(wall.At(o.Along, 0), into), right = Vector3.TransformNormal(wall.Right, into), away = Vector3.TransformNormal(wall.Out, into);
+                        var mesh = m.Lods[0].Mesh;
+                        for (int i = 0; i < mesh.Indices.Length; i += 3)
+                        {
+                            Vector3 a = mesh.Vertices[(int)mesh.Indices[i]].Position, b = mesh.Vertices[(int)mesh.Indices[i + 1]].Position, c = mesh.Vertices[(int)mesh.Indices[i + 2]].Position;
+                            int n = 1 + (int)(MathF.Max((b - a).Length(), (c - a).Length()) / 0.08f);
+                            bool Inside(Vector3 q) => (q - foot) is var d && MathF.Abs(Vector3.Dot(d, right)) < 0.3f && d.Y is > 0.5f and < 1.7f && Vector3.Dot(d, away) is > -1.1f and < 0.2f;
+                            var hit = (from u in Enumerable.Range(0, n + 1) from v in Enumerable.Range(0, n + 1 - u) select a + (b - a) * u / n + (c - a) * v / n).Where(Inside).Take(1).ToList();
+                            if (hit.Count == 0) continue;
+                            var at = hit[0] - foot;
+                            blocked.Add($"{seed} {m.Name} {o.Face} door, across {Vector3.Dot(at, right):0.0} up {at.Y:0.0} out {Vector3.Dot(at, away):0.0}, size {(b - a).Length():0.00} {(c - a).Length():0.00}");
+                            break;
+                        }
+                    }
+                }
+            }
+        Assert.True(blocked.Count == 0, $"{blocked.Count} doors: " + string.Join("; ", blocked.Take(12)));
+    }
+
     [Fact]
     public void OnlyTheAncientPlacesAskedForStand()
     {
@@ -139,6 +174,11 @@ public class RuinTests
                     Assert.All(area.Samples(1.5f), p => Assert.False(plan.IsWet(p)));
                     var (low, high) = plan.Terrain.RangeIn(area);
                     Assert.True(high - low < 2, $"{kind} floats");
+                    if (kind != Ancient.Pyramid) continue;
+                    // Its stairs begin where people can step on them, and the ground nowhere covers the first terrace.
+                    float ground = plan.Instances.Single(x => new Vector2(x.Position.X, x.Position.Z) == area.Center).Position.Y;
+                    Assert.All(new[] { -1.2f, 0, 1.2f }, x => Assert.InRange(ground - plan.Terrain.HeightAt(area.ToWorld(x, area.Half.Y - 0.2f)), -0.25f, 0.2f));
+                    Assert.True(high - ground < 1.25f, $"the ground reaches {high - ground} up the pyramid");
                 }
                 if (plan.Ancients.Count < 3) Assert.Contains(plan.Notes, n => n.Contains("ancient"));
             }

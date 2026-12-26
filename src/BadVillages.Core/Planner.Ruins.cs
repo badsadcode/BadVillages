@@ -176,6 +176,8 @@ public sealed partial class Planner
                     (best, least) = (area, score);
                 }
                 if (best is not { } place) continue;
+                // There is one way up, so it is on the side where the ground is higher.
+                if (kind == Ancient.Pyramid && Foot(place) < Foot(place with { Yaw = place.Yaw + MathF.PI })) place = place with { Yaw = place.Yaw + MathF.PI };
                 _plan.Ancients.Add((kind, place));
                 _plan.Obstacles.Add(place);
                 break;
@@ -184,7 +186,10 @@ public sealed partial class Planner
         if (_plan.Ancients.Count < wanted) _plan.Notes.Add($"{_plan.Ancients.Count} of {wanted} ancient ruins fit. More land, fewer homes or gentler hills make room.");
         _plan.Instances.RemoveAll(x => _catalog.Models[x.Model].Kind is ModelKind.Nature or ModelKind.Prop && _plan.Ancients.Any(a => a.Area.Grow(0.8f).Contains(new(x.Position.X, x.Position.Z))));
         foreach (var (kind, area) in _plan.Ancients)
-            _plan.Instances.Add(new Instance(_catalog.Ancient(kind), new Vector3(area.Center.X, _terrain.RangeIn(area).Max, area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, area.Yaw), Vector3.One));
+            _plan.Instances.Add(new Instance(_catalog.Ancient(kind), new Vector3(area.Center.X, kind == Ancient.Pyramid ? Foot(area) : _terrain.RangeIn(area).Max, area.Center.Y), Quaternion.CreateFromAxisAngle(Vector3.UnitY, area.Yaw), Vector3.One));
+
+        // Where the stairs begin.
+        float Foot(Obb area) => _terrain.HeightAt(area.ToWorld(0, area.Half.Y));
 
         bool Empty(Obb area)
         {

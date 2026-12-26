@@ -291,7 +291,7 @@ An export writes, in metres and with +Y up:
 There are two layouts. *Instanced* gives one node per object, with copies sharing a mesh. It is easy to edit and cheap where the engine batches copies (Godot's Forward+ does). *Merged* bakes everything into 50 m chunks: few draw calls anywhere, but nothing can move, not even the mill sails.
 
 GLB has no standard way to say "swap this for that at 60 m", so setting up LOD switching is up to the engine.
-In Godot, turn on mipmaps for the shared atlas if single models shimmer in the distance.
+In Godot, turn on mipmaps for the shared atlas if single models shimmer in the distance. The files hold no collision shapes. For ruins, a trimesh shape made from LOD 0 works: a person 1.7 m tall who can step up 50 cm gets through their doors and up the pyramid.
 
 ### Using the interiors
 

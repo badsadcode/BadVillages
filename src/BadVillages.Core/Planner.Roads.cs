@@ -258,7 +258,7 @@ public sealed partial class Planner
                 }
         }
         if (best is not { } spot) return false;
-        _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Chapel, spot));
+        _plan.Plots.Add(new Plot(FreeId, PlotKind.Chapel, spot));
         return true;
     }
 

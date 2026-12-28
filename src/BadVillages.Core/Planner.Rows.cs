@@ -92,8 +92,8 @@ public sealed partial class Planner
                 if (_plan.Streets.Any(s => s.Points.Any(p => area.Distance(p) < _recipe.StreetWidth / 2 + 0.2f)) || _plan.Tracks.Any(s => s.Points.Any(p => area.Distance(p) < _plan.LaneWidth / 2 + 0.4f))) continue;
                 if (_plan.Commons.Any(g => g.Touches(area, 0.2f)) || _plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 1.8f)) || _plan.Bridges.Any(b => b.Area.Grow(0.6f).Overlaps(area))) continue;
                 if (WallTouches(area, 1) || _sea?.Touches(area, 3) == true) continue;
-                _chosen[_plan.Plots.Count] = model;
-                _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Rowhouse, area));
+                _chosen[FreeId] = model;
+                _plan.Plots.Add(new Plot(FreeId, PlotKind.Rowhouse, area));
                 placed++;
             }
         }

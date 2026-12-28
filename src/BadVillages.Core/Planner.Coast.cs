@@ -88,7 +88,7 @@ public sealed partial class Planner
             PlaceMole(quay, sea);
         }
         PlacePiers(sea);
-        PlaceHuts(sea);
+        if (!_recipe.ByHand) PlaceHuts(sea);
     }
 
     private void PlacePiers(Sea sea)
@@ -128,11 +128,13 @@ public sealed partial class Planner
             Obb? head = main ? new Obb(area.ToWorld(0, length / 2 + 1.4f), new Vector2(4.2f, 1.4f), yaw) : null;
             if (_plan.Piers.Any(p => p.Area.Grow(8).Overlaps(area.Grow(3)))) continue;
             if (gates.Count > 0 && gates.MinBy(g => Vector2.Distance(g, root)) is var gate && Vector2.Distance(gate, root) < 7) { if (Vector2.Distance(gate, root) > 0.5f) _plan.Tracks.Add(new Polyline([gate, (gate + root) / 2, root])); }
-            else if (_plan.Nearest(root).Distance > _recipe.StreetWidth / 2 + 1)
+            // Where somebody has written down the track of an earlier plan, it is there already.
+            else if (_plan.Nearest(root).Distance > _recipe.StreetWidth / 2 + 1 && !(_recipe.ByHand && _plan.Tracks.Any(t => t.Closest(root).Distance < 1.5f)))
             {
                 if (LayLane(root, _ => root, _ => false) is not { } lane) continue;
                 GradeRoad(lane, _plan.LaneWidth, [.. _plan.Streets.Select(s => (s, _recipe.StreetWidth))]);
                 _plan.Tracks.Add(lane);
+                _plan.Lanes.Add(lane);
             }
             _plan.Piers.Add(new Pier(area, head, sea.Level + DeckHeight));
         }
@@ -166,8 +168,8 @@ public sealed partial class Planner
             if (_plan.Ponds.Any(w => w.Shore.Touches(area, 1.5f)) || _plan.Watercourses.Any(w => w.Touches(area, 2)) || _plan.Bridges.Any(b => b.Area.Grow(1).Overlaps(area))) continue;
             if (_plan.Streets.Any(r => r.Points.Any(q => area.Distance(q) < _recipe.StreetWidth / 2 + 0.6f)) || _plan.Tracks.Any(r => r.Points.Any(q => area.Distance(q) < _plan.LaneWidth / 2 + 0.6f)) || _plan.Piers.Any(p => p.Area.Grow(1.2f).Overlaps(area))) continue;
             if (_terrain.RangeIn(area) is var (low, high) && high - low > 1.8f) continue;
-            _chosen[_plan.Plots.Count] = model;
-            _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Hut, area));
+            _chosen[FreeId] = model;
+            _plan.Plots.Add(new Plot(FreeId, PlotKind.Hut, area));
             built++;
         }
     }
@@ -196,7 +198,14 @@ public sealed partial class Planner
     /// <summary>What fishermen leave lying around their door.</summary>
     private void FurnishHut(Plot plot, PlacedBuilding hut, Rng rng)
     {
-        var down = hut.Foot - _sea!.Inland(hut.Foot) * MathF.Max(1, _sea.Distance(hut.Foot) - 1);
+        // Somebody may have put one far from the water.
+        if (_sea is null || _sea.Distance(hut.Foot) > 25)
+        {
+            if (ToRoadFrom(hut.Foot) is { } out_) { _plan.Paths.Add(out_); _occupied.Take(out_, 0.7f); }
+            if (rng.Chance(_recipe.Props * 0.55f)) Against(hut, "Barrel", new Vector2(0.38f), rng, true);
+            return;
+        }
+        var down = hut.Foot - _sea.Inland(hut.Foot) * MathF.Max(1, _sea.Distance(hut.Foot) - 1);
         var path = new Polyline([hut.Foot, down]);
         _plan.Paths.Add(path);
         _occupied.Take(path, 0.7f);

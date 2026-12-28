@@ -36,7 +36,7 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     public ViewScene? Scene => _scene;
 
     /// <summary>Gets every mouse and key event first.</summary>
-    public SketchEditor? Editor { get; set; }
+    public IViewportEditor? Editor { get; set; }
 
     /// <summary>The camera moved or the land changed.</summary>
     public event Action? Moved;
@@ -108,10 +108,11 @@ public sealed class VillageViewport : OpenGlControlBase, ICustomHitTest
     // ---------------------------------------------------------------- between the screen and the land
 
     /// <summary>Where a place on the land is on the screen, or null if it is behind the camera.</summary>
-    public Point? Project(Vector2 place)
+    /// <param name="above">Metres above the ground.</param>
+    public Point? Project(Vector2 place, float above = 0.1f)
     {
         if (_scene is null || Bounds.Height < 1) return null;
-        var view = Vector3.Transform(new Vector3(place.X, _scene.HeightAt(place) + 0.1f, place.Y), Matrix4x4.CreateLookAt(Eye, _target, Vector3.UnitY));
+        var view = Vector3.Transform(new Vector3(place.X, _scene.HeightAt(place) + above, place.Y), Matrix4x4.CreateLookAt(Eye, _target, Vector3.UnitY));
         if (view.Z > -0.1f) return null;
         double scale = Bounds.Height / 2 / MathF.Tan(View.FieldOfView / 2) / -view.Z;
         return new Point(Bounds.Width / 2 + view.X * scale, Bounds.Height / 2 - view.Y * scale);

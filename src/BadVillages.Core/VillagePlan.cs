@@ -2,7 +2,9 @@ using System.Numerics;
 
 namespace BadVillages.Core;
 
-public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse, Castle, Garrison }
+public enum PlotKind { Home, Farm, Chapel, Green, Windmill, Watermill, Smithy, Tavern, Townhouse, Hut, Rowhouse, Warehouse, Castle, Garrison,
+    /// <summary>A barn on its own. Only people put one there.</summary>
+    Barn }
 
 /// <param name="Area">The street side is local +Z.</param>
 /// <param name="GateX">Middle of the opening to the street, along local X.</param>
@@ -95,6 +97,8 @@ public sealed class VillagePlan
     public Castle? Castle { get; set; }
     /// <summary>The city wall and the castle's, as far as they stand.</summary>
     public IEnumerable<Rampart> Ramparts => new[] { Rampart, Castle?.Wall }.OfType<Rampart>();
+    /// <summary>The tracks that nobody drew: to the mill and to the piers.</summary>
+    public List<Polyline> Lanes { get; } = [];
     /// <summary>The track to the mill.</summary>
     public Polyline? Lane { get; set; }
     public List<Plot> Plots { get; } = [];
@@ -158,6 +162,27 @@ public sealed class VillagePlan
         if (BridgeAt(p) is { } bridge) return bridge.Deck;
         foreach (var pier in Piers) if (pier.Holds(p)) return pier.Deck;
         if (Quay?.Holds(p) == true) return Quay.Top;
+        return null;
+    }
+
+    /// <summary>The direction from a place to the nearest road or track, as the yaw of a building that looks that way. Null if it is far.</summary>
+    public float? TowardsRoad(Vector2 p)
+    {
+        var ends = Streets.Concat(Tracks).Select(r => r.At(r.Closest(p).Along).Position).ToList();
+        if (ends.Count == 0) return null;
+        var way = ends.MinBy(e => Vector2.Distance(e, p)) - p;
+        return way.Length() is < 0.5f or > 45 ? null : MathF.Atan2(way.X, way.Y);
+    }
+
+    /// <summary>Why nobody could put a building here, in words for whoever tries, or null if they can. Leaves other buildings out of it, except those that belong to a castle, a garrison or a quarter of rows.</summary>
+    public string? Hindrance(Obb footprint)
+    {
+        if (footprint.Corners().Any(c => !Terrain.Inside(c, 0.5f))) return "That is past the end of the land.";
+        var spots = footprint.Grow(-0.2f).Samples(1).ToList();
+        if (spots.Any(p => ToWater(p) < 0)) return "That is in the water.";
+        if (Streets.Any(s => spots.Any(p => s.Closest(p).Distance < Recipe.StreetWidth / 2)) || Tracks.Any(t => spots.Any(p => t.Closest(p).Distance < LaneWidth / 2))) return "That is on the road.";
+        if (Ramparts.SelectMany(w => w.Solids()).Any(s => s.Overlaps(footprint))) return "The wall is in the way there.";
+        if (Buildings.Any(b => b.Footprint.Overlaps(footprint) && Plots.FirstOrDefault(p => p.Id == b.Plot) is { } plot && !Placements.Movable(plot.Kind))) return "Another building is in the way there.";
         return null;
     }
 

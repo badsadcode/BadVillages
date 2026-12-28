@@ -29,10 +29,16 @@ public sealed partial class Planner
             var front = gate + out_ * 12;
             var route = PathFinder.Route(_terrain, from, front, 2, 60, p => !_terrain.Inside(p, 3) || area.Distance(p, 10) < 7 || _sea?.Distance(p) < 3 || ponds.Any(w => w.Distance(p) < 3) ? float.PositiveInfinity : greens.Any(g => g.Contains(p)) ? 4 : 0);
             if (route is null) continue;
-            var way = PathFinder.Soften(route, 9, 1.5f);
-            int parts = Math.Max(1, (int)MathF.Round(way.Length / 11));
+            // Where a street already passes in front of the gate, there is no way left to find.
+            IEnumerable<Vector2> lead = Vector2.Distance(from, front) > 0.5f ? [from] : [];
+            if (route.Count > 1)
+            {
+                var way = PathFinder.Soften(route, 9, 1.5f);
+                int parts = Math.Max(1, (int)MathF.Round(way.Length / 11));
+                lead = Enumerable.Range(0, parts).Select(i => way.At(way.Length * i / parts).Position);
+            }
             // The last three points lie on one line, so that the street passes the gate straight.
-            var points = Enumerable.Range(0, parts).Select(i => way.At(way.Length * i / parts).Position).Append(front).Append(gate);
+            var points = lead.Append(front).Append(gate);
             return [.. streets, Polyline.Through([.. points, gate - out_ * MathF.Min(12, Vector2.Distance(gate, area.Centre) * 0.6f)], 2)];
         }
         return streets;
@@ -139,8 +145,8 @@ public sealed partial class Planner
                 }
         }
         if (best is not var (_, found)) return false;
-        _chosen[_plan.Plots.Count] = model;
-        _plan.Plots.Add(new Plot(_plan.Plots.Count, kind, new Obb(found.ToWorld(0, Forecourt / 2), found.Half + new Vector2(0, Forecourt / 2), found.Yaw)));
+        _chosen[FreeId] = model;
+        _plan.Plots.Add(new Plot(FreeId, kind, new Obb(found.ToWorld(0, Forecourt / 2), found.Half + new Vector2(0, Forecourt / 2), found.Yaw)));
         var start = found.ToWorld(plan.DoorX, plan.DoorZ + 1);
         taken.Add(found);
         ways.Add(new Polyline([start, way.MinBy(p => Vector2.Distance(p, start))]));
@@ -152,10 +158,11 @@ public sealed partial class Planner
     /// <summary>A way from the door to the street, and what belongs beside the door.</summary>
     private void FurnishBailey(PlacedBuilding building, Rng rng)
     {
-        var (road, _, along) = _plan.Nearest(building.Foot);
-        var step = new Polyline([building.Foot, road.At(along).Position]);
-        _plan.Paths.Add(step);
-        _occupied.Take(step, 0.8f);
+        if (ToRoadFrom(building.Foot) is { } step)
+        {
+            _plan.Paths.Add(step);
+            _occupied.Take(step, 0.8f);
+        }
         (string, Vector2, float)[] things = building.Plan.Kind switch
         {
             BuildingKind.Barn => [("Trough", new(1, 0.4f), 1), ("Barrel", new(0.38f), 0.6f), ("Woodpile", new(1.1f, 0.45f), 0.5f)],

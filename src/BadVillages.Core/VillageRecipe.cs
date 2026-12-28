@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 22;
+    public const int CurrentVersion = 23;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -85,6 +85,35 @@ public sealed record VillageRecipe
     /// <summary>What was drawn by hand. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Sketch? Sketch { get; init; }
+
+    /// <summary>Buildings that somebody put in their place. Only used while <see cref="Shape"/> is Drawn, but kept when trying another one. Null leaves all of them to the planner.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Placements? Placed { get; init; }
+    /// <summary>Whether the planner adds homes along the roads, up to <see cref="Homes"/>, where others were placed by hand.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AddHomes { get; init; }
+
+    /// <summary>Whether somebody decides what stands where.</summary>
+    [JsonIgnore]
+    public bool ByHand => Shape == VillageShape.Drawn && Placed is not null;
+
+    /// <summary>
+    /// This recipe with everything the planner had decided written down: each building where it stands, the tracks it laid and
+    /// the wall it raised. The village stays as it is, but from now on nothing in it moves unless somebody moves it.
+    /// </summary>
+    /// <param name="plan">What was made from this recipe.</param>
+    /// <param name="drawn">The drawing, if it has changed since.</param>
+    public VillageRecipe TakenOver(VillagePlan plan, Sketch? drawn = null)
+    {
+        if (ByHand && !AddHomes) return drawn is null ? this : Drawn(drawn);
+        var sketch = drawn ?? plan.Sketch;
+        if (!ByHand)
+        {
+            if (sketch.Wall is null && plan.Sketch.Wall is null && plan.Rampart is { } wall && sketch.Shapes.Count < Sketch.MostShapes) sketch = sketch.With(wall.ToShape());
+            foreach (var lane in plan.Lanes.Where(l => l.Length > 1)) if (sketch.Shapes.Count < Sketch.MostShapes) sketch = sketch.With(Sketcher.Trace(lane, SketchKind.Track, 7));
+        }
+        return Drawn(sketch) with { Placed = Placements.Of(plan), AddHomes = false };
+    }
 
     /// <summary>The recipe with a changed drawing. Somebody who draws a wall wants one, and somebody who deletes it does not.</summary>
     public VillageRecipe Drawn(Sketch sketch)
@@ -299,6 +328,7 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(RuinsIn)) throw new FormatException($"Unknown place of ruins '{RuinsIn}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
+        if (Placed is not null) foreach (var p in Placed.All) p.Check();
         var sound = this with { Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
     }

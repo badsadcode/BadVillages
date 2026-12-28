@@ -199,10 +199,11 @@ public sealed partial class Planner
     /// <summary>What waits in front of a warehouse.</summary>
     private void FurnishWarehouse(PlacedBuilding house, Rng rng)
     {
-        var (road, _, at) = _plan.Nearest(house.Foot);
-        var step = new Polyline([house.Foot, road.At(at).Position]);
-        _plan.Paths.Add(step);
-        _occupied.Take(step, 1.3f);
+        if (ToRoadFrom(house.Foot) is { } step)
+        {
+            _plan.Paths.Add(step);
+            _occupied.Take(step, 1.3f);
+        }
         foreach (var (name, half) in ((string, Vector2)[])[("CargoSacks", new(0.95f, 0.7f)), ("Barrel", new(0.38f, 0.38f)), ("CargoCrates", new(1.15f, 0.8f)), ("Barrel", new(0.38f, 0.38f))])
             if (rng.Chance(_recipe.Props * 0.5f)) { _catalog.Cargo(name); Against(house, name, half, rng, rng.Chance(0.6f)); }
     }

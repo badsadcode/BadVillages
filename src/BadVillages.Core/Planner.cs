@@ -41,6 +41,8 @@ public sealed partial class Planner
     private static VillagePlan Plan(VillageRecipe recipe, Land? land, bool trades, float room)
     {
         var plan = new Planner(recipe, land, trades, room).Run();
+        // Somebody who places buildings gets the ones they placed.
+        if (recipe.ByHand) return plan;
         if (plan.Homes >= 3 || !trades || !plan.Plots.Any(p => p.Kind is PlotKind.Smithy or PlotKind.Tavern)) return plan;
         // In a hamlet or on cramped land they would take the place of the people they serve.
         var without = Plan(recipe, land, false, room);
@@ -90,9 +92,11 @@ public sealed partial class Planner
         // Piers and huts take the beach, and their tracks lead up to the street, before plots fill the way.
         PlaceHarbour();
         // Where there is a stream to turn it, the mill is a watermill, and it picks its spot before the homes do.
-        bool mill = _recipe.Landmark is Landmark.Windmill or Landmark.Both, watermill = mill && PlaceWatermill();
+        bool mill = _recipe.Landmark is Landmark.Windmill or Landmark.Both && !_recipe.ByHand, watermill = mill && PlaceWatermill();
+        PlacePlaced();
         DividePlots();
         if (mill && !watermill) PlaceWindmill();
+        if (_recipe.ByHand) _plan.Plots.Sort((a, b) => a.Id.CompareTo(b.Id));
         foreach (var plot in _plan.Plots.ToList()) PlaceBuildings(plot);
         // Now it is known what there is to protect. The wall wants even ground, and the houses inside have the last word on theirs.
         RaiseWall();
@@ -129,7 +133,8 @@ public sealed partial class Planner
         PlaceBreakwater();
         FallIntoRuin();
         PlaceAncients();
-        if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
+        if (_recipe.ByHand && !_recipe.AddHomes) { }
+        else if (_plan.Streets.Count == 0) _plan.Notes.Add("Homes need a road. Draw one to start the village.");
         else if (_plan.Households < (int)_recipe.Homes) _plan.Notes.Add($"{_plan.Households} of {(int)_recipe.Homes} homes fit. More land, narrower plots or gentler hills make room.");
         return _plan;
     }
@@ -161,7 +166,7 @@ public sealed partial class Planner
         // Rows come first, because nothing else may stand in their quarters.
         int inRows = _quarters.Count == 0 ? 0 : PlaceRows((int)_recipe.Homes - (_plan.Streets.Count == _inner.Count ? 0 : _catalog.Trades.Count));
         var streets = _inner.Count == 0 ? _plan.Streets : [.. _plan.Streets.Where(s => !_inner.Contains(s))];
-        if (streets.Count == 0) return;
+        if (streets.Count == 0 || _recipe.ByHand && !_recipe.AddHomes) return;
         var rng = Stream(300);
         var heart = Heart();
         float Start(Polyline street) => heart is { } h ? street.Closest(h).Along : street.Length / 2;
@@ -172,24 +177,25 @@ public sealed partial class Planner
         foreach (var street in streets)
             foreach (int side in (int[])[1, -1])
                 for (int way = 0; way < 2; way++) rows.Add(new Row(street, side, way, street == streets[0] ? first : Start(street)));
-        if (_recipe.Landmark is Landmark.Chapel or Landmark.Both && !_inGarrison.Contains(_catalog.Chapel))
+        if (!_recipe.ByHand && _recipe.Landmark is Landmark.Chapel or Landmark.Both && !_inGarrison.Contains(_catalog.Chapel))
         {
             var plan = _catalog.Models[_catalog.Chapel].Plan!;
             float width = plan.Half.X * 2 + 11, depth = plan.Half.Y * 2 + 10;
             if (!ChapelOnGreen(width, depth) && !(_quay is not null && streets.Where(s => s != QuayStreet(streets)).Any(s => Centre(PlotKind.Chapel, chapelSide, width, depth, s) || Centre(PlotKind.Chapel, -chapelSide, width, depth, s))) && !Centre(PlotKind.Chapel, chapelSide, width, depth) && !(_sea is not null && Centre(PlotKind.Chapel, -chapelSide, width, depth)) && !Elsewhere(PlotKind.Chapel, width, depth)) _plan.Notes.Add("No level spot for the chapel beside the street.");
         }
-        if (!_plan.Commons.Any()) Centre(PlotKind.Green, -chapelSide, 15, 13);
+        if (!_plan.Commons.Any() && !_recipe.ByHand) Centre(PlotKind.Green, -chapelSide, 15, 13);
         // The street along a quay belongs to the harbour: its tavern first, then the warehouses, and homes in what is left.
         var harbour = QuayStreet(streets);
         // The tavern wants to be in the middle of things. The smithy is one of the plots along the way.
-        if (_catalog.Trades.TryGetValue(Trades.Tavern, out int tavern) && _catalog.Models[tavern].Plan is { } inn)
+        if (!_recipe.ByHand && _catalog.Trades.TryGetValue(Trades.Tavern, out int tavern) && _catalog.Models[tavern].Plan is { } inn)
         {
             float width = inn.Half.X * 2 + 4, depth = inn.Half.Y * 2 + 12;
             if (!(harbour is not null && (Centre(PlotKind.Tavern, chapelSide, width, depth, harbour) || Centre(PlotKind.Tavern, -chapelSide, width, depth, harbour))) && !Centre(PlotKind.Tavern, -chapelSide, width, depth) && !Centre(PlotKind.Tavern, chapelSide, width, depth) && !(_sea is not null && Elsewhere(PlotKind.Tavern, width, depth))) _plan.Notes.Add("No level spot for the tavern beside the street.");
         }
-        if (harbour is not null) PlaceWarehouses(harbour);
+        if (_recipe.ByHand) { }
+        else if (harbour is not null) PlaceWarehouses(harbour);
         else if (_quay is not null && _recipe.Warehouses > 0) _plan.Notes.Add("No road runs along the quay, so it has no warehouses.");
-        var smithy = _catalog.Trades.TryGetValue(Trades.Smithy, out int forge) && !_inGarrison.Contains(forge) ? _catalog.Models[forge].Plan : null;
+        var smithy = !_recipe.ByHand && _catalog.Trades.TryGetValue(Trades.Smithy, out int forge) && !_inGarrison.Contains(forge) ? _catalog.Models[forge].Plan : null;
 
         // Along a shore level ground is rare, so the smithy looks for its spot before the homes as well.
         if (_sea is not null && smithy is not null)
@@ -201,7 +207,7 @@ public sealed partial class Planner
         // The smith and the innkeeper live where they work, so each takes the place of one home.
         bool town = _recipe.Settlement == Settlement.Town, hamlet = _recipe.Settlement == Settlement.Hamlet;
         int previous = -1;
-        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind is PlotKind.Tavern or PlotKind.Smithy) - inRows, built = 0;
+        int homes = (int)_recipe.Homes - _plan.Plots.Count(p => p.Kind is PlotKind.Tavern or PlotKind.Smithy) - inRows, built = _recipe.ByHand ? _plan.Homes - inRows : 0;
         while (built < homes && rows.Where(r => !r.Full).MinBy(Rank) is { } row)
         {
             row.Turns++;
@@ -309,8 +315,8 @@ public sealed partial class Planner
             if (MathF.Abs(front - back) / depth > 0.42f || MathF.Abs(left_ - right_) / width > 0.36f) return false;
             // The land falls towards the sea, and a smithy has a ramp instead of steps.
             if (_sea is not null && kind == PlotKind.Smithy && _terrain.RangeIn(area) is var (low, high) && high - low > 2.3f) return false;
-            if (model >= 0) _chosen[_plan.Plots.Count] = model;
-            _plan.Plots.Add(new Plot(_plan.Plots.Count, kind, area));
+            if (model >= 0) _chosen[FreeId] = model;
+            _plan.Plots.Add(new Plot(FreeId, kind, area));
             return true;
         }
     }
@@ -344,9 +350,10 @@ public sealed partial class Planner
         }
         GradeRoad(lane, _plan.LaneWidth, []);
         _plan.Lane = lane;
+        _plan.Lanes.Add(lane);
         _plan.Tracks.Add(lane);
         var facing = Vector2.Normalize(lane.Points[^1] - spot);
-        var plot = new Plot(_plan.Plots.Count, PlotKind.Windmill, new Obb(spot, new Vector2(half), MathF.Atan2(facing.X, facing.Y)));
+        var plot = new Plot(FreeId, PlotKind.Windmill, new Obb(spot, new Vector2(half), MathF.Atan2(facing.X, facing.Y)));
         _plan.Plots.Add(plot);
     }
 
@@ -374,6 +381,11 @@ public sealed partial class Planner
     {
         var rng = Stream(1000 + plot.Id);
         var a = plot.Area;
+        if (_placed.TryGetValue(plot.Id, out var placed))
+        {
+            foreach (var b in placed.Buildings) Add(plot, _catalog.NeedBuilding(b.Model), b.X, b.Z, b.Turn * MathF.PI / 180);
+            return;
+        }
         switch (plot.Kind)
         {
             case PlotKind.Chapel: Add(plot, _catalog.Chapel, 0, a.Half.Y - 5.5f - Half(_catalog.Chapel).Y, 0); return;
@@ -476,7 +488,7 @@ public sealed partial class Planner
             {
                 float distance = pad.Distance(p);
                 if (distance >= fade) return h;
-                float weight = Curve.Smooth(fade, 0, distance) * Curve.Smooth(edge, edge + 2.5f, _plan.Nearest(p).Distance) * Curve.Smooth(0.5f, 3, _plan.ToWater(p));
+                float weight = Curve.Smooth(fade, 0, distance) * Curve.Smooth(edge, edge + 2.5f, ToStreet(p)) * Curve.Smooth(0.5f, 3, _plan.ToWater(p));
                 return h + ((h - middle) * keep + middle - h) * weight;
             });
         }
@@ -488,6 +500,7 @@ public sealed partial class Planner
         if (_plan.Buildings.FirstOrDefault(b => b.Plot == plot.Id) is not { } house) return;
         float x = GateFor(plot, house), inside = MathF.Max(1.5f, MathF.Min(5, plot.Area.Half.Y - plot.Area.ToLocal(house.Door).Y));
         Vector2 gate = plot.Area.ToWorld(x, plot.Area.Half.Y), end = plot.Area.ToWorld(x, plot.Area.Half.Y - inside);
+        if (IsPlaced(plot) && ToStreet(gate) > 14) return;
         var road = _plan.Nearest(gate);
         var middle = road.Street.At(road.Along).Position;
         var start = middle + Vector2.Normalize(gate - middle) * (_recipe.StreetWidth / 2 + 0.2f);
@@ -520,6 +533,7 @@ public sealed partial class Planner
             float max = MathF.Max(_terrain.RangeIn(building.Footprint.Grow(0.3f)).Max, _terrain.RangeIn((building with { ApproachLength = 2 }).ApproachArea).Max);
             var placed = building with { Floor = max + FloorAboveGround };
             var ready = placed.Floor - min > BuildingPlan.FoundationDepth - 0.3f ? null : WithApproach(placed);
+            if (ready is null && _placed.ContainsKey(building.Plot)) ready = placed with { ApproachLength = building.Plan.Hall.Porch ? PorchReach : 0.3f };
             if (ready is not null) _plan.Buildings[i] = ready;
             else Drop(building);
         }
@@ -529,7 +543,7 @@ public sealed partial class Planner
     private void RemoveUnreachable()
     {
         var walk = new Walkability(_plan);
-        foreach (var building in _plan.Buildings.Where(b => !walk.CanReach(b)).ToList())
+        foreach (var building in _plan.Buildings.Where(b => !_placed.ContainsKey(b.Plot) && !walk.CanReach(b)).ToList())
         {
             var foot = building.Foot;
             _plan.Paths.RemoveAll(p => p.Points.Length > 0 && Vector2.Distance(p.Points[0], foot) < 0.1f);

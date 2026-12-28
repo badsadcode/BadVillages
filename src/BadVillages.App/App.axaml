@@ -37,6 +37,9 @@
       <Setter Property="ItemsPanel"><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></Setter>
     </Style>
     <Style Selector="ListBox.segments ListBoxItem"><Setter Property="Padding" Value="9,4" /><Setter Property="CornerRadius" Value="4" /></Style>
+    <Style Selector="ListBox.tools"><Setter Property="ItemsPanel"><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Setter></Style>
+    <Style Selector="ToggleButton.edit"><Setter Property="FontWeight" Value="Bold" /><Setter Property="Padding" Value="16,5" /></Style>
+    <Style Selector="ToggleButton.edit /template/ ContentPresenter, ToggleButton.edit:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{StaticResource Straw}" /><Setter Property="Foreground" Value="#1D1607" /></Style>
     <Style Selector="ListBox.shapes">
       <Setter Property="Background" Value="{StaticResource Raised}" /><Setter Property="CornerRadius" Value="5" /><Setter Property="Padding" Value="2" />
       <Setter Property="ItemsPanel"><ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate></Setter>

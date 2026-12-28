@@ -102,7 +102,7 @@ Pick one on the left, for any settlement and style:
 
 The wall goes around all homes and farms; mills may stay outside. Streets get a gatehouse, tracks a small gate and streams a grated arch. Two sliders set its height and how far apart the towers are. The stone matches the style's foundations, and *City walls* on the Materials page changes it. Where the land is too tight, plots move in a little to make room, which can cost a few homes. If that does not help either, the app says so and leaves the wall out.
 
-You can also draw it: *Draw on the land* has a **City wall** tool. The wall runs straight from corner to corner and closes by itself, gates appear where roads and streams cross it, and houses keep clear of it, inside or outside. Where it meets a pond, or a road at a slant, it leaves a gap and says so. **Edit the wall** turns the automatic wall into a line you can pull about.
+You can also draw it: *Edit village* has a **City wall** tool. The wall runs straight from corner to corner and closes by itself, gates appear where roads and streams cross it, and houses keep clear of it, inside or outside. Where it meets a pond, or a road at a slant, it leaves a gap and says so. Your first change in *Edit village* turns the automatic wall into a line you can pull about.
 
 ### Fences
 
@@ -156,7 +156,15 @@ dotnet run -c Release --project src/BadVillages.Cli -- texture --material "field
 
 ![Drawing on the land](docs/images/draw.jpg)
 
-A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, a *port*, a *castle*, or a *fortress*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Draw on the land** puts the shape's lines on the ground, ready to change. The first change turns it into a *drawn* village; undo goes back.
+A village is a *street*, a *crossroads*, a *ring* around a green, a *long green* with a pond, a *market* where streets meet at a square, a *shore*, a *gród*, a *port*, a *castle*, or a *fortress*, picked on the left. Tick **Stream** to run one past it, or **Sea** to put a coast beside it. **Edit village**, the yellow button above the view, lets you change any of them by hand:
+
+- **Place** a house, barn, tavern, chapel, mill and so on: pick it and click where it goes. It looks at the nearest road by itself.
+- **Select** a building to drag it, pull its round handle to turn it (or press R), copy it (C), see another look (N) or delete it (Del). A farmhouse takes its yard and barn along; a barn dragged on its own leaves them.
+- **Draw** roads, paths, water, walls and castles, and drag their points.
+
+With the first change everything is written down where it stands, so nothing moves unless you move it, and a new road brings no houses. **Add homes** puts up to eight more along the roads. **Empty land** clears the lot. **Automatic** hands the houses back to the app. Undo works for all of it. Castles, garrisons and rows of town houses belong to their drawn area and move with it.
+
+Unsaved work is copied to `%LOCALAPPDATA%\BadVillages` a second after each change. If the app ever crashes, the next start brings it back.
 
 - **Move**: drag a point to move it, a line to bend it, or a green or pond by its middle to move all of it. Del deletes.
 - **Road, Track, Green, Pond, Stream, Square**: click point by point and press Enter, or hold the button and draw in one stroke. Roads and tracks snap to each other, so junctions meet, and streams snap to streams.
@@ -184,7 +192,7 @@ The hills come down to the beach by themselves. Roads end where the sand begins,
 
 The **Port** shape is a harbour for trade: a stone quay along the water with cobbles behind it, cargo ships and smaller boats alongside, timber jetties, a crane with a treadwheel, the market right at the water, the tavern and warehouses along the front, and a stone mole that shelters it all, with a lighthouse at its end. Styles that build in timber get a fire on a wooden tower instead. Beside the quay the beach goes on, with its fishing huts. Sliders set the number of warehouses and cranes; **Lighthouse** switches the light and its mole off. Warehouses can be entered, upper floors included.
 
-With **Draw on the land**, the **Quay** tool puts one along any coast, an island's too. It runs straight from corner to corner and takes the coast's place there. Warehouses need a road along it.
+With **Edit village**, the **Quay** tool puts one along any coast, an island's too. It runs straight from corner to corner and takes the coast's place there. Warehouses need a road along it.
 
 ### A castle
 
@@ -194,7 +202,7 @@ The **Castle** shape is a market town at the foot of a castle. The castle stands
 
 The keep has three or four storeys: stores, a great hall with a long table and a high seat, chambers, and stairs all the way up to the battlements. Its rooms can be changed like those of any building.
 
-With **Draw on the land**, the **Castle** tool puts one anywhere: straight walls from corner to corner. A street finds its way to the gate, unless you lead a road through the walls yourself. A stream that ends where it starts makes a moat.
+With **Edit village**, the **Castle** tool puts one anywhere: straight walls from corner to corner. A street finds its way to the gate, unless you lead a road through the walls yourself. A stream that ends where it starts makes a moat.
 
 ### A fortress
 

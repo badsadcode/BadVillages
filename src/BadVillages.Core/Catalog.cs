@@ -26,6 +26,8 @@ public sealed class Catalog
     private readonly List<Model> _models = [];
     private readonly Dictionary<string, int> _byName = [];
     private readonly Dictionary<(BridgeKind, float, float, float), int> _bridges = [];
+    /// <summary>Houses drawn by hand that can be built. They take turns.</summary>
+    private readonly List<HouseShapes.Design> _designs;
 
     public IReadOnlyList<Model> Models => _models;
     public IReadOnlyList<int> Houses { get; }
@@ -65,6 +67,7 @@ public sealed class Catalog
         }
         // Drawn houses take turns, and each is built at least once.
         var designs = recipe.HomeShape == HomeShape.Drawn ? recipe.Designs.All.Select(d => HouseShapes.Read(d.Blocks)).Where(d => d.Problem is null).ToList() : [];
+        _designs = designs;
         houses = Math.Max(houses, designs.Count);
         foreach (var (d, i) in recipe.HomeShape == HomeShape.Drawn ? recipe.Designs.All.Select((d, i) => (HouseShapes.Read(d.Blocks), i)) : [])
         {
@@ -123,11 +126,51 @@ public sealed class Catalog
             if (recipe.Detail == HouseDetail.Wonky && plan.Kind != BuildingKind.Keep) plan = plan with { Warp = new Warp(plan, style.Wonky, plan.Name.Aggregate(Key(plan.Name, 200), (key, letter) => Rng.Key(key, letter))) };
             return Register(new Model(plan.Name, ModelKind.Building, [.. new[] { 45f, 120f, float.PositiveInfinity }.Select((d, lod) => new ModelLod(BuildingMesher.Build(plan, style, lod), d))], plan));
         }
-        int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
-            Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
     }
 
     private readonly Func<BuildingPlan, int> _building;
+
+    // ---------------------------------------------------------------- by name, for buildings that somebody placed
+
+    private static readonly string[] Lettered = ["House", "Townhouse", "Barn", "FishingHut", "Warehouse"], Single = ["Chapel", "Windmill", "Watermill", "Smithy", "Tavern"];
+
+    /// <summary>Whether a building of this name can stand in any village. "HouseA" to "HouseH" are different houses, and so are townhouses, barns, huts and warehouses.</summary>
+    public static bool CanBuild(string name) => Single.Contains(name) || name.Length > 1 && name[^1] is >= 'A' and <= 'H' && Lettered.Contains(name[..^1]);
+
+    /// <summary>The building of this name, whether the village has one yet or not. Adds nothing to the catalog.</summary>
+    public BuildingPlan Blueprint(string name)
+    {
+        if (Find(name) is { } known) return _models[known].Plan ?? throw new ArgumentException($"{name} is not a building.", nameof(name));
+        if (!CanBuild(name)) throw new ArgumentException($"There is no building called '{name}'.", nameof(name));
+        int letter = name[^1] - 'A';
+        // The same numbers as for buildings the planner asks for, so a house looks the same however it got here.
+        ulong Key(int number) => Rng.Key(Rng.Key(_recipe.SeedFor(name), 100), number);
+        return name switch
+        {
+            "Smithy" => BuildingPlan.Smithy(_style, _recipe, Key(43)),
+            "Tavern" => BuildingPlan.Tavern(_style, _recipe, Key(44)),
+            _ => name[..^1] switch
+            {
+                "House" => BuildingPlan.House(_style, _recipe, name, Key(letter), _designs.Count > 0 ? _designs[letter % _designs.Count] : null),
+                "Townhouse" => BuildingPlan.Townhouse(_style, _recipe, name, Key(60 + letter)),
+                "Barn" => BuildingPlan.Barn(_style, _recipe, name, Key(20 + letter)),
+                "FishingHut" => BuildingPlan.FishingHut(_style, _recipe, name, Key(70 + letter)),
+                _ => BuildingPlan.Warehouse(_style, _recipe, name, Key(90 + letter)),
+            },
+        };
+    }
+
+    /// <summary>Makes the building of this name if there is none, and what belongs in its yard.</summary>
+    public int NeedBuilding(string name)
+    {
+        int model = Find(name) ?? _building(Blueprint(name));
+        if (name == "Smithy" && Find("Anvil") is null) Two("Anvil", ModelKind.Prop, 25, 110, (b, _) => Furniture.Anvil(b));
+        if (name == "Tavern" && Find("TavernTable") is null) Two("TavernTable", ModelKind.Prop, 25, 110, (b, lod) => Furniture.TableSet(b, lod == 0));
+        return model;
+    }
+
+    private int Two(string name, ModelKind kind, float a, float end, Action<MeshBuilder, int> make) =>
+        Register(new Model(name, kind, [new(PropMesher.Make(m => make(m, 0)), a), new(PropMesher.Make(m => make(m, 1)), end)]));
 
     /// <summary>Fishing huts, boats and gear, for a village that turned out to have a coast.</summary>
     public void NeedShore()

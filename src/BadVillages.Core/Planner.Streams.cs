@@ -318,7 +318,8 @@ public sealed partial class Planner
             GradeRoad(lane, _plan.LaneWidth, []);
             _plan.Lane = lane;
             _plan.Tracks.Add(lane);
-            _plan.Plots.Add(new Plot(_plan.Plots.Count, PlotKind.Watermill, area));
+            _plan.Lanes.Add(lane);
+            _plan.Plots.Add(new Plot(FreeId, PlotKind.Watermill, area));
             return true;
         }
         if (spots.Count > 0 || Garrisons.Count == 0 || _plan.Watercourses.Any(w => !w.Line.IsLoop)) _plan.Notes.Add("No room for a watermill on the stream. The mill stands on a hill instead.");
@@ -330,8 +331,10 @@ public sealed partial class Planner
     {
         var f = mill.Footprint;
         var back = f.ToWorld(0, -f.Half.Y);
-        var stream = _plan.Watercourses.MinBy(w => w.Closest(back).Distance)!;
+        // Away from the water, where only people put one, the mill has no wheel.
+        if (_plan.Watercourses.MinBy(w => w.Closest(back).Distance) is not { } stream) return;
         var (distance, along) = stream.Closest(back);
+        if (_recipe.ByHand && distance - stream.Width / 2 is < -0.5f or > 3) { _plan.Notes.Add("The watermill stands too far from its stream for a wheel. Move its back to the water."); return; }
         var hub = f.ToWorld(0, -f.Half.Y - (distance - stream.Width / 2) - BuildingMesher.WheelWidth / 2 - 0.3f);
         // Turning from X to Y, the lower half of the wheel moves towards +X.
         bool turned = Vector2.Dot(stream.Line.At(along).Tangent, f.AxisX) < 0;

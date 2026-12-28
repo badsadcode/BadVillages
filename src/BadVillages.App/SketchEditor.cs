@@ -38,8 +38,6 @@ public sealed class SketchEditor : Control
 
     /// <summary>Turns screen positions into places on the land and back.</summary>
     public VillageViewport? Viewport { get; set; }
-    /// <summary>False while the village under the sketch is out of date.</summary>
-    public Func<bool> Ready { get; set; } = () => true;
 
     /// <summary>Somebody changed the sketch.</summary>
     public event Action<Sketch>? Changed;
@@ -101,7 +99,6 @@ public sealed class SketchEditor : Control
     public bool Press(Point at, int clicks)
     {
         if (!IsVisible || Viewport is null) return false;
-        if (!Ready()) return true;
         _pressed = at;
         if (_tool != SketchTool.Move)
         {

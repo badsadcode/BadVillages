@@ -128,8 +128,6 @@
               <ComboBoxItem Content="As usual here" ToolTip.Tip="Cobbles in a town, logs between rows of houses, earth elsewhere" /><ComboBoxItem Content="Earth" /><ComboBoxItem Content="Cobbles" /><ComboBoxItem Content="Logs" />
             </ComboBox>
           </Grid>
-          <ToggleButton x:Name="DrawButton" Content="Draw on the land" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,6,0,0"
-                        ToolTip.Tip="Change this shape by hand: move its roads, add your own, lead a stream through, change the coast" />
           <Grid ColumnDefinitions="58,*" Margin="0,6,0,0">
             <TextBlock Text="Ruins in" VerticalAlignment="Center" />
             <ComboBox x:Name="RuinList" Grid.Column="1" HorizontalAlignment="Stretch" ToolTip.Tip="Which part of the place falls into ruin. How much of it is a slider under Ruins">
@@ -161,6 +159,7 @@
 
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto">
       <WrapPanel Margin="10,8" ItemSpacing="10" LineSpacing="6">
+        <ToggleButton x:Name="EditButton" Classes="edit" Content="Edit village" ToolTip.Tip="Place, move and turn buildings, and draw roads, water, walls and castles" />
         <ComboBox x:Name="ShownBox" MinWidth="130" ToolTip.Tip="The whole village or one of its models" />
         <ListBox x:Name="InsideList" Classes="segments" IsVisible="False">
           <ListBoxItem Content="Outside" /><ListBoxItem Content="Open" ToolTip.Tip="With real doors and windows, the way a player can enter it" />
@@ -179,11 +178,23 @@
         <CheckBox x:Name="AnimateBox" Content="Turn the mill" IsChecked="True" />
       </WrapPanel>
       <Border x:Name="DrawBar" Grid.Row="1" IsVisible="False" Background="{StaticResource Panel}" BorderBrush="{StaticResource Straw}" BorderThickness="0,1" Padding="10,6">
-        <WrapPanel ItemSpacing="10" LineSpacing="6">
-          <ListBox x:Name="ToolList" Classes="segments">
-            <ListBoxItem Content="Move" /><ListBoxItem Content="Road" ToolTip.Tip="Houses line up along it" /><ListBoxItem Content="Track" ToolTip.Tip="A narrow way without houses" />
-            <ListBoxItem Content="Green" ToolTip.Tip="Open grass. The chapel moves here if there is room" /><ListBoxItem Content="Pond" />
-            <ListBoxItem Content="Stream" ToolTip.Tip="Flows from its higher end to the lower one. Roads get bridges, and the mill moves to the water" />
+        <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="52,*">
+          <TextBlock Text="Place" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <ListBox x:Name="PlaceList" Grid.Column="1" Classes="segments tools" HorizontalAlignment="Left">
+            <ListBoxItem Content="House" Tag="Home:House" /><ListBoxItem Content="Town house" Tag="Townhouse:Townhouse" ToolTip.Tip="Narrow and tall, to stand in a row" />
+            <ListBoxItem Content="Barn" Tag="Barn:Barn" /><ListBoxItem Content="Tavern" Tag="Tavern:Tavern" /><ListBoxItem Content="Chapel" Tag="Chapel:Chapel" />
+            <ListBoxItem Content="Smithy" Tag="Smithy:Smithy" /><ListBoxItem Content="Windmill" Tag="Windmill:Windmill" />
+            <ListBoxItem Content="Watermill" Tag="Watermill:Watermill" ToolTip.Tip="With its back to a stream, close to the water, it gets a wheel" />
+            <ListBoxItem Content="Warehouse" Tag="Warehouse:Warehouse" /><ListBoxItem Content="Fishing hut" Tag="Hut:FishingHut" /><ListBoxItem Content="Well" Tag="Green:" ToolTip.Tip="On a small green, with a bench and a tree" />
+          </ListBox>
+        </Grid>
+        <Grid ColumnDefinitions="52,*">
+          <TextBlock Text="Draw" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <ListBox x:Name="ToolList" Grid.Column="1" Classes="segments tools" HorizontalAlignment="Left">
+            <ListBoxItem Content="Road" /><ListBoxItem Content="Path" ToolTip.Tip="A narrow way" />
+            <ListBoxItem Content="Green" ToolTip.Tip="Open grass" /><ListBoxItem Content="Pond" />
+            <ListBoxItem Content="Stream" ToolTip.Tip="Flows from its higher end to the lower one. Roads get bridges" />
             <ListBoxItem Content="Square" ToolTip.Tip="A paved market place with stalls and a well. The ground under it is levelled" />
             <ListBoxItem Content="City wall" ToolTip.Tip="Straight from corner to corner, and closed. Gates appear where roads and streams cross it, houses keep clear" />
             <ListBoxItem Content="Coast" ToolTip.Tip="From one side of the land to another: the sea fills the smaller part. Close the line to make an island" />
@@ -192,16 +203,26 @@
             <ListBoxItem Content="Castle" ToolTip.Tip="Straight walls from corner to corner around a courtyard. The land rises under it, and a street comes up to its gate" />
             <ListBoxItem Content="Garrison" ToolTip.Tip="An area for soldiers: barracks and an armoury along its sides, and open ground to drill on. Lead a road into it, and put a wall around it" />
           </ListBox>
-          <Button x:Name="TraceWallButton" Content="Edit the wall" ToolTip.Tip="Turns the wall that was built around the village into a line you can change" />
+        </Grid>
+        <WrapPanel ItemSpacing="6" LineSpacing="6">
+          <ToggleButton x:Name="SelectButton" Content="Select" ToolTip.Tip="Esc. Click a building, a road or an area to change it" />
+          <Button x:Name="TurnButton" Content="Turn" ToolTip.Tip="R, or Shift+R the other way" />
+          <Button x:Name="LookButton" Content="Next look" ToolTip.Tip="N. Another house of the same kind. If you have drawn your own houses, this goes through them" />
+          <Button x:Name="CopyButton" Content="Copy" ToolTip.Tip="C" />
+          <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected building, point or line" />
           <Button x:Name="FinishButton" Content="Finish line" ToolTip.Tip="Enter or double-click" />
-          <Button x:Name="DeleteButton" Content="Delete" ToolTip.Tip="Del. The selected point, or the whole line" />
-          <Button x:Name="ClearButton" Content="Clear all" ToolTip.Tip="Start from empty land. Undo brings it back" />
+          <Button x:Name="AddHomesButton" Content="Add homes" ToolTip.Tip="Up to eight more along the roads, wherever there is room. What stands already stays" />
+          <Button x:Name="ClearButton" Content="Empty land" ToolTip.Tip="Takes away every building and every line. Undo brings them back" />
+          <Button x:Name="AutomaticButton" Content="Automatic" ToolTip.Tip="The app decides again where buildings stand. Undo brings yours back" />
           <Button x:Name="DoneButton" Classes="primary" Content="Done" />
         </WrapPanel>
+        <TextBlock x:Name="EditHint" Foreground="{StaticResource Straw}" TextWrapping="Wrap" />
+        </StackPanel>
       </Border>
       <Grid x:Name="Stage" Grid.Row="2" RowDefinitions="*,Auto,0">
         <app:VillageViewport x:Name="Viewport" />
         <app:SketchEditor x:Name="Sketcher" />
+        <app:BuildingEditor x:Name="Builder" />
         <GridSplitter x:Name="PlanSplitter" Grid.Row="1" Height="5" IsVisible="False" Background="{StaticResource Line}" ResizeDirection="Rows" />
         <Border x:Name="PlanPane" Grid.Row="2" IsVisible="False">
           <app:RoomEditor x:Name="FloorPlan" AutomationProperties.Name="Floor plan" />

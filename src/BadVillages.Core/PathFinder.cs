@@ -10,6 +10,7 @@ public static class PathFinder
     /// <summary>
     /// The cheapest way over the ground, where climbing costs extra, so routes bend around hills like real village streets.
     /// <paramref name="penalty"/> returns the extra cost per metre at a point, or infinity where the route must not go.
+    /// Null if there is no way, and a single point if both ends lie in the same cell.
     /// </summary>
     public static List<Vector2>? Route(Terrain terrain, Vector2 from, Vector2 to, float cell, float slopeAversion, Func<Vector2, float> penalty)
     {

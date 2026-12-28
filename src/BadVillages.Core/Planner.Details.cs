@@ -37,10 +37,12 @@ public sealed partial class Planner
         if (plot.Kind == PlotKind.Hut) { FurnishHut(plot, buildings[0], rng); return; }
         if (plot.Kind is PlotKind.Windmill or PlotKind.Watermill)
         {
-            var path = new Polyline([_plan.Lane!.Points[^1], buildings[0].Foot]);
-            _plan.Paths.Add(path);
+            if ((_plan.Lane is { } lane && !IsPlaced(plot) ? new Polyline([lane.Points[^1], buildings[0].Foot]) : ToRoadFrom(buildings[0].Foot)) is { } path)
+            {
+                _plan.Paths.Add(path);
+                if (plot.Kind == PlotKind.Watermill) _occupied.Take(path, 0.8f);
+            }
             if (plot.Kind == PlotKind.Windmill) return;
-            _occupied.Take(path, 0.8f);
             if (rng.Chance(_recipe.Props)) Against(buildings[0], "Barrel", new Vector2(0.38f, 0.38f), rng, true);
             if (rng.Chance(_recipe.Props)) Near(plot, buildings[0].Foot, 5, "Cart", new Vector2(0.9f, 1.9f), rng);
             return;
@@ -53,10 +55,11 @@ public sealed partial class Planner
         if (plot.Kind == PlotKind.Townhouse)
         {
             // Out of the door and into the street.
-            var (road, _, at) = _plan.Nearest(buildings[0].Foot);
-            var step = new Polyline([buildings[0].Foot, road.At(at).Position]);
-            _plan.Paths.Add(step);
-            _occupied.Take(step, 0.7f);
+            if (ToRoadFrom(buildings[0].Foot) is { } step)
+            {
+                _plan.Paths.Add(step);
+                _occupied.Take(step, 0.7f);
+            }
             FurnishBackyard(plot, buildings[0], rng);
             return;
         }
@@ -67,23 +70,25 @@ public sealed partial class Planner
                 _plan.Paths.Add(path);
                 _occupied.Take(path, 0.7f);
             }
+            else if (IsPlaced(plot)) { } // it stays where somebody wants it, path or not
             else if (building.Plan.Kind == BuildingKind.Barn) Drop(building);
             else { Drop(building); return; }
         }
         buildings = [.. _plan.Buildings.Where(b => b.Plot == plot.Id)];
         // The way from the gate to the road.
-        var (street, _, along) = _plan.Nearest(plot.Gate);
-        var out_ = new Polyline([plot.Gate, street.At(along).Position]);
-        _plan.Paths.Add(out_);
-        _occupied.Take(out_, 0.7f);
+        if (ToRoadFrom(plot.Gate) is { } out_)
+        {
+            _plan.Paths.Add(out_);
+            _occupied.Take(out_, 0.7f);
+        }
 
         if (plot.Kind is PlotKind.Smithy or PlotKind.Tavern) { FurnishTrade(plot, buildings[0], rng); return; }
         bool fenced = plot.Kind == PlotKind.Chapel ? _recipe.Fences > 0 : rng.Chance(_recipe.Fences);
-        if (fenced) Fence(plot);
+        if (fenced && RoomForFence(plot)) Fence(plot);
 
         if (plot.Kind == PlotKind.Chapel) { FurnishChurchyard(plot, buildings[0], rng); return; }
         var house = buildings[0];
-        PlantGarden(plot, rng);
+        if (plot.Kind != PlotKind.Barn) PlantGarden(plot, rng);
         var barn = buildings.Skip(1).FirstOrDefault();
         float props = _recipe.Props;
         if (rng.Chance(props)) Against(house, "Woodpile", new Vector2(1.1f, 0.45f), rng, false);
@@ -108,7 +113,7 @@ public sealed partial class Planner
     private void FurnishBackyard(Plot plot, PlacedBuilding house, Rng rng)
     {
         float wall = plot.Area.ToLocal(house.Footprint.ToWorld(0, -house.Footprint.Half.Y)).Y, x = plot.Area.Half.X - 0.1f, z = -plot.Area.Half.Y + 0.3f;
-        bool yard = wall - z > 4, fenced = rng.Chance(_recipe.Fences);
+        bool yard = wall - z > 4, fenced = rng.Chance(_recipe.Fences) && RoomForFence(plot);
         if (rng.Chance(_recipe.Props * 0.35f)) Against(house, "Barrel", new Vector2(0.38f, 0.38f), rng, true);
         if (rng.Chance(_recipe.Props * 0.35f)) Against(house, "Bench", new Vector2(0.85f, 0.25f), rng, true);
         if (!yard) return;
@@ -220,11 +225,10 @@ public sealed partial class Planner
     private void FurnishGreen(Plot plot, Rng rng)
     {
         var well = plot.Area.ToWorld(rng.Signed() * 2, 0.5f);
-        var (street, _, along) = _plan.Nearest(well);
-        var path = new Polyline([street.At(along).Position, well]);
-        _plan.Paths.Add(path);
+        var path = ToRoadFrom(well);
+        if (path is not null) _plan.Paths.Add(new Polyline([path.Points[1], well]));
         Prop("Well", well, plot.Area.Yaw, new Vector2(1.3f, 1.2f), 1, new Vector2(1.1f, 0.95f));
-        _occupied.Take(path, 0.8f);
+        if (path is not null) _occupied.Take(path, 0.8f);
         Near(plot, well, 4.5f, "Trough", new Vector2(1, 0.45f), rng);
         Near(plot, well, 6, "Bench", new Vector2(0.9f, 0.4f), rng);
         if (_recipe.Trees > 0) Near(plot, well, 7, _catalog.Models[_catalog.Trees[0]].Name, new Vector2(1.6f), rng, 1.1f, new Vector2(0.35f));

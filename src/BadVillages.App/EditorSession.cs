@@ -101,18 +101,20 @@ public sealed class EditorSession
         _dirty = true;
         if (_busy) return;
         _busy = true;
-        try
+        while (_dirty)
         {
-            while (_dirty)
+            _dirty = false;
+            var recipe = Recipe;
+            var last = Village;
+            // One recipe that cannot be built must not stop the next one.
+            try
             {
-                _dirty = false;
-                var recipe = Recipe;
-                var last = Village;
                 Village = await Task.Run(() => last?.SameOutside(recipe) == true ? last.WithRooms(recipe) : Village.Generate(recipe));
                 VillageChanged?.Invoke();
             }
+            catch (Exception e) { Failed?.Invoke(e); }
         }
-        catch (Exception e) { Failed?.Invoke(e); }
-        finally { _busy = false; VillageChanged?.Invoke(); }
+        _busy = false;
+        VillageChanged?.Invoke();
     }
 }

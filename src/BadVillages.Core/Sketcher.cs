@@ -26,10 +26,10 @@ internal sealed class Sketcher(VillageRecipe recipe, Terrain terrain, Rng rng)
     };
 
     /// <summary>A sketch that gives the same road back, apart from a hand's width here and there.</summary>
-    public static SketchShape Trace(Polyline road)
+    public static SketchShape Trace(Polyline road, SketchKind kind = SketchKind.Road, float spacing = Spacing * 0.6f)
     {
-        int n = Math.Max(2, (int)MathF.Round(road.Length / (Spacing * 0.6f)));
-        return new SketchShape(SketchKind.Road, Enumerable.Range(0, n + 1).Select(i => road.At(road.Length * i / n).Position));
+        int n = Math.Clamp((int)MathF.Round(road.Length / spacing), kind == SketchKind.Road ? 2 : 1, SketchShape.MostPoints - 1);
+        return new SketchShape(kind, Enumerable.Range(0, n + 1).Select(i => road.At(road.Length * i / n).Position));
     }
 
     /// <summary>Two roads meeting in the middle. Sometimes the second one ends there.</summary>

@@ -25,10 +25,15 @@ public readonly record struct Block(float X, float Z, float Width, float Depth);
 public sealed record Wing(Face Side, float Along, HallPlan Hall)
 {
     public bool AtEnd => Side is Face.Left or Face.Right;
+    /// <summary>Only in own houses: the ground it covers, which may be anywhere beside the others. It has all four walls, and Side only says which way it looks.</summary>
+    public Rect? Box { get; init; }
+    /// <summary>With a box: which block its left end leans against, 0 being the main hall, or -1.</summary>
+    public int Joins { get; init; } = -1;
 
     /// <summary>The ground it covers, in the coordinates of the main hall.</summary>
     public Rect Area(HallPlan main)
     {
+        if (Box is { } box) return box;
         float half = Hall.Depth / 2, length = Hall.Width;
         return Side switch
         {
@@ -44,6 +49,7 @@ public sealed record Wing(Face Side, float Along, HallPlan Hall)
     {
         const float t = InteriorPlan.WallThickness;
         var a = Area(main);
+        if (Box is not null) return a.Grow(-t);
         return Side switch
         {
             Face.Front => new(a.MinX + t, a.MinZ, a.MaxX - t, a.MaxZ - t), Face.Back => new(a.MinX + t, a.MinZ + t, a.MaxX - t, a.MaxZ),

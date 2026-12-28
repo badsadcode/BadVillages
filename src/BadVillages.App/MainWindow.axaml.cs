@@ -132,6 +132,22 @@ public sealed partial class MainWindow : Window
         // From the first change on, everything stays where it is unless somebody moves it.
         Sketcher.Changed += sketch => { if (_session.Village is { } village) _session.Replace(_session.Recipe.TakenOver(village.Plan, sketch)); };
         Builder.Changed += yards => { if (_session.Village is { } village) _session.Replace(_session.Recipe.TakenOver(village.Plan) with { Placed = yards }); };
+        Builder.OwnPlaced += put =>
+        {
+            if (_session.Village is not { } village) return;
+            var mine = _session.Recipe.TakenOver(village.Plan);
+            // Not all of them should look the same.
+            var house = OwnHouse.Start(mine.OwnHouses.NextName(), "House" + (char)('A' + mine.OwnHouses.All.Count % 8));
+            _session.Replace(mine with { OwnHouses = mine.OwnHouses.With(house), Placed = mine.Placed!.With(put with { Buildings = [put.Buildings[0] with { Model = house.Name }] }) });
+            Pick(null, null);
+            OpenPlan(put.Id, 0);
+        };
+        Builder.Opened += () => { if (Builder.Selected is { } yard) OpenPlan(yard.Id, Builder.SelectedBuilding); };
+        Builder.OwnLookWanted += () => { if (Builder is { Selected: { } yard, SelectedModel: { } model } && _session.Recipe.OwnHouses.Of(model) is { } house) ChangePlan((yard.Id, Builder.SelectedBuilding), OwnEditing.NextLook(house)); };
+        PlanButton.Click += (_, _) => { if (Settled() && Builder.Selected is { } yard) OpenPlan(yard.Id, Builder.SelectedBuilding); };
+        OwnPlan.Changed += house => { if (_planned is { } place) ChangePlan(place, house); };
+        OwnPlan.Done += ClosePlan;
+        OwnPlan.FurnitureWanted += () => { if (OwnPlan.House is { } house && _session.Village is { } village && village.Models.Any(m => m.Name == house.Name)) { EditButton.IsChecked = false; ShownBox.SelectedItem = house.Name; PageList.SelectedIndex = 3; } else Status("The house is still being built. One moment."); };
         Sketcher.Refused += Status;
         Builder.Refused += Status;
         Sketcher.StateChanged += ShowDrawing;
@@ -172,11 +188,11 @@ public sealed partial class MainWindow : Window
         AnimateBox.IsCheckedChanged += (_, _) => Viewport.Animate = AnimateBox.IsChecked == true;
         SeedBox.ValueChanged += (_, e) => { if (!_updating && e.NewValue is { } v) _session.Edit("seed", r => r with { Seed = (ulong)v }); };
         NameBox.TextChanged += (_, _) => { if (!_updating) _session.Edit("name", r => r with { Name = NameBox.Text ?? "" }); };
-        UndoButton.Click += (_, _) => _session.Undo();
+        UndoButton.Click += (_, _) => Undo();
         RedoButton.Click += (_, _) => _session.Redo();
         ShuffleButton.Click += (_, _) => Shuffle();
         SurpriseButton.Click += (_, _) => _session.Surprise();
-        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement, _session.Recipe.Shape) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, Lighthouse = _session.Recipe.Lighthouse, Paving = _session.Recipe.Paving, CityWall = _session.Recipe.CityWall, CastleWall = _session.Recipe.CastleWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, Interiors = _session.Recipe.Interiors, Placed = _session.Recipe.Placed, AddHomes = _session.Recipe.AddHomes, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
+        ResetButton.Click += (_, _) => _session.Replace(VillageRecipe.Usual(_session.Recipe.Settlement, _session.Recipe.Shape) with { Name = _session.Recipe.Name, Seed = _session.Recipe.Seed, Style = _session.Recipe.Style, Shape = _session.Recipe.Shape, Stream = _session.Recipe.Stream, Sea = _session.Recipe.Sea, Lighthouse = _session.Recipe.Lighthouse, Paving = _session.Recipe.Paving, CityWall = _session.Recipe.CityWall, CastleWall = _session.Recipe.CastleWall, Detail = _session.Recipe.Detail, HomeShape = _session.Recipe.HomeShape, Designs = _session.Recipe.Designs, OwnHouses = _session.Recipe.OwnHouses, Interiors = _session.Recipe.Interiors, Placed = _session.Recipe.Placed, AddHomes = _session.Recipe.AddHomes, YardFence = _session.Recipe.YardFence, FarmFence = _session.Recipe.FarmFence, ChapelFence = _session.Recipe.ChapelFence, Sketch = _session.Recipe.Sketch, Materials = _session.Recipe.Materials });
         MoreButton.Click += (_, _) => RefreshMaps(true);
         OpenButton.Click += async (_, _) => await Guard(Open);
         SaveButton.Click += async (_, _) => await Guard(Save);
@@ -208,6 +224,13 @@ public sealed partial class MainWindow : Window
         _session.Start();
     }
 
+    private void Undo()
+    {
+        // A drawing that could not be built is not in the village yet, so there is nothing to undo but the drawing.
+        if (_planned is not null && OwnPlan.House != _drawn) { _drawn = null; ShowPlan(); }
+        else _session.Undo();
+    }
+
     private void Shuffle()
     {
         if (_session.Locked.Contains("seed")) Status("The seed is locked.");
@@ -226,6 +249,7 @@ public sealed partial class MainWindow : Window
     {
         if (on && RoomsPage.IsVisible) PageList.SelectedIndex = 0;
         if (on && _shown != "") ShownBox.SelectedIndex = 0;
+        if (!on) ClosePlan();
         Sketcher.IsVisible = Builder.IsVisible = DrawBar.IsVisible = on;
         Pick(null, null);
         if (!on || _session.Village is not { } village) return;
@@ -250,15 +274,16 @@ public sealed partial class MainWindow : Window
         Builder.Reset();
         if (place?.Tag is string what && what.Split(':') is [var kind, var model]) Builder.StartPlacing(Enum.Parse<PlotKind>(kind), model == "" ? null : model);
         ShowDrawing();
-        if (DrawBar.IsVisible) Viewport.Focus();
+        if (Sketcher.IsVisible) Viewport.Focus();
     }
 
     private void ShowSketch()
     {
         var r = _session.Recipe;
-        if (_session.Village is { } shown) Builder.Show(r.ByHand && !r.AddHomes ? r.Placed! : Placements.Of(shown.Plan), shown.Plan);
+        if (_session.Village is { } shown) Builder.Show(r.ByHand && !r.AddHomes ? r.Placed! : Placements.Of(shown.Plan), shown.Plan, r.OwnHouses);
         if (r.Shape == VillageShape.Drawn) Sketcher.Show(r.Sketch ?? Sketch.Empty);
         else if (_session.Village is { } village) Sketcher.Show(village.Plan.Sketch);
+        ShowPlan();
     }
 
     private void ShowDrawing()
@@ -271,17 +296,96 @@ public sealed partial class MainWindow : Window
         FinishButton.IsEnabled = Sketcher.Drafting;
         TurnButton.IsEnabled = chosen || Builder.Placing;
         CopyButton.IsEnabled = chosen;
+        PlanButton.IsEnabled = Builder.SelectedModel is { } model && OwnEditing.CanDraw(model);
         LookButton.IsEnabled = Builder.HasLooks;
         DeleteButton.IsEnabled = chosen || Sketcher.HasSelection;
         AutomaticButton.IsEnabled = _session.Recipe.ByHand;
-        Viewport.Cursor = !DrawBar.IsVisible || !Builder.Placing && !drawing ? Cursor.Default : new Cursor(StandardCursorType.Cross);
+        Viewport.Cursor = !Sketcher.IsVisible || !Builder.Placing && !drawing ? Cursor.Default : new Cursor(StandardCursorType.Cross);
         EditHint.Text = Builder.Placing ? "Click where it should stand. It looks at the nearest road by itself; R turns it. Esc when you have enough"
-            : chosen ? $"Selected: {Builder.SelectedName}. Drag it to move it, pull the round handle to turn it. C copies, N shows another look, Del deletes"
+            : chosen ? $"Selected: {Builder.SelectedName}. Drag it to move it, pull the round handle to turn it. C copies, N shows another look, Del deletes{(PlanButton.IsEnabled ? ". Double-click it to draw its rooms" : "")}"
             : drawing ? Sketcher.Drafting ? "Click for the next point. Enter or double-click finishes, clicking the first point closes the line, Backspace takes a point back, Esc drops the line" : "Click point by point, or hold the button and draw in one stroke"
             : Sketcher.HasSelection ? "Drag a point to move it, a line to bend it, or an area by its middle to move all of it. Del deletes"
             : "Click a building, a road or an area to change it, or pick something above to add it. Drag empty ground to look around";
-        HintText.Text = RoomsPage.IsVisible ? "Click anything in the floor plan to pick it, drag to move it. R turns, C copies, Del deletes, arrows move by 5 cm. The view above works as always" : !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: LookAround } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame. To change the village, press Edit village"
+        HintText.Text = _planned is not null ? "The view above works as always: drag to look around, scroll to zoom. Press House done to go back to the village" : RoomsPage.IsVisible ? "Click anything in the floor plan to pick it, drag to move it. R turns, C copies, Del deletes, arrows move by 5 cm. The view above works as always" : !Sketcher.IsVisible ? InsideList is { IsVisible: true, SelectedIndex: LookAround } ? "Drag to look around, WASD or scroll to walk, double-click to go back to where you came in" : "Drag to orbit, right-drag or WASD to move, scroll to zoom, double-click to frame. To change the village, press Edit village"
             : "Right-drag or WASD moves the view, scroll zooms";
+    }
+
+    // ---------------------------------------------------------------- houses with rooms of one's own
+
+    /// <summary>The house whose plan is open: its yard, and which building there.</summary>
+    private (int Yard, int Building)? _planned;
+    /// <summary>What the plan showed last, to tell somebody's undo from their drawing.</summary>
+    private OwnHouse? _drawn;
+
+    private void OpenPlan(int yard, int building)
+    {
+        if (_session.Village is not { } village || Yards(village).Of(yard) is not { } place || building >= place.Buildings.Count) return;
+        string model = place.Buildings[building].Model;
+        if (!OwnEditing.CanDraw(model)) { Status($"Only homes can have rooms of your own so far, and this is a {Planner.NameOf(model)}. You can still change its inner walls and furniture on the Rooms page."); return; }
+        (_planned, _drawn) = ((yard, building), null);
+        FloorPlan.IsVisible = false;
+        OwnPlan.IsVisible = true;
+        // One set of buttons at a time, and the view above is only for looking.
+        Pick(null, null);
+        Sketcher.IsVisible = Builder.IsVisible = DrawBar.IsVisible = false;
+        ShowPlanPane(true);
+        Builder.Select(yard, building);
+        ShowPlan();
+        // From the side its street was on when it was drawn, so that both pictures are the same way up.
+        var area = place.Footprint(building, new(1));
+        var house = OwnPlan.House;
+        float yaw = area.Yaw + (house is not null && OwnHouses.IsName(model) ? OwnLayout.Read(house).ToBuilding.Quarters * MathF.PI / 2 : 0);
+        var target = new System.Numerics.Vector3(area.Center.X, village.Plan.Terrain.HeightAt(area.Center) + 1.5f, area.Center.Y);
+        Viewport.Look(target + new System.Numerics.Vector3(MathF.Sin(yaw) * 17, 15, MathF.Cos(yaw) * 17), target);
+        ShowDrawing();
+        OwnPlan.TakeKeys();
+    }
+
+    private void ClosePlan()
+    {
+        if (_planned is null) return;
+        (_planned, _drawn) = (null, null);
+        OwnPlan.IsVisible = false;
+        Sketcher.IsVisible = Builder.IsVisible = DrawBar.IsVisible = EditButton.IsChecked == true;
+        FloorPlan.IsVisible = true;
+        ShowPlanPane(false);
+        ShowDrawing();
+        Viewport.Focus();
+    }
+
+    /// <summary>What stands where: as written down, or as on the screen.</summary>
+    private Placements Yards(Village village) => _session.Recipe is { ByHand: true, AddHomes: false, Placed: { } placed } ? placed : Placements.Of(village.Plan);
+
+    private void ShowPlan()
+    {
+        if (_planned is not var (yard, building) || _session.Village is not { } village) return;
+        if (Yards(village).Of(yard) is not { } place || building >= place.Buildings.Count) { ClosePlan(); return; }
+        var house = village.Drawing(_session.Recipe, place.Buildings[building].Model);
+        if (house is null) { ClosePlan(); return; }
+        if (house == _drawn) return;
+        _drawn = house;
+        OwnPlan.Show(house, _session.Recipe.OwnHouses.Of(house.Name) is null ? null : village.Plan.Catalog.Own(house));
+    }
+
+    private void ChangePlan((int Yard, int Building) place, OwnHouse house)
+    {
+        if (_session.Village is not { } village) return;
+        if (!Settled()) { OwnPlan.Refuse("The village is still being built. Try that again in a moment."); return; }
+        var (recipe, problem) = village.WithOwn(_session.Recipe, place.Yard, place.Building, house);
+        if (recipe is null) { OwnPlan.Refuse(problem!); return; }
+        // Also if nothing has changed for the village: the drawing on the paper may differ from what gets built.
+        _drawn = null;
+        _session.Replace(recipe);
+        ShowPlan();
+    }
+
+    /// <summary>Makes place for a drawing under the view, or takes it away again.</summary>
+    private void ShowPlanPane(bool open)
+    {
+        if (PlanPane.IsVisible == open) return;
+        PlanPane.IsVisible = PlanSplitter.IsVisible = open;
+        if (!open) _planRows = (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height);
+        (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height) = open ? _planRows : (GridLength.Star, new GridLength(0));
     }
 
     // ---------------------------------------------------------------- rooms
@@ -289,14 +393,9 @@ public sealed partial class MainWindow : Window
     /// <summary>Puts the floor plan under the view, and shows a building that has one.</summary>
     private void OpenRooms(bool open)
     {
-        if (PlanPane.IsVisible != open)
-        {
-            PlanPane.IsVisible = PlanSplitter.IsVisible = open;
-            if (!open) _planRows = (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height);
-            (Stage.RowDefinitions[0].Height, Stage.RowDefinitions[2].Height) = open ? _planRows : (GridLength.Star, new GridLength(0));
-        }
+        if (open) EditButton.IsChecked = false;
+        ShowPlanPane(open);
         if (!open || _session.Village is not { } village) return;
-        EditButton.IsChecked = false;
         var buildings = BuildingsWithRooms(village);
         if (!buildings.Contains(_shown) && buildings.Count > 0) ShownBox.SelectedItem = buildings[0];
         else if (InsideList.SelectedIndex == 0) InsideList.SelectedIndex = 2;
@@ -594,7 +693,7 @@ public sealed partial class MainWindow : Window
         switch (e.Key)
         {
             case Key.Z when shift: _session.Redo(); break;
-            case Key.Z: _session.Undo(); break;
+            case Key.Z: Undo(); break;
             case Key.Y: _session.Redo(); break;
             case Key.R when shift: _session.Surprise(); break;
             case Key.R: Shuffle(); break;

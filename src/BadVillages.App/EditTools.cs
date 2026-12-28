@@ -28,6 +28,7 @@ public sealed class EditTools(BuildingEditor buildings, SketchEditor lines) : IV
         if (!Ready()) { NotReady?.Invoke(); return true; }
         if (buildings.Placing) return buildings.Press(at);
         if (!Selecting) return lines.Press(at, clicks);
+        if (clicks == 2 && buildings.Open(at)) { lines.Reset(); return true; }
         if (buildings.Press(at)) { lines.Reset(); return true; }
         return lines.Press(at, clicks);
     }

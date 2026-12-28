@@ -182,7 +182,7 @@
         <Grid ColumnDefinitions="52,*">
           <TextBlock Text="Place" FontWeight="SemiBold" VerticalAlignment="Center" />
           <ListBox x:Name="PlaceList" Grid.Column="1" Classes="segments tools" HorizontalAlignment="Left">
-            <ListBoxItem Content="House" Tag="Home:House" /><ListBoxItem Content="Town house" Tag="Townhouse:Townhouse" ToolTip.Tip="Narrow and tall, to stand in a row" />
+            <ListBoxItem Content="House" Tag="Home:House" /><ListBoxItem Content="Own house" Tag="Home:Own" ToolTip.Tip="You draw its rooms. It starts with two, and its plan opens as soon as you put it down" /><ListBoxItem Content="Town house" Tag="Townhouse:Townhouse" ToolTip.Tip="Narrow and tall, to stand in a row" />
             <ListBoxItem Content="Barn" Tag="Barn:Barn" /><ListBoxItem Content="Tavern" Tag="Tavern:Tavern" /><ListBoxItem Content="Chapel" Tag="Chapel:Chapel" />
             <ListBoxItem Content="Smithy" Tag="Smithy:Smithy" /><ListBoxItem Content="Windmill" Tag="Windmill:Windmill" />
             <ListBoxItem Content="Watermill" Tag="Watermill:Watermill" ToolTip.Tip="With its back to a stream, close to the water, it gets a wheel" />
@@ -206,6 +206,7 @@
         </Grid>
         <WrapPanel ItemSpacing="6" LineSpacing="6">
           <ToggleButton x:Name="SelectButton" Content="Select" ToolTip.Tip="Esc. Click a building, a road or an area to change it" />
+          <Button x:Name="PlanButton" Content="Edit rooms" ToolTip.Tip="Or double-click the house. Draw its rooms yourself; only this one house changes" ToolTip.ShowOnDisabled="True" />
           <Button x:Name="TurnButton" Content="Turn" ToolTip.Tip="R, or Shift+R the other way" />
           <Button x:Name="LookButton" Content="Next look" ToolTip.Tip="N. Another house of the same kind. If you have drawn your own houses, this goes through them" />
           <Button x:Name="CopyButton" Content="Copy" ToolTip.Tip="C" />
@@ -225,7 +226,10 @@
         <app:BuildingEditor x:Name="Builder" />
         <GridSplitter x:Name="PlanSplitter" Grid.Row="1" Height="5" IsVisible="False" Background="{StaticResource Line}" ResizeDirection="Rows" />
         <Border x:Name="PlanPane" Grid.Row="2" IsVisible="False">
-          <app:RoomEditor x:Name="FloorPlan" AutomationProperties.Name="Floor plan" />
+          <Panel>
+            <app:RoomEditor x:Name="FloorPlan" AutomationProperties.Name="Floor plan" />
+            <app:OwnPanel x:Name="OwnPlan" IsVisible="False" />
+          </Panel>
         </Border>
       </Grid>
       <Border Grid.Row="3" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">

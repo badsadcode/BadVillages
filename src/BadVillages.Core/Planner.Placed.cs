@@ -44,6 +44,7 @@ public sealed partial class Planner
     /// <summary>What people call a building: "fishing hut" for FishingHutA.</summary>
     public static string NameOf(string model)
     {
+        if (OwnHouses.IsName(model)) return "house of your own";
         string name = model.Length > 1 && char.IsUpper(model[^1]) ? model[..^1] : model;
         return string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
     }

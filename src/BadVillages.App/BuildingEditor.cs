@@ -18,6 +18,9 @@ public sealed class BuildingEditor : Control
     private static readonly IBrush Dark = new SolidColorBrush(Color.FromArgb(150, 12, 15, 18));
 
     private readonly Dictionary<string, (BuildingPlan Plan, float Height)> _known = [];
+    /// <summary>Hangs on the mouse for a house whose rooms somebody is going to draw.</summary>
+    private const string NewOwn = "Own";
+    private OwnHouses _own;
     private Placements _yards = Placements.Empty;
     private VillagePlan? _plan;
     private (int Yard, int Building) _chosen = (-1, 0), _over = (-1, 0);
@@ -37,22 +40,42 @@ public sealed class BuildingEditor : Control
 
     public event Action<Placements>? Changed;
     public event Action<string>? Refused;
+    /// <summary>Somebody put down a house of their own. Its building stands for a house that has no plan yet.</summary>
+    public event Action<Placement>? OwnPlaced;
+    /// <summary>A house of somebody's own should get other walls and colours.</summary>
+    public event Action? OwnLookWanted;
+    /// <summary>A home was double-clicked.</summary>
+    public event Action? Opened;
     /// <summary>Something else is selected, or something else hangs on the mouse.</summary>
     public event Action? StateChanged;
 
     public bool Placing => _ghost is not null;
     public bool Dragging => _drag is not null;
     public Placement? Selected => _yards.Of(_chosen.Yard);
+    /// <summary>Which of the buildings of the selected yard.</summary>
+    public int SelectedBuilding => _chosen.Building;
+    /// <summary>The model of the selected building, or null.</summary>
+    public string? SelectedModel => Selected is { Buildings.Count: > 0 } yard ? yard.Buildings[Math.Min(_chosen.Building, yard.Buildings.Count - 1)].Model : null;
     public string SelectedName => Selected is not { } yard ? "" : yard.Buildings.Count == 0 ? "village green" : Planner.NameOf(yard.Buildings[Math.Min(_chosen.Building, yard.Buildings.Count - 1)].Model);
     /// <summary>Whether there are other buildings of the same kind to swap it for.</summary>
-    public bool HasLooks => Selected is { Buildings.Count: > 0 } yard && Looks(yard.Buildings[Math.Min(_chosen.Building, yard.Buildings.Count - 1)].Model) > 1;
+    public bool HasLooks => SelectedModel is { } model && Looks(model) > 1;
 
     /// <param name="plan">The village on the screen. It may be a moment behind the yards.</param>
-    public void Show(Placements yards, VillagePlan plan)
+    /// <param name="own">The plans of houses that somebody designed. They may be newer than the village too.</param>
+    public void Show(Placements yards, VillagePlan plan, OwnHouses own)
     {
-        if (plan != _plan) _known.Clear();
-        (_yards, _plan) = (yards, plan);
+        if (plan != _plan || !own.Equals(_own)) _known.Clear();
+        (_yards, _plan, _own) = (yards, plan, own);
         if (yards.Of(_chosen.Yard) is not { } yard || _chosen.Building >= Math.Max(1, yard.Buildings.Count)) _chosen = (-1, 0);
+        InvalidateVisual();
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>Selects a building by itself.</summary>
+    public void Select(int yard, int building)
+    {
+        (_ghost, _drag, _moving) = (null, null, null);
+        _chosen = (yard, building);
         InvalidateVisual();
         StateChanged?.Invoke();
     }
@@ -71,7 +94,7 @@ public sealed class BuildingEditor : Control
     {
         Reset();
         if (_plan is null) return;
-        if (model is not null && !Catalog.CanBuild(model))
+        if (model is not null && model != NewOwn && !Catalog.CanBuild(model))
         {
             int count = _yards.All.Sum(y => y.Buildings.Count(b => b.Model[..^1] == model));
             model += (char)('A' + count % Looks(model + "A"));
@@ -114,13 +137,14 @@ public sealed class BuildingEditor : Control
     public void NextLook()
     {
         if (!HasLooks || Selected is not { } yard || _drag is not null) return;
+        if (OwnHouses.IsName(SelectedModel)) { OwnLookWanted?.Invoke(); return; }
         var old = yard.Buildings[_chosen.Building];
         string next = old.Model[..^1] + (char)('A' + (old.Model[^1] - 'A' + 1) % Looks(old.Model));
         Put(_yards, yard with { Buildings = [.. yard.Buildings.Select((b, i) => i == _chosen.Building ? b with { Model = next } : b)] });
     }
 
     /// <summary>How many different buildings of one kind there are.</summary>
-    private int Looks(string model) => model[..^1] switch
+    private int Looks(string model) => model == NewOwn ? 1 : OwnHouses.IsName(model) ? 8 : model[..^1] switch
     {
         "House" => _plan is { Recipe: { HomeShape: HomeShape.Drawn, Designs.All.Count: > 0 and var drawn } } ? drawn : 8,
         "Townhouse" => 8, "Warehouse" => 3, "Barn" or "FishingHut" => 2, _ => 1,
@@ -153,6 +177,13 @@ public sealed class BuildingEditor : Control
         {
             Follow(at);
             var put = _ghost;
+            if (put.Buildings.Count > 0 && put.Buildings[0].Model == NewOwn)
+            {
+                if (Trouble(put) is { } problem) { Refused?.Invoke(problem); return true; }
+                Reset();
+                OwnPlaced?.Invoke(put);
+                return true;
+            }
             if (!Put(_yards, put)) return true;
             // Another one of the same kind hangs on the mouse straight away.
             var (kind, model, turned, turn) = (put.Kind, put.Buildings.Count == 0 ? null : put.Buildings[0].Model, _turned, put.Turn);
@@ -176,6 +207,16 @@ public sealed class BuildingEditor : Control
         InvalidateVisual();
         StateChanged?.Invoke();
         return _chosen.Yard >= 0;
+    }
+
+    /// <summary>Opens the plan of the home under the mouse. True if there is one.</summary>
+    public bool Open(Point at)
+    {
+        if (_ghost is not null || Viewport is null || _plan is null || Find(at) is not { Yard: >= 0 } found) return false;
+        Select(found.Yard, found.Building);
+        if (SelectedModel is null) return false;
+        Opened?.Invoke();
+        return true;
     }
 
     /// <summary>True if the movement was used.</summary>
@@ -238,7 +279,7 @@ public sealed class BuildingEditor : Control
     private (BuildingPlan Plan, float Height) Info(string model)
     {
         if (_known.TryGetValue(model, out var known)) return known;
-        var plan = _plan!.Catalog.Blueprint(model);
+        var plan = model == NewOwn ? _plan!.Catalog.Own(OwnHouse.Start("Own1", "HouseA")) : _own.Of(model) is { } own ? _plan!.Catalog.Own(own) : _plan!.Catalog.Blueprint(model);
         float height = _plan.Catalog.Find(model) is { } i ? _plan.Catalog.Models[i].Lods[^1].Mesh.Bounds.Max.Y : 5;
         return _known[model] = (plan, height);
     }

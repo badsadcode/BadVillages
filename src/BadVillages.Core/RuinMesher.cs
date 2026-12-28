@@ -28,7 +28,7 @@ internal sealed class RuinMesher
     private bool Worn => _plan.Decay == Decay.Worn;
 
     /// <summary>Whether anything can be made of it. Wind pumps and lookouts are too slight to leave a ruin.</summary>
-    public static bool Fits(BuildingPlan plan) => plan.Kind is not (BuildingKind.WindPump or BuildingKind.Lookout);
+    public static bool Fits(BuildingPlan plan) => plan.Kind is not (BuildingKind.WindPump or BuildingKind.Lookout) && plan.Own is null;
 
     /// <summary>The stage a building really gets. Masonry without a wooden roof has nothing to lose at first.</summary>
     public static Decay StageOf(BuildingPlan plan, Decay wanted) => wanted == Decay.Worn && plan.Kind is BuildingKind.Keep or BuildingKind.TowerMill ? Decay.Broken : wanted;

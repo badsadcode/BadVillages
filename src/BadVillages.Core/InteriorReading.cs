@@ -30,6 +30,7 @@ public sealed class InteriorReading
     public static InteriorReading Of(BuildingPlan building, InteriorDesign design, ulong seed, FurnitureSet? set = null)
     {
         var hall = building.Hall;
+        if (building.Own is { } own) design = own.Fit(design);
         var plan = new InteriorPlan { Building = building, Door = InteriorPlanner.DoorOf(building), Set = set };
         plan.Rooms.AddRange(Undivided(building));
         var problems = new List<InteriorProblem>();
@@ -51,10 +52,12 @@ public sealed class InteriorReading
         {
             BuildingKind.Smithy => InteriorPlanner.ForgeFire(hall),
             BuildingKind.House when hall.Round => InteriorPlanner.HutFire(),
+            // Not every own house has a place for one.
+            BuildingKind.House when building.Own is not null && hall is { ChimneyX: null, Style.OpenFire: false } => null,
             BuildingKind.House or BuildingKind.Tavern => hall.ChimneyX is { } chimney ? InteriorPlanner.Fireplace(chimney, BehindTheFire(plan, chimney)) : InteriorPlanner.LongFire(hall),
             _ => null,
         };
-        for (int i = 0; i < hall.Wings.Count; i++)
+        for (int i = 0; building.Own is null && i < hall.Wings.Count; i++)
         {
             var (from, to) = InteriorPlanner.PassageRange(hall, hall.Wings[i]);
             float at = design.Passages.Where(p => p.Wing == i).Select(p => p.At).DefaultIfEmpty((from + to) / 2).First();
@@ -141,7 +144,7 @@ public sealed class InteriorReading
         var hall = building.Hall;
         foreach (var o in hall.Openings.Where(o => o.Storey < hall.Storeys && o.Kind != OpeningKind.Loft)) yield return (o.Storey, Spot(hall, o, Matrix4x4.Identity), o.Kind is OpeningKind.Door or OpeningKind.BarnDoor);
         foreach (var wing in hall.Wings)
-            foreach (var o in wing.Hall.Openings.Where(o => o.Storey == 0 && o.Kind != OpeningKind.Loft)) yield return (0, Spot(wing.Hall, o, wing.ToMain(hall)), false);
+            foreach (var o in wing.Hall.Openings.Where(o => o.Storey == 0 && o.Kind != OpeningKind.Loft)) yield return (0, Spot(wing.Hall, o, wing.ToMain(hall)), o.Kind == OpeningKind.Door);
 
         static Rect Spot(HallPlan h, Opening o, Matrix4x4 to)
         {
@@ -202,7 +205,7 @@ public sealed class InteriorReading
             .OrderBy(p => MathF.Abs(p.At - chimney)).Select(p => ((float, int)?)(p.At, p.At < chimney ? 1 : -1)).FirstOrDefault();
 
     /// <summary>Along the back wall, with a step of floor at both ends.</summary>
-    private static Stair Fit(HallPlan hall, StairDesign s)
+    internal static Stair Fit(HallPlan hall, StairDesign s)
     {
         Rect below = InteriorPlan.Inside(hall, 0), above = InteriorPlan.Inside(hall, 1);
         int up = s.Up < 0 ? -1 : 1;

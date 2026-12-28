@@ -84,7 +84,7 @@ internal static class FrontMesher
         {
             // Houses in a row have neighbours instead of eaves at their sides.
             bool row = h.Style.GableOverhang < 0.2f;
-            if (face == Face.Front && h.Veranda > 0 || h.Wings.Any(w => w.Side == face) || row && face is Face.Left or Face.Right) continue;
+            if (face == Face.Front && h.Veranda > 0 || h.Wings.Any(w => w.Box is null && w.Side == face) || h.Wings.Any(w => w.Box is not null) && BlockMesher.Free(h, 0, face, h.Style.Overhang + 0.4f) is not [{ Corners: 0 }] || row && face is Face.Left or Face.Right) continue;
             var wall = BuildingMesher.WallOf(face, h.Width, h.Depth, 0);
             float half = wall.Width / 2, aside = row ? 0 : deep;
             Vector3 a = wall.At(-half - aside, top - fall, deep), c = wall.At(half + aside, top - fall, deep), d = wall.At(half, top), e = wall.At(-half, top), up = Y * thick;
@@ -193,7 +193,8 @@ internal static class FrontMesher
 
     /// <summary>A deck of earth behind a parapet, with the ends of its beams sticking out of the walls.</summary>
     /// <param name="wing">Leans against the hall with its left end, which has no parapet.</param>
-    public static void FlatRoof(MeshBuilder b, HallPlan h, int lod, bool wing = false)
+    /// <param name="covered">Where another block stands, so no beam may stick out.</param>
+    public static void FlatRoof(MeshBuilder b, HallPlan h, int lod, bool wing = false, Func<Face, float, bool>? covered = null)
     {
         const float thick = 0.26f;
         float x = h.RoofWidth / 2, z = h.RoofDepth / 2, top = h.TopHeight, rim = top + Parapet;
@@ -226,6 +227,7 @@ internal static class FrontMesher
                 for (int i = 0; i < n; i++)
                 {
                     float at = w.Width * ((i + 0.5f) / n - 0.5f);
+                    if (covered?.Invoke(face, at) == true) continue;
                     b.Beam(w.At(at, -0.2f), w.At(at, -0.2f, 0.34f), X, 0.13f, 0.13f, lod == 0);
                 }
             }

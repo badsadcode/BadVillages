@@ -178,6 +178,20 @@ Houses line up along roads, starting near the largest green or the junction. Tra
 
 A stream flows from its higher end to its lower one and digs its own valley, so it can cross a hill. It can run into a pond or another stream, and one that ends where it starts is a moat. Roads get a bridge wherever they cross: timber in the Slavic style and for tracks, a stone arch for medieval streets. Where a bridge cannot work, for example where a road runs along the water, the road crosses on solid ground and the app says so. With a stream the mill is a watermill; if no bank suits it, you get the windmill.
 
+### Houses of your own
+
+![A house drawn room by room, under the view of it](docs/images/own-house.jpg)
+
+Under **Edit village**, double-click a house to draw its rooms, or place an **Own house** to start a new one. A plan opens under the view:
+
+- **Drag on empty paper** to draw a room. Drag a room or a wall to move it, and the front door to any outer wall. Rooms snap to each other.
+- **Divide room** cuts one in two, **Add doorway** opens a wall between two, and the list says what a room is for.
+- **Upper floor** goes on the largest part of the house if a stair fits there. **Next look** changes windows, chimney and details, and **Furniture** opens the Rooms page.
+
+Walls, windows and roofs follow the drawing. Rooms that make a rectangle together share one roof; the rest become wings. If a drawing cannot be built, the page says why in red and the village keeps the last house that worked.
+
+Only that one house changes. Copies share a plan until you change one of them. Rooms are rectangles, up to 16 of them, in a house up to 24 metres long. Only homes can be drawn so far, without verandas, and they never fall into ruin.
+
 ### By the sea
 
 ![A Viking, a Mediterranean and a Nordic fishing village, and an island](docs/images/sea.jpg)
@@ -266,7 +280,7 @@ The **Rooms** page puts a floor plan under the view. Start from the rooms the bu
 - **Walls**: *Wall front to back* and *Wall side to side* cut a room in two. Drag the wall or its doorway, add more doorways, or delete it to join the rooms again. Doorways into wings and the stair can be dragged too.
 - **Rooms**: say what each is for. *Furnish* fills it to match, differently every time; *Empty* clears it.
 
-Rooms are always rectangles, a round hut is one room, and the hearth stays under its chimney. Nothing stops you from putting a bed in front of the door: it is built that way and the page says what is in the way, or which room nobody can get into. Only what fits nowhere is left out.
+Rooms are always rectangles, a round hut is one room, and the hearth stays under its chimney. In a house you drew yourself, change the ground floor's walls in its own plan instead. Nothing stops you from putting a bed in front of the door: it is built that way and the page says what is in the way, or which room nobody can get into. Only what fits nowhere is left out.
 
 All copies of a building share their rooms. A building with rooms made by hand also keeps its shape when you shuffle the village, so the rooms still fit; *Back to automatic* lets go of both. Another style or another kind of home can still change the building, and then the page lists what no longer fits. It is all saved in the recipe and goes into `<Model>_inside.glb`.
 

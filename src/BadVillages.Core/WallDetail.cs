@@ -14,7 +14,7 @@ internal static class WallDetail
 
     /// <summary>Everything between the openings of one wall.</summary>
     /// <param name="holes">More openings: left, right, bottom, top.</param>
-    /// <param name="only">Which end is a corner outdoors: 1 the right one, -1 the left one, 0 both.</param>
+    /// <param name="only">Which end is a corner outdoors: 1 the right one, -1 the left one, 0 both, 2 none.</param>
     public static void Dress(MeshBuilder b, HallPlan h, Wall wall, Face face, int storey, IReadOnlyList<Vector4>? holes = null, int only = 0)
     {
         if (b.Detail is not { } detail) return;
@@ -120,7 +120,7 @@ internal static class WallDetail
                 }
             foreach (int side in (int[])[1, -1])
             {
-                if (only == -side) continue;
+                if (only == -side || only == BlockMesher.NoCorner) continue;
                 float reach = 0.2f + 0.12f * Random(i, side * 3 + wall.Origin.X, 4), r = thick * 0.52f, x0 = side * (half - 0.02f), x1 = side * (half + reach);
                 Vector3 P(int k, float x) { float a = MathF.Tau * k / 6 + MathF.PI / 6; return wall.At(x, y + thick / 2 + MathF.Sin(a) * r, -0.06f + MathF.Cos(a) * r); }
                 for (int k = 0; k < 6; k++)
@@ -218,7 +218,7 @@ internal static class WallDetail
         for (int i = 0; i < rows; i++)
             foreach (int side in (int[])[1, -1])
             {
-                if (only == -side) continue;
+                if (only == -side || only == BlockMesher.NoCorner) continue;
                 float length = ((i + turn) % 2 == 0 ? 0.52f : 0.3f) * size, y0 = height * i / rows + 0.012f, y1 = height * (i + 1) / rows - 0.012f, out_ = 0.05f;
                 var (x0, x1) = side > 0 ? (half - length, half + out_) : (-half - out_, -half + length);
                 if (Clear(x0, x1, y0, y1, open, 0.1f)) Block(b, wall, x0, x1, y0, y1, out_);
@@ -268,7 +268,7 @@ internal static class WallDetail
     {
         const float margin = BuildingPlan.PlinthMargin;
         var plinth = wall with { Origin = wall.Origin + wall.Out * margin };
-        float x = -wall.Width / 2 - (only == 1 ? 0 : margin), end = wall.Width / 2 + (only == -1 ? 0 : margin);
+        float x = -wall.Width / 2 - (only is 1 or BlockMesher.NoCorner ? 0 : margin), end = wall.Width / 2 + (only is -1 or BlockMesher.NoCorner ? 0 : margin);
         var doors = open.Where(o => o.Z <= 0).ToList();
         for (int i = 0; x < end - 0.05f; i++)
         {

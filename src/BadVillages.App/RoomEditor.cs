@@ -76,9 +76,12 @@ public sealed class RoomEditor : Control
         Changed?.Invoke(design);
     }
 
+    /// <summary>Whether the picked wall belongs to the plan of a house that somebody designed, where Edit village changes it.</summary>
+    public bool Fixed => _reading is { Plan.Building.Own: not null } && _storey == 0 && _pick.Part is RoomPart.Wall or RoomPart.Doorway;
+
     public void Pick(RoomPick pick) { _pick = pick; Refresh(); }
 
-    public void Delete() => Do(r => _pick.Part switch
+    public void Delete() => Do(r => Fixed ? null : _pick.Part switch
     {
         RoomPart.Piece => r.DeletePiece(_pick.Index), RoomPart.Wall => r.DeleteWall(_pick.Index), RoomPart.Doorway => r.DeleteDoorway(_pick.Index, _pick.Doorway), _ => null,
     }, _ => _pick.Part == RoomPart.Doorway ? new(RoomPart.Wall, _pick.Index) : default);
@@ -117,6 +120,7 @@ public sealed class RoomEditor : Control
             RoomPart.Stair => new(r.Plan.Stair!.Area.MinX),
             _ => null,
         };
+        if (Fixed) start = null;
         if (start is { } s) { _drag = (r, at, s); e.Pointer.Capture(this); }
         Refresh();
     }
@@ -335,7 +339,7 @@ public sealed class RoomEditor : Control
             context.DrawText(name, at);
         }
         Selected();
-        var front = Text(plan.Building.Kind == BuildingKind.Chapel ? "Door this way →" : "Front of the building ↓");
+        var front = Text(plan.Building.Kind == BuildingKind.Chapel ? "Door this way →" : plan.Building.Own is not null ? "" : "Front of the building ↓");
         context.DrawText(front, new(Bounds.Width - front.Width - 8, Bounds.Height - front.Height - 5));
         var size = Text(Describe());
         context.DrawText(size, new(8, 5));

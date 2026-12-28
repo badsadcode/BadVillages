@@ -37,6 +37,7 @@ public sealed class InteriorPlanner
     internal static Vector2 DoorOf(BuildingPlan building)
     {
         float t = building.Hall.Thickness;
+        if (building.Own is { } own) return own.Door + own.In * (t + 0.4f);
         return building.Kind == BuildingKind.Chapel ? new Vector2(building.Hall.Width / 2 + building.TowerWidth - t - 0.4f, 0) : new Vector2(building.DoorX - building.Shift.X, building.Hall.Depth / 2 - t - 0.4f);
     }
 
@@ -44,6 +45,7 @@ public sealed class InteriorPlanner
     internal static Rect DoorSwing(BuildingPlan building)
     {
         var door = DoorOf(building);
+        if (building.Own is { } own) return Pose.Around(own.Door - new Vector2(own.In.Y, own.In.X) * (building.DoorWidth / 2 + 0.1f), own.Door + new Vector2(own.In.Y, own.In.X) * (building.DoorWidth / 2 + 0.1f) + own.In * (building.DoorWidth + 0.25f));
         float half = building.DoorWidth / 2 + 0.1f, deep = building.DoorWidth > 2 ? 1.6f : building.DoorWidth + 0.25f;
         return building.Kind == BuildingKind.Chapel ? new Rect(door.X + 0.4f - deep, -half, door.X + 0.4f, half) : new Rect(door.X - half, door.Y + 0.4f - deep, door.X + half, door.Y + 0.4f);
     }

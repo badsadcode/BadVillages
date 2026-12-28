@@ -106,6 +106,8 @@ public sealed class InteriorPlan
                 Face.Right => new Rect(x - in_, at - half, x + out_, at + half), _ => new Rect(-x - out_, at - half, -x + in_, at + half),
             });
         }
+        // Between the blocks of an own house.
+        foreach (var way in Building.Own?.Ways ?? []) yield return (0, way);
         // From the door of a round hut to the square its furniture stands in.
         if (Hall.Round) yield return (0, new Rect(-0.6f, Inside(Hall, 0).MaxZ - 0.01f, 0.6f, Hall.Depth / 2 - WallThickness));
         if (Building.Kind == BuildingKind.Chapel) yield return (0, new Rect(Hall.Width / 2 - WallThickness - 0.01f, -ArchWidth / 2, Hall.Width / 2 + 0.01f, ArchWidth / 2));

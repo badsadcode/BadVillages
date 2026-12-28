@@ -38,6 +38,7 @@ public sealed class Interior
     public static Interior Build(BuildingPlan building, BuildingStyle style, ulong seed, InteriorDesign? design = null, bool own = true)
     {
         var set = own ? style.Indoors : null;
+        if (design is null && building.Own is not null) design = OwnBuilder.Rooms(building, seed, set);
         var plan = design is null ? InteriorPlanner.Plan(building, seed, set) : InteriorReading.Of(building, design, seed, set).Plan;
         var mesher = new InteriorMesher(plan, style);
         var (parts, doors) = (mesher.Parts(), mesher.Doors());

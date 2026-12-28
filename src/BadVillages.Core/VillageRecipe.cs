@@ -42,7 +42,7 @@ public enum Look
 /// <summary>Everything that decides what a village looks like. The same recipe always gives the same village.</summary>
 public sealed record VillageRecipe
 {
-    public const int CurrentVersion = 23;
+    public const int CurrentVersion = 24;
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -140,6 +140,9 @@ public sealed record VillageRecipe
     /// <summary>Houses drawn by hand. Only used while <see cref="HomeShape"/> is Drawn, but kept when trying another one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public HouseDesigns Designs { get; init; }
+    /// <summary>Houses designed room by room, each for the one place it was put in. The village does not build them on its own.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public OwnHouses OwnHouses { get; init; }
     /// <summary>Rooms made by hand, by building. They change nothing outside. Kept for buildings this village happens not to have.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public InteriorDesigns Interiors { get; init; }
@@ -328,8 +331,13 @@ public sealed record VillageRecipe
         if (!Enum.IsDefined(RuinsIn)) throw new FormatException($"Unknown place of ruins '{RuinsIn}'.");
         if (!Enum.IsDefined(Detail)) throw new FormatException($"Unknown detail '{Detail}'.");
         if (!Enum.IsDefined(HomeShape)) throw new FormatException($"Unknown shape of homes '{HomeShape}'.");
-        if (Placed is not null) foreach (var p in Placed.All) p.Check();
-        var sound = this with { Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
+        if (Placed is not null)
+            foreach (var p in Placed.All)
+            {
+                p.Check();
+                if (p.Buildings.FirstOrDefault(b => OwnHouses.IsName(b.Model) && OwnHouses.Of(b.Model) is null) is { Model: { } lost }) throw new FormatException($"{lost} stands in the village, but its plan is missing.");
+            }
+        var sound = this with { OwnHouses = OwnHouses.Checked(), Designs = Designs.Checked(), Interiors = Interiors.Checked(), Materials = Materials.Map(Materials, (_, m) => m.Checked()) };
         return VillageParameters.All.Aggregate(sound, (r, p) => p.With(r, p.Get(r)));
     }
 }

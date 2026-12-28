@@ -27,6 +27,7 @@ public sealed class RoomPanel : StackPanel
     private readonly ComboBox _use = new() { ItemsSource = Uses.Select(u => Capital(InteriorReading.Name(u))).ToList(), MinWidth = 130 };
     private readonly Button _across = new() { Content = "Wall front to back" }, _along = new() { Content = "Wall side to side" }, _furnish = new() { Content = "Furnish" }, _empty = new() { Content = "Empty" },
         _doorway = new() { Content = "Add doorway" }, _turn = new() { Content = "Turn" }, _copy = new() { Content = "Copy" }, _delete = new() { Content = "Delete" }, _automatic = new() { Content = "Back to automatic" };
+    private readonly TextBlock _planned = new() { Classes = { "muted" }, TextWrapping = TextWrapping.Wrap, Text = "You designed this house. To change its walls, doorways and what its rooms are for, press Edit village and double-click it." };
     private readonly StackPanel _room = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly List<(string Model, Avalonia.Controls.Image Picture)> _tiles = [];
     private readonly StackPanel _body = new() { Spacing = 8 };
@@ -65,6 +66,7 @@ public sealed class RoomPanel : StackPanel
         _body.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.Parse("#303840")), Margin = new Thickness(0, 4) });
         _body.Children.Add(_picked);
         _body.Children.Add(_room);
+        _body.Children.Add(_planned);
         _body.Children.Add(new WrapPanel { ItemSpacing = 6, LineSpacing = 6, Children = { _across, _along, _furnish, _empty, _doorway, _turn, _copy, _delete } });
         foreach (var (name, pieces) in Shelves)
         {
@@ -159,11 +161,15 @@ public sealed class RoomPanel : StackPanel
         _use.SelectedIndex = room is null ? -1 : Array.IndexOf(Uses, room.Use);
         // A round hut is one room.
         _across.IsVisible = _along.IsVisible = room is not null && !entrance && !r.Plan.Hall.Round;
+        // The ground floor of a designed house is changed in its own plan.
+        bool planned = r.Plan.Building.Own is not null && _editor.Storey == 0;
+        if (planned) _room.IsVisible = _across.IsVisible = _along.IsVisible = false;
+        _planned.IsVisible = planned;
         _furnish.IsVisible = _empty.IsVisible = room is not null;
-        _doorway.IsVisible = pick.Part == RoomPart.Wall;
+        _doorway.IsVisible = pick.Part == RoomPart.Wall && !planned;
         _turn.IsVisible = pick.Part is RoomPart.Piece or RoomPart.Stair;
         _copy.IsVisible = pick.Part == RoomPart.Piece;
-        _delete.IsVisible = pick.Part is RoomPart.Piece or RoomPart.Wall or RoomPart.Doorway;
+        _delete.IsVisible = pick.Part is RoomPart.Piece or RoomPart.Wall or RoomPart.Doorway && !_editor.Fixed;
         const int most = 5;
         _problems.Text = r.Problems.Count == 0 ? "Everything can be reached on foot." : string.Join("\n", r.Problems.Take(most).Select(p => "• " + p.Text)) + (r.Problems.Count > most ? $"\n• and {r.Problems.Count - most} more" : "");
         _problems.Foreground = new SolidColorBrush(Color.Parse(r.Problems.Count == 0 ? "#9BE05C" : "#F0A05A"));

@@ -33,17 +33,19 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 if (IsChapel) { ChapelPlinths(b, plan.Building, 0); EntranceRoom(b); }
                 else if (_hall.Round) HutMesher.Plinth(b, _hall, 0);
                 else if (_keep is not null) _keep.Foundation(b, 0);
+                else if (Blocks) using (b.Push(ToBuilding)) BlockMesher.Plinths(b, _hall, 0);
                 else using (b.Push(ToBuilding)) { Plinth(b, new Vector2(_hall.Width, _hall.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin), 0); WingPlinths(b, _hall, 0); FrontMesher.Deck(b, _hall, 0); }
                 if (_hall.Porch) using (b.Push(IsChapel ? Matrix4x4.Identity : ToBuilding)) PorchFloor(b, _hall);
                 FacadeMesher.Sign(b, plan.Building, 0);
                 if (plan.Building.Kind == BuildingKind.Warehouse) using (b.Push(ToBuilding)) PortMesher.Hoist(b, plan.Building, 0);
-                if (!_hall.Round && !IsChapel && _keep is null) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
+                if (!_hall.Round && !IsChapel && _keep is null && !Blocks) using (b.Push(ToBuilding)) { LonghouseMesher.Props(b, _hall, 0); LonghouseMesher.Shields(b, _hall, 0); }
             }
             if (_hall.Round) RoundRoom(b, hearth);
             else using (b.Push(ToBuilding))
             {
                 Storey(b, storey, hearth);
-                if (storey == 0) foreach (var wing in _hall.Wings) using (b.Push(wing.ToMain(_hall))) WingRoom(b, wing);
+                if (Blocks) { for (int i = 1; storey == 0 && i <= _hall.Wings.Count; i++) using (b.Push(_hall.Wings[i - 1].ToMain(_hall))) { int mark = b.Mark; BlockWalls(b, i); LeanOut(b, mark, _hall.Wings[i - 1].Hall); } }
+                else if (storey == 0) foreach (var wing in _hall.Wings) using (b.Push(wing.ToMain(_hall))) WingRoom(b, wing);
             }
             parts.Add(new InteriorPart("Storey" + storey, storey, b.Build()));
         }
@@ -59,9 +61,9 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         else using (roof.Push(ToBuilding))
         {
             Roof(roof);
-            foreach (var wing in _hall.Wings)
+            foreach (var (wing, i) in _hall.Wings.Select((w, i) => (w, i + 1)))
             {
-                using (roof.Push(wing.ToMain(_hall))) WingRoof(roof, wing, _hall, 0);
+                using (roof.Push(wing.ToMain(_hall))) if (Blocks) BlockMesher.Roof(roof, _hall, i, 0); else WingRoof(roof, wing, _hall, 0);
                 using (roof.Shade(0.75f)) if (wing.Inside(_hall) is var r) roof.Panel(Atlas.Boards, new(r.MinX, _hall.WallHeight - Slab, r.MinZ), Vector3.UnitX, Vector3.UnitZ, r.Width, r.Depth, r.MinX);
             }
         }
@@ -92,7 +94,8 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         var h = _hall;
         float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2, floor = storey * h.WallHeight;
         int mark = b.Mark;
-        foreach (var face in Enum.GetValues<Face>())
+        if (Blocks && storey == 0) BlockWalls(b, 0);
+        else foreach (var face in Enum.GetValues<Face>())
         {
             var wall = WallOf(face, width, depth, floor);
             var here = h.Openings.Where(o => o.Face == face && o.Storey == storey).ToList();
@@ -598,7 +601,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         }
         if (h.Style.Flat)
         {
-            FrontMesher.FlatRoof(b, h, 0);
+            FrontMesher.FlatRoof(b, h, 0, covered: Blocks && h.Storeys == 1 ? BlockMesher.Covered(h, 0) : null);
             FacadeMesher.Roof(b, h, roof, 0);
             Chimney(b, h, 0);
             Ceiling(b, InteriorPlan.Inside(h, h.Storeys - 1), h.TopHeight - Slab);
@@ -606,7 +609,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
         }
         LeanOut(b, mark, h);
         // The eaves would hang into the wings.
-        var gaps = h.Storeys > 1 ? [] : h.Wings.Where(w => !w.AtEnd).Select(w => (w.Side == Face.Front ? 1 : -1, w.Along - w.Hall.Depth / 2, w.Along + w.Hall.Depth / 2)).ToList();
+        var gaps = Blocks ? BlockMesher.Gaps(h, 0) : h.Storeys > 1 ? [] : h.Wings.Where(w => !w.AtEnd).Select(w => (w.Side == Face.Front ? 1 : -1, w.Along - w.Hall.Depth / 2, w.Along + w.Hall.Depth / 2)).ToList();
         using (b.Shade(h.Facade.Roof)) (gaps.Count > 0 ? roof with { Gaps = gaps } : roof).Build(b, Atlas.Roof(h.Style.Roof), 0, true);
         FacadeMesher.Roof(b, h, roof, 0);
         Chimney(b, h, 0);
@@ -628,6 +631,7 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
                 b.Beam(new(x, y + 0.1f, s * half * 0.45f), new(x, y + half * 0.5f, 0), Vector3.UnitX, 0.12f, 0.12f, false);
                 // The walls of a longhouse are so low that a brace would cross its windows and doorways.
                 if (h.Style.OpenFire && h.Openings.Any(o => o.Face == (s > 0 ? Face.Front : Face.Back) && MathF.Abs(s * o.Along - x) < o.Width / 2 + 0.1f)) continue;
+                if (plan.Building.Own?.Ways.Any(w => MathF.Abs(w.Center.Y - s * h.Depth / 2) < 0.05f && MathF.Abs(w.Center.X - x) < InteriorPlan.DoorwayWidth / 2 + 0.1f) == true) continue;
                 if (plan.Passages.Any(p => h.Wings[p.Wing].Side == (s > 0 ? Face.Front : Face.Back) && MathF.Abs(p.At - x) < InteriorPlan.DoorwayWidth / 2 + 0.1f)) continue;
                 b.Beam(new(x, y - 0.7f, s * half), new(x, y, s * (half - 0.7f)), Vector3.UnitX, 0.12f, 0.12f, false);
             }
@@ -718,6 +722,18 @@ internal sealed partial class InteriorMesher(InteriorPlan plan, BuildingStyle st
             var arch = Arch();
             var front = new Vector3(0, 0, TowerZ(plan.Building) + plan.Building.TowerWidth / 2);
             doors.Add(new DoorLeaf("Door", Leaf(Atlas.ChapelDoor, arch, 0.08f, 1.3f, 2.4f), front + new Vector3(-0.42f * 1.3f, Lift, 0), 0, open));
+            return doors;
+        }
+        if (Blocks)
+        {
+            foreach (var (_, h, to) in BlockMesher.Boxes(_hall))
+                foreach (var o in h.Openings.Where(o => o.Kind == OpeningKind.Door))
+                {
+                    var wall = WallOf(o.Face, h.Width, h.Depth, 0);
+                    var way = to * ToBuilding;
+                    var out_ = Vector3.TransformNormal(wall.Out, way);
+                    doors.Add(new DoorLeaf("Door", Leaf(Atlas.Door, Box(0.1f, 0.9f, 0.95f), 0.1f, o.Width / 0.8f, (o.Height - Lift) / 0.95f), Vector3.Transform(wall.At(o.Along - o.Width / 2, Lift), way), MathF.Atan2(out_.X, out_.Z), open));
+                }
             return doors;
         }
         foreach (var o in _hall.Openings)

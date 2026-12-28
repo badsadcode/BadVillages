@@ -80,7 +80,13 @@ public sealed record BuildingPlan
     /// <summary>Where the main door is, on the front of the hall's foundation: X of its middle.</summary>
     public required float DoorX { get; init; }
     /// <summary>How far in front of the middle the foundation below the door ends. Wings at the front reach further.</summary>
-    public float DoorZ => Hall.Wings.Count == 0 ? Half.Y : Shift.Y + Hall.Depth / 2 + PlinthMargin + Hall.Veranda;
+    public float DoorZ => DoorLine ?? (Hall.Wings.Count == 0 ? Half.Y : Shift.Y + Hall.Depth / 2 + PlinthMargin + Hall.Veranda);
+    /// <summary>In place of that, for own houses, whose door can be anywhere.</summary>
+    public float? DoorLine { get; init; }
+    /// <summary>What only houses have that somebody designed room by room.</summary>
+    public OwnParts? Own { get; init; }
+    /// <summary>Quarter turns from the main hall to the building. Only in own houses, where the door can be in any wall.</summary>
+    public int HallTurn { get; init; }
     /// <summary>A house drawn with its ridge away from the street stands that way.</summary>
     public bool Turned { get; init; }
 
@@ -88,6 +94,12 @@ public sealed record BuildingPlan
     public IEnumerable<Rect> Blocks()
     {
         if (Hall.Wings.Count == 0) { yield return Rect.Around(Vector2.Zero, Half); yield break; }
+        if (Own is not null)
+        {
+            var turn = new Pose(HallTurn, Shift);
+            foreach (var (area, _, _) in BlockMesher.Boxes(Hall)) yield return turn.At(area).Grow(PlinthMargin);
+            yield break;
+        }
         Rect Moved(Rect r) => new(r.MinX + Shift.X, r.MinZ + Shift.Y, r.MaxX + Shift.X, r.MaxZ + Shift.Y);
         yield return Moved(Rect.Around(Vector2.Zero, Foundation(Hall)) is var hall && Hall.Veranda > 0 ? hall with { MaxZ = hall.MaxZ + Hall.Veranda } : hall);
         foreach (var w in Hall.Wings)
@@ -132,7 +144,7 @@ public sealed record BuildingPlan
     internal BuildingPlan Finish(ulong seed)
     {
         var (h, s) = (Hall, Hall.Style);
-        if (Kind == BuildingKind.Keep || OnMillHill) return this;
+        if (Kind == BuildingKind.Keep || OnMillHill || Own is not null) return this;
         if (!s.Shutters && h.Openings.Any(o => o.Kind == OpeningKind.ShutteredWindow)) return (this with { Hall = h with { Openings = [.. h.Openings.Select(o => o.Kind == OpeningKind.ShutteredWindow ? o with { Kind = OpeningKind.Window } : o)] } }).Finish(seed);
         if (h.Round) return this;
         bool lived = Kind is BuildingKind.House or BuildingKind.Tavern && !Row, open = h.Wings.All(w => w.Side != Face.Front);

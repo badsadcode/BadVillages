@@ -58,16 +58,16 @@ public sealed class Village
     }
 
     // By name, so adding models to the catalog does not move anybody's furniture.
-    private ulong SeedOf(BuildingPlan plan) => plan.Name.Aggregate(Recipe.SeedFor(plan.Name), (s, c) => Rng.Key(s, c));
+    internal ulong SeedOf(BuildingPlan plan) => plan.Name.Aggregate(Recipe.SeedFor(plan.Name), (s, c) => Rng.Key(s, c));
 
-    private FurnitureSet? Set => Recipe.StyleFurniture ? Plan.Style.Indoors : null;
+    internal FurnitureSet? Set => Recipe.StyleFurniture ? Plan.Style.Indoors : null;
 
     /// <summary>The rooms of a building as a design to change by hand: the one in the recipe, or what the building planned by itself.</summary>
     public InteriorReading? RoomsOf(int model)
     {
         if (Models[model].Plan is not { } plan || !InteriorPlan.Fits(plan)) return null;
         ulong seed = SeedOf(plan);
-        return InteriorReading.Of(plan, Recipe.Interiors.Of(plan.Name) ?? InteriorDesign.Of(InteriorPlanner.Plan(plan, seed, Set)) with { Seed = Recipe.Seed }, seed, Set);
+        return InteriorReading.Of(plan, Recipe.Interiors.Of(plan.Name) ?? (plan.Own is not null ? OwnBuilder.Rooms(plan, seed, Set) : InteriorDesign.Of(InteriorPlanner.Plan(plan, seed, Set))) with { Seed = Recipe.Seed }, seed, Set);
     }
 
     /// <summary>Whether a recipe gives this same village except for rooms and its name.</summary>

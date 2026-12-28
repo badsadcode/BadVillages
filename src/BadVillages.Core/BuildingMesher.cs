@@ -25,6 +25,13 @@ public static class BuildingMesher
             case BuildingKind.Lookout: LandmarkMesher.Lookout(b, plan, lod); break;
             case BuildingKind.House when plan.Hall.Round: HutMesher.Hut(b, plan.Hall, lod); break;
             case BuildingKind.Keep: new KeepMesher(plan, style).Exterior(b, lod); break;
+            case BuildingKind.House when plan.Own is not null:
+                using (b.Push(HallAt(plan)))
+                {
+                    BlockMesher.Plinths(b, plan.Hall, lod);
+                    Hall(b, plan.Hall, lod, true);
+                }
+                break;
             default:
                 using (b.Push(HallAt(plan)))
                 {
@@ -100,7 +107,8 @@ public static class BuildingMesher
         _ => new(new(-width / 2, floor, 0), Vector3.UnitZ, -Vector3.UnitX, depth),
     };
 
-    private static void Hall(MeshBuilder b, HallPlan h, int lod)
+    /// <param name="blocks">Whether its wings are blocks of an own house, which may stand in front of its walls.</param>
+    private static void Hall(MeshBuilder b, HallPlan h, int lod, bool blocks = false)
     {
         var s = h.Style;
         var roof = RoofOf(h);
@@ -108,7 +116,8 @@ public static class BuildingMesher
         for (int storey = 0; storey < h.Storeys; storey++)
         {
             float width = h.Width + storey * h.Jetty * 2, depth = h.Depth + storey * h.Jetty * 2;
-            foreach (var face in Enum.GetValues<Face>())
+            if (blocks && storey == 0) BlockMesher.Walls(b, h, 0, lod);
+            else foreach (var face in Enum.GetValues<Face>())
             {
                 var wall = WallOf(face, width, depth, storey * h.WallHeight);
                 var walls = h.WallsOf(storey);
@@ -125,22 +134,31 @@ public static class BuildingMesher
         LonghouseMesher.Shields(b, h, lod);
         Gable(b, h, roof, Face.Right, lod);
         Gable(b, h, roof, Face.Left, lod);
-        foreach (var o in h.Openings)
+        foreach (var o in blocks ? h.Openings.Where(o => o.Storey > 0) : h.Openings)
         {
             int storey = Math.Min(o.Storey, h.Storeys - 1);
             var wall = WallOf(o.Face, h.Width + storey * h.Jetty * 2, h.Depth + storey * h.Jetty * 2, o.Storey * h.WallHeight);
             Opening(b, o, wall, lod, h.Facade);
         }
         LeanOut(b, mark, h);
-        if (s.Flat) FrontMesher.FlatRoof(b, h, lod); else using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
+        if (blocks && BlockMesher.Gaps(h, 0) is { Count: > 0 } gaps) roof = roof with { Gaps = gaps };
+        if (s.Flat) FrontMesher.FlatRoof(b, h, lod, covered: blocks && h.Storeys == 1 ? BlockMesher.Covered(h, 0) : null); else using (b.Shade(h.Facade.Roof)) roof.Build(b, Atlas.Roof(s.Roof), lod, true);
         FacadeMesher.Roof(b, h, roof, lod);
         if (lod < 2) Chimney(b, h, lod);
         if (h.Porch) Porch(b, h, lod);
-        foreach (var wing in h.Wings) using (b.Push(wing.ToMain(h))) WingHall(b, wing, h, lod);
+        if (!blocks) { foreach (var wing in h.Wings) using (b.Push(wing.ToMain(h))) WingHall(b, wing, h, lod); return; }
+        for (int i = 1; i <= h.Wings.Count; i++)
+            using (b.Push(h.Wings[i - 1].ToMain(h)))
+            {
+                mark = b.Mark;
+                BlockMesher.Walls(b, h, i, lod);
+                LeanOut(b, mark, h.Wings[i - 1].Hall);
+                BlockMesher.Roof(b, h, i, lod);
+            }
     }
 
-    /// <summary>Where the main hall stands. Only wings move it out of the middle.</summary>
-    internal static Matrix4x4 HallAt(BuildingPlan plan) => Matrix4x4.CreateTranslation(plan.Shift.X, 0, plan.Shift.Y);
+    /// <summary>Where the main hall stands. Only wings move it out of the middle, and only own houses turn it.</summary>
+    internal static Matrix4x4 HallAt(BuildingPlan plan) => plan.HallTurn != 0 ? Matrix4x4.CreateRotationY(plan.HallTurn * MathF.PI / 2) * Matrix4x4.CreateTranslation(plan.Shift.X, 0, plan.Shift.Y) : Matrix4x4.CreateTranslation(plan.Shift.X, 0, plan.Shift.Y);
     private static Vector2 Foot(HallPlan h) => new Vector2(h.Width, h.Depth) / 2 + new Vector2(BuildingPlan.PlinthMargin);
 
     /// <summary>Foundations of the wings, from where that of the hall ends.</summary>
@@ -334,7 +352,7 @@ public static class BuildingMesher
         const float reach = 0.24f, thick = 0.2f;
         foreach (int side in (int[])[1, -1])
         {
-            if (only == -side) continue;
+            if (only == -side || only == BlockMesher.NoCorner) continue;
             float x = wall.Width / 2 * side;
             var (left, right) = side > 0 ? (x, x + reach) : (x - reach, x);
             b.Panel(Atlas.Wall, wall.At(left, 0, 0.002f), wall.Right, Vector3.UnitY, reach, height);
